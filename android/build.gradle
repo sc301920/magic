@@ -18,10 +18,10 @@ subprojects { subproject ->
     if (subproject.name != "app") {
         subproject.beforeEvaluate {
             subproject.ext.flutter = [
-                compileSdkVersion: 35,
+                compileSdkVersion: 36,
                 minSdkVersion    : 21,
                 targetSdkVersion : 35,
-                ndkVersion       : "25.1.8937393",
+                ndkVersion       : "26.1.10909125",
             ]
         }
     }

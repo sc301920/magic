@@ -41,23 +41,25 @@ abstract final class AppDialogs {
         ),
       );
 
-  static DialogTheme dialogTheme() => DialogTheme(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppTheme.dialogRadius),
-        ),
-        titleTextStyle: const TextStyle(
-          fontSize: 18,
-          fontWeight: FontWeight.w700,
-          color: AppTheme.title,
-        ),
-        contentTextStyle: TextStyle(
-          fontSize: 15,
-          height: 1.55,
-          color: Colors.grey.shade800,
-        ),
-      );
+  static DialogThemeData dialogTheme() {
+    return DialogThemeData(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTheme.dialogRadius),
+      ),
+      titleTextStyle: const TextStyle(
+        fontSize: 18,
+        fontWeight: FontWeight.w700,
+        color: AppTheme.title,
+      ),
+      contentTextStyle: TextStyle(
+        fontSize: 15,
+        height: 1.55,
+        color: Colors.grey.shade800,
+      ),
+    );
+  }
 
   static BottomSheetThemeData bottomSheetTheme() => const BottomSheetThemeData(
         backgroundColor: Colors.transparent,
