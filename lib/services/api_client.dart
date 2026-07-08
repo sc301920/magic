@@ -1,0 +1,263 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
+
+import '../config/api_config.dart';
+
+class ApiException implements Exception {
+  ApiException(
+    this.message, {
+    this.statusCode,
+    this.noPassword = false,
+    this.retryAfterSeconds,
+  });
+
+  final String message;
+  final int? statusCode;
+  final bool noPassword;
+  final int? retryAfterSeconds;
+
+  bool get isAuthFailure =>
+      statusCode == 401 || statusCode == 403;
+
+  @override
+  String toString() => message;
+}
+
+class ApiClient {
+  ApiClient._();
+
+  static final ApiClient instance = ApiClient._();
+
+  final http.Client _http = http.Client();
+
+  Future<Map<String, dynamic>> get(
+    String path, {
+    String? accessToken,
+  }) async {
+    return _request('GET', path, accessToken: accessToken);
+  }
+
+  Future<Map<String, dynamic>> post(
+    String path, {
+    Map<String, dynamic>? body,
+    String? accessToken,
+  }) async {
+    return _request('POST', path, body: body, accessToken: accessToken);
+  }
+
+  Future<Map<String, dynamic>> patch(
+    String path, {
+    Map<String, dynamic>? body,
+    String? accessToken,
+  }) async {
+    return _request('PATCH', path, body: body, accessToken: accessToken);
+  }
+
+  Future<List<Map<String, dynamic>>> getList(
+    String path, {
+    String? accessToken,
+  }) async {
+    return _requestList('GET', path, accessToken: accessToken);
+  }
+
+  Future<void> delete(
+    String path, {
+    String? accessToken,
+  }) async {
+    await _request(
+      'DELETE',
+      path,
+      accessToken: accessToken,
+      allowEmpty: true,
+    );
+  }
+
+  Future<void> postEmpty(
+    String path, {
+    Map<String, dynamic>? body,
+    String? accessToken,
+  }) async {
+    await _request(
+      'POST',
+      path,
+      body: body,
+      accessToken: accessToken,
+      allowEmpty: true,
+    );
+  }
+
+  Future<Map<String, dynamic>> postMultipart(
+    String path, {
+    required String fieldName,
+    required String filename,
+    required List<int> bytes,
+    String? mimeType,
+    String? accessToken,
+  }) async {
+    final Uri uri = ApiConfig.uri(path);
+    final http.MultipartRequest request = http.MultipartRequest('POST', uri)
+      ..headers['Accept'] = 'application/json';
+    if (accessToken != null && accessToken.isNotEmpty) {
+      request.headers['Authorization'] = 'Bearer $accessToken';
+    }
+    request.files.add(
+      http.MultipartFile.fromBytes(
+        fieldName,
+        bytes,
+        filename: filename,
+        contentType: mimeType == null ? null : MediaType.parse(mimeType),
+      ),
+    );
+
+    final http.StreamedResponse streamed = await _http.send(request);
+    final http.Response response = await http.Response.fromStream(streamed);
+
+    Map<String, dynamic>? json;
+    if (response.body.isNotEmpty) {
+      final dynamic decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) {
+        json = decoded;
+      }
+    }
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return json ?? <String, dynamic>{};
+    }
+    throw _parseError(response.statusCode, json);
+  }
+
+  Future<Map<String, dynamic>> _request(
+    String method,
+    String path, {
+    Map<String, dynamic>? body,
+    String? accessToken,
+    bool allowEmpty = false,
+  }) async {
+    final Uri uri = ApiConfig.uri(path);
+    final Map<String, String> headers = <String, String>{
+      'Accept': 'application/json',
+      if (body != null) 'Content-Type': 'application/json',
+    };
+
+    if (accessToken != null && accessToken.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $accessToken';
+    }
+
+    final http.Response response;
+    switch (method) {
+      case 'GET':
+        response = await _http.get(uri, headers: headers);
+        break;
+      case 'POST':
+        response = await _http.post(
+          uri,
+          headers: headers,
+          body: body == null ? null : jsonEncode(body),
+        );
+        break;
+      case 'PATCH':
+        response = await _http.patch(
+          uri,
+          headers: headers,
+          body: body == null ? null : jsonEncode(body),
+        );
+        break;
+      case 'DELETE':
+        response = await _http.delete(uri, headers: headers);
+        break;
+      default:
+        throw ApiException('不支持的 HTTP 方法: $method');
+    }
+
+    if (response.statusCode == 204 ||
+        (allowEmpty && response.body.isEmpty)) {
+      return <String, dynamic>{};
+    }
+
+    Map<String, dynamic>? json;
+    if (response.body.isNotEmpty) {
+      final dynamic decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) {
+        json = decoded;
+      }
+    }
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return json ?? <String, dynamic>{};
+    }
+
+    throw _parseError(response.statusCode, json);
+  }
+
+  Future<List<Map<String, dynamic>>> _requestList(
+    String method,
+    String path, {
+    String? accessToken,
+  }) async {
+    final Uri uri = ApiConfig.uri(path);
+    final Map<String, String> headers = <String, String>{
+      'Accept': 'application/json',
+    };
+    if (accessToken != null && accessToken.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $accessToken';
+    }
+
+    final http.Response response;
+    switch (method) {
+      case 'GET':
+        response = await _http.get(uri, headers: headers);
+        break;
+      default:
+        throw ApiException('不支持的 HTTP 方法: $method');
+    }
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      if (response.body.isEmpty) {
+        return <Map<String, dynamic>>[];
+      }
+      final dynamic decoded = jsonDecode(response.body);
+      if (decoded is List) {
+        return decoded
+            .whereType<Map>()
+            .map((Map<dynamic, dynamic> e) => Map<String, dynamic>.from(e))
+            .toList();
+      }
+      throw ApiException('服务器返回了非列表数据');
+    }
+
+    Map<String, dynamic>? json;
+    if (response.body.isNotEmpty) {
+      final dynamic decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) {
+        json = decoded;
+      }
+    }
+    throw _parseError(response.statusCode, json);
+  }
+
+  ApiException _parseError(int status, Map<String, dynamic>? json) {
+    final String code = json?['code'] as String? ?? 'http_$status';
+    String message =
+        json?['message'] as String? ?? json?['error'] as String? ?? '';
+    if (message.isEmpty) {
+      if (status == 401 || status == 403) {
+        message = '登录已过期，请重新登录';
+      } else {
+        message = '请求失败（$status）';
+      }
+    } else if (status == 403 && message == 'Forbidden') {
+      message = '登录已过期，请重新登录';
+    }
+    final int? retryAfter = json?['retryAfter'] as int?;
+
+    return ApiException(
+      message,
+      statusCode: status,
+      noPassword: code == 'no_password',
+      retryAfterSeconds: retryAfter,
+    );
+  }
+
+  void close() => _http.close();
+}

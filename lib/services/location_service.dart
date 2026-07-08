@@ -1,0 +1,350 @@
+import 'package:flutter/foundation.dart';
+import 'package:latlong2/latlong.dart';
+
+import '../models/travel_city.dart';
+import '../models/visited_records.dart';
+import 'api_client.dart';
+import 'auth_service.dart';
+
+class LocationException implements Exception {
+  LocationException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// 用户地点（`/v1/locations`）同步。
+class LocationService extends ChangeNotifier {
+  LocationService._();
+
+  static final LocationService instance = LocationService._();
+
+  final ApiClient _api = ApiClient.instance;
+
+  List<TravelCity> _visited = <TravelCity>[];
+  List<TravelCity> _wishlist = <TravelCity>[];
+  bool _loading = false;
+
+  List<TravelCity> get visited => List<TravelCity>.unmodifiable(_visited);
+  List<TravelCity> get wishlist => List<TravelCity>.unmodifiable(_wishlist);
+  bool get loading => _loading;
+
+  /// 当前展示用的「去过」列表：已登录用 API，未登录用本地演示数据。
+  List<TravelCity> get displayVisited =>
+      AuthService.instance.isLoggedIn ? _visited : List<TravelCity>.from(TravelCity.demoVisited);
+
+  Set<String> get wishlistNames =>
+      _wishlist.map((TravelCity c) => c.name).toSet();
+
+  String? _requireToken() {
+    final String? token = AuthService.instance.accessToken;
+    if (token == null || token.isEmpty) {
+      throw LocationException('请先登录');
+    }
+    return token;
+  }
+
+  Future<void> refresh() async {
+    if (!AuthService.instance.isLoggedIn) {
+      _wishlist = <TravelCity>[];
+      notifyListeners();
+      return;
+    }
+
+    _loading = true;
+    notifyListeners();
+    try {
+      _requireToken();
+      final List<Map<String, dynamic>> visitedJson =
+          await AuthService.instance.withFreshToken(
+        (String? token) => _api.getList(
+          '/v1/locations?status=visited',
+          accessToken: token,
+        ),
+      );
+      final List<Map<String, dynamic>> wishlistJson =
+          await AuthService.instance.withFreshToken(
+        (String? token) => _api.getList(
+          '/v1/locations?status=wishlist',
+          accessToken: token,
+        ),
+      );
+      _visited = visitedJson.map(TravelCity.fromSummary).toList();
+      _wishlist = wishlistJson.map(TravelCity.fromSummary).toList();
+    } on ApiException catch (e) {
+      throw LocationException(e.message);
+    } on AuthException catch (e) {
+      throw LocationException(e.message);
+    } finally {
+      _loading = false;
+      notifyListeners();
+    }
+  }
+
+  void clearOnLogout() {
+    _visited = <TravelCity>[];
+    _wishlist = <TravelCity>[];
+    _loading = false;
+    notifyListeners();
+  }
+
+  TravelCity? findByName(String name, {required String status}) {
+    final List<TravelCity> list = status == 'wishlist' ? _wishlist : _visited;
+    for (final TravelCity city in list) {
+      if (city.name == name) {
+        return city;
+      }
+    }
+    return null;
+  }
+
+  Future<TravelCity> fetchDetail(String id) async {
+    try {
+      final Map<String, dynamic> json = await _api.get(
+        '/v1/locations/$id',
+        accessToken: _requireToken(),
+      );
+      return TravelCity.fromDetail(json);
+    } on ApiException catch (e) {
+      throw LocationException(e.message);
+    }
+  }
+
+  Future<VisitedOverview> fetchVisitedOverview() async {
+    try {
+      _requireToken();
+      final Map<String, dynamic> json =
+          await AuthService.instance.withFreshToken(
+        (String? token) => _api.get(
+          '/v1/locations/overview?status=visited',
+          accessToken: token,
+        ),
+      );
+      return VisitedOverview.fromJson(json);
+    } on ApiException catch (e) {
+      throw LocationException(e.message);
+    } on AuthException catch (e) {
+      throw LocationException(e.message);
+    }
+  }
+
+  Future<PagedLocations> fetchVisitedPage({
+    required int page,
+    int size = 20,
+    int? year,
+    int? month,
+    String? keyword,
+  }) async {
+    try {
+      _requireToken();
+      final StringBuffer path = StringBuffer(
+        '/v1/locations/page?status=visited&page=$page&size=$size',
+      );
+      if (year != null) {
+        path.write('&year=$year');
+      }
+      if (month != null) {
+        path.write('&month=$month');
+      }
+      if (keyword != null && keyword.trim().isNotEmpty) {
+        path.write('&keyword=${Uri.encodeComponent(keyword.trim())}');
+      }
+      final String requestPath = path.toString();
+      final Map<String, dynamic> json =
+          await AuthService.instance.withFreshToken(
+        (String? token) => _api.get(requestPath, accessToken: token),
+      );
+      return PagedLocations.fromJson(json);
+    } on ApiException catch (e) {
+      throw LocationException(e.message);
+    } on AuthException catch (e) {
+      throw LocationException(e.message);
+    }
+  }
+
+  Future<TravelCity> create({
+    required String name,
+    required LatLng coordinate,
+    required String status,
+    String? adcodePrefix,
+    DateTime? visitStartDate,
+    DateTime? visitEndDate,
+    String? thought,
+    List<String>? companions,
+  }) async {
+    final TravelCity draft = TravelCity(
+      name: name,
+      coordinate: coordinate,
+      days: 0,
+      photos: 0,
+      status: status,
+      adcodePrefix: adcodePrefix,
+      visitStartDate: visitStartDate,
+      visitEndDate: visitEndDate,
+      thought: thought,
+      companions: companions ?? const <String>[],
+    );
+    try {
+      final Map<String, dynamic> json = await _api.post(
+        '/v1/locations',
+        body: draft.toCreateBody(status: status),
+        accessToken: _requireToken(),
+      );
+      final TravelCity saved = TravelCity.fromDetail(json);
+      _upsertLocal(saved);
+      notifyListeners();
+      return saved;
+    } on ApiException catch (e) {
+      throw LocationException(e.message);
+    }
+  }
+
+  Future<TravelCity> update(
+    String id, {
+    DateTime? visitStartDate,
+    DateTime? visitEndDate,
+    String? thought,
+    List<String>? companions,
+    String? status,
+  }) async {
+    final TravelCity seed = _findById(id) ??
+        TravelCity(
+          id: id,
+          name: '',
+          coordinate: const LatLng(0, 0),
+          days: 0,
+          photos: 0,
+        );
+    try {
+      final Map<String, dynamic> json = await _api.patch(
+        '/v1/locations/$id',
+        body: seed.toUpdateBody(
+          visitStartDate: visitStartDate,
+          visitEndDate: visitEndDate,
+          thought: thought,
+          companions: companions,
+          status: status,
+        ),
+        accessToken: _requireToken(),
+      );
+      final TravelCity saved = TravelCity.fromDetail(json);
+      _upsertLocal(saved);
+      notifyListeners();
+      return saved;
+    } on ApiException catch (e) {
+      throw LocationException(e.message);
+    }
+  }
+
+  Future<TravelCity> deletePhoto(String locationId, String photoId) async {
+    try {
+      await _api.delete(
+        '/v1/locations/$locationId/photos/$photoId',
+        accessToken: _requireToken(),
+      );
+      final TravelCity saved = await fetchDetail(locationId);
+      _upsertLocal(saved);
+      notifyListeners();
+      return saved;
+    } on ApiException catch (e) {
+      throw LocationException(e.message);
+    }
+  }
+
+  Future<TravelCity> uploadPhoto(
+    String id, {
+    required String filename,
+    required List<int> bytes,
+    required String mimeType,
+  }) async {
+    try {
+      await _api.postMultipart(
+        '/v1/locations/$id/photos',
+        fieldName: 'file',
+        filename: filename,
+        bytes: bytes,
+        mimeType: mimeType,
+        accessToken: _requireToken(),
+      );
+      final TravelCity saved = await fetchDetail(id);
+      _upsertLocal(saved);
+      notifyListeners();
+      return saved;
+    } on ApiException catch (e) {
+      throw LocationException(e.message);
+    }
+  }
+
+  Future<void> delete(String id) async {
+    try {
+      await _api.delete(
+        '/v1/locations/$id',
+        accessToken: _requireToken(),
+      );
+      _visited.removeWhere((TravelCity c) => c.id == id);
+      _wishlist.removeWhere((TravelCity c) => c.id == id);
+      notifyListeners();
+    } on ApiException catch (e) {
+      throw LocationException(e.message);
+    }
+  }
+
+  Future<TravelCity> ensureVisited(TravelCity city) async {
+    if (!AuthService.instance.isLoggedIn) {
+      return city;
+    }
+    final TravelCity? existing = findByName(city.name, status: 'visited');
+    if (existing != null) {
+      return existing;
+    }
+    return create(
+      name: city.name,
+      coordinate: city.coordinate,
+      status: 'visited',
+      adcodePrefix: city.adcodePrefix,
+    );
+  }
+
+  Future<void> toggleWishlist(TravelCity city) async {
+    if (!AuthService.instance.isLoggedIn) {
+      throw LocationException('请先登录后使用「想去」');
+    }
+    final TravelCity? existing = findByName(city.name, status: 'wishlist');
+    if (existing?.id != null) {
+      await delete(existing!.id!);
+      return;
+    }
+    await create(
+      name: city.name,
+      coordinate: city.coordinate,
+      status: 'wishlist',
+      adcodePrefix: city.adcodePrefix,
+    );
+  }
+
+  void _upsertLocal(TravelCity city) {
+    if (city.isWishlist) {
+      _wishlist.removeWhere((TravelCity c) => c.id == city.id || c.name == city.name);
+      _wishlist.add(city);
+      return;
+    }
+    _visited.removeWhere((TravelCity c) => c.id == city.id || c.name == city.name);
+    _visited.add(city);
+  }
+
+  TravelCity? _findById(String id) {
+    for (final TravelCity c in _visited) {
+      if (c.id == id) {
+        return c;
+      }
+    }
+    for (final TravelCity c in _wishlist) {
+      if (c.id == id) {
+        return c;
+      }
+    }
+    return null;
+  }
+}
