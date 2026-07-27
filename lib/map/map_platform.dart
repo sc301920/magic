@@ -34,7 +34,7 @@ bool _androidSupportsNativeAmap() {
   return _androidNativeAmapSupported!;
 }
 
-/// Android / iOS 真机使用高德原生 SDK；模拟器、Windows / Web 走 flutter_map。
+/// Android / iOS 真机使用高德原生 SDK。
 bool get useNativeAmap {
   if (kIsWeb) {
     return false;
@@ -48,6 +48,14 @@ bool get useNativeAmap {
   return false;
 }
 
+/// Windows 等平台通过 WebView 嵌入高德 JS API 2.0。
+bool get useAmapWebView {
+  if (useNativeAmap || kIsWeb) {
+    return false;
+  }
+  return Platform.isWindows;
+}
+
 bool get isAndroidEmulator =>
     !kIsWeb && Platform.isAndroid && _isAndroidEmulator();
 
@@ -55,8 +63,11 @@ String get mapBackendLabel {
   if (useNativeAmap) {
     return '高德地图';
   }
+  if (useAmapWebView) {
+    return '高德地图（WebView）';
+  }
   if (isAndroidEmulator) {
     return '开发底图（模拟器，非高德）';
   }
-  return 'GeoJSON 开发底图（Windows/Web）';
+  return 'GeoJSON 开发底图';
 }

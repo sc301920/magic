@@ -1,0 +1,13 @@
+# 复制本文件为 amap.local.properties 并填入 Key（amap.local.properties 勿提交 Git）
+#
+# Web 端（JS API 2.0）— Windows WebView 使用，在高德控制台单独申请
+AMAP_WEB_KEY=
+AMAP_WEB_SECURITY_CODE=
+
+# Web 服务 API Key（POI 景点搜索等 REST 接口；平台类型选「Web服务」）
+# 未填写时会尝试使用 AMAP_WEB_KEY
+# AMAP_WEB_SERVICE_KEY=
+
+# 可选：Dart 侧移动端 Key（也可分别在 android/local.properties / ios/Flutter/amap.xcconfig 配置）
+# AMAP_ANDROID_KEY=
+# AMAP_IOS_KEY=

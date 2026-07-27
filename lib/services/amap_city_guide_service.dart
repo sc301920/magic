@@ -1,0 +1,254 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:latlong2/latlong.dart';
+
+import '../config/amap_config.dart';
+
+/// 城市景点条目。
+class CityAttraction {
+  const CityAttraction({
+    required this.id,
+    required this.name,
+    this.address,
+    this.districtName,
+    this.type,
+    this.rating,
+    this.opentime,
+    this.cost,
+    this.location,
+    this.tag,
+    this.photoUrl,
+  });
+
+  final String id;
+  final String name;
+  final String? address;
+
+  /// 所属区/县（高德 `adname`），县域景点挂在父级市下时用于标注。
+  final String? districtName;
+  final String? type;
+  final String? rating;
+  final String? opentime;
+  final String? cost;
+  final LatLng? location;
+  final String? tag;
+  final String? photoUrl;
+}
+
+/// 城市介绍 + 主要景点。
+class CityGuide {
+  const CityGuide({
+    required this.cityName,
+    required this.intro,
+    required this.attractions,
+    this.fromCache = false,
+  });
+
+  final String cityName;
+  final String intro;
+  final List<CityAttraction> attractions;
+  final bool fromCache;
+}
+
+/// 通过高德 Web 服务 API 获取城市景点与简介。
+abstract final class AmapCityGuideService {
+  static const String _placeTextUrl = 'https://restapi.amap.com/v3/place/text';
+  static final Map<String, CityGuide> _cache = <String, CityGuide>{};
+
+  /// 清除内存缓存（例如切换 Key 后）。
+  static void clearCache() => _cache.clear();
+
+  /// 风景名胜及相关园区类型。
+  static const String _scenicTypes = '110000|110100|110200';
+
+  static Future<CityGuide> fetchGuide({
+    required String cityName,
+    LatLng? location,
+  }) async {
+    final String key = _normalizeCity(cityName);
+    final CityGuide? cached = _cache[key];
+    if (cached != null &&
+        (cached.attractions.isEmpty ||
+            cached.attractions.any((CityAttraction e) => e.photoUrl != null))) {
+      return cached;
+    }
+
+    final String apiKey = AmapConfig.webServiceKey;
+    if (apiKey.isEmpty) {
+      return CityGuide(
+        cityName: cityName,
+        intro: _fallbackIntro(cityName, const <CityAttraction>[]),
+        attractions: const <CityAttraction>[],
+      );
+    }
+
+    try {
+      final List<CityAttraction> attractions = await _searchAttractions(
+        apiKey: apiKey,
+        cityName: cityName,
+        location: location,
+      );
+      final CityGuide guide = CityGuide(
+        cityName: cityName,
+        intro: _fallbackIntro(cityName, attractions),
+        attractions: attractions,
+      );
+      _cache[key] = guide;
+      return guide;
+    } catch (_) {
+      return CityGuide(
+        cityName: cityName,
+        intro: _fallbackIntro(cityName, const <CityAttraction>[]),
+        attractions: const <CityAttraction>[],
+      );
+    }
+  }
+
+  static Future<List<CityAttraction>> _searchAttractions({
+    required String apiKey,
+    required String cityName,
+    LatLng? location,
+  }) async {
+    final Map<String, String> query = <String, String>{
+      'key': apiKey,
+      'keywords': '景点',
+      'types': _scenicTypes,
+      'city': cityName,
+      'citylimit': 'true',
+      'offset': '8',
+      'page': '1',
+      'extensions': 'all',
+      'output': 'JSON',
+    };
+    if (location != null) {
+      query['location'] =
+          '${location.longitude.toStringAsFixed(6)},${location.latitude.toStringAsFixed(6)}';
+    }
+
+    final Uri uri = Uri.parse(_placeTextUrl).replace(queryParameters: query);
+    final http.Response response = await http
+        .get(uri)
+        .timeout(const Duration(seconds: 8));
+    if (response.statusCode != 200) {
+      return const <CityAttraction>[];
+    }
+
+    final dynamic decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic>) {
+      return const <CityAttraction>[];
+    }
+    if (decoded['status']?.toString() != '1') {
+      return const <CityAttraction>[];
+    }
+
+    final dynamic pois = decoded['pois'];
+    if (pois is! List) {
+      return const <CityAttraction>[];
+    }
+
+    final List<CityAttraction> output = <CityAttraction>[];
+    for (final dynamic item in pois) {
+      if (item is! Map<String, dynamic>) {
+        continue;
+      }
+      final String name = item['name']?.toString().trim() ?? '';
+      if (name.isEmpty) {
+        continue;
+      }
+      final String id = item['id']?.toString() ?? name;
+      final Map<String, dynamic>? biz = item['biz_ext'] is Map<String, dynamic>
+          ? item['biz_ext'] as Map<String, dynamic>
+          : null;
+      output.add(
+        CityAttraction(
+          id: id,
+          name: name,
+          address: _stringOrNull(item['address']),
+          districtName: _stringOrNull(item['adname']),
+          type: _shortType(item['type']?.toString()),
+          rating: _stringOrNull(biz?['rating']),
+          opentime: _stringOrNull(biz?['opentime'] ?? item['opentime2']),
+          cost: _stringOrNull(biz?['cost']),
+          location: _parseLocation(item['location']?.toString()),
+          tag: _stringOrNull(item['tag']),
+          photoUrl: _photoUrl(item['photos']),
+        ),
+      );
+      if (output.length >= 6) {
+        break;
+      }
+    }
+    return output;
+  }
+
+  static String _fallbackIntro(String cityName, List<CityAttraction> spots) {
+    final String city = _normalizeCity(cityName);
+    if (spots.isEmpty) {
+      return '$city是一座值得慢慢探索的城市。点亮后可添加旅行记忆，记录你在这里的足迹与故事。';
+    }
+    final String highlights =
+        spots.take(3).map((CityAttraction e) => e.name).join('、');
+    return '$city汇集了丰富的人文与自然景观。热门去处包括$highlights等，适合安排一次深度旅行。';
+  }
+
+  static String _normalizeCity(String name) {
+    return name
+        .trim()
+        .replaceAll(RegExp(r'(市|地区|盟|特别行政区)$'), '');
+  }
+
+  static String? _stringOrNull(Object? value) {
+    final String text = value?.toString().trim() ?? '';
+    if (text.isEmpty || text == '[]') {
+      return null;
+    }
+    return text;
+  }
+
+  static String? _shortType(String? raw) {
+    if (raw == null || raw.isEmpty) {
+      return null;
+    }
+    final List<String> parts =
+        raw.split(';').where((String e) => e.trim().isNotEmpty).toList();
+    if (parts.isEmpty) {
+      return null;
+    }
+    return parts.last.trim();
+  }
+
+  static String? _photoUrl(Object? photos) {
+    if (photos is! List || photos.isEmpty) {
+      return null;
+    }
+    final Object? first = photos.first;
+    if (first is! Map) {
+      return null;
+    }
+    final String? url = _stringOrNull(first['url']);
+    if (url == null) {
+      return null;
+    }
+    if (url.startsWith('http://')) {
+      return 'https://${url.substring('http://'.length)}';
+    }
+    return url;
+  }
+
+  static LatLng? _parseLocation(String? raw) {
+    if (raw == null || raw.isEmpty) {
+      return null;
+    }
+    final List<String> parts = raw.split(',');
+    if (parts.length < 2) {
+      return null;
+    }
+    final double? lng = double.tryParse(parts[0]);
+    final double? lat = double.tryParse(parts[1]);
+    if (lat == null || lng == null) {
+      return null;
+    }
+    return LatLng(lat, lng);
+  }
+}

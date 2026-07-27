@@ -208,7 +208,7 @@ class _CityDetailPageState extends State<CityDetailPage> {
               primary: _DetailTheme.primary,
               onPrimary: Colors.white,
             ),
-            dialogTheme: const DialogThemeData(
+            dialogTheme: const DialogTheme(
               backgroundColor: Colors.white,
             ),
             datePickerTheme: DatePickerThemeData(

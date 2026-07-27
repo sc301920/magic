@@ -19,6 +19,27 @@ flutter pub get
 flutter run -d windows
 ```
 
+### Windows 高德地图（WebView）
+
+Windows 无高德原生 SDK，通过 **WebView2 + 高德 JS API 2.0** 加载合规底图。需在高德控制台单独申请 **Web 端 Key** 与安全密钥。
+
+1. 复制配置模板并填入 Key：
+
+```powershell
+copy config\amap.local.properties.example config\amap.local.properties
+# 编辑 config\amap.local.properties，填入 AMAP_WEB_KEY 与 AMAP_WEB_SECURITY_CODE
+```
+
+2. 运行（无需每次传 `--dart-define`）：
+
+```powershell
+flutter run -d windows
+```
+
+`config/amap.local.properties` 已加入 `.gitignore`，请勿提交。CI / 发布仍可用 `--dart-define=AMAP_WEB_KEY=...` 覆盖本地配置。
+
+左下角角标显示 **「高德地图（WebView）」** 表示已走高德 JS API 通道。系统需安装 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。
+
 ### 对接本地 API（登录联调）
 
 1. 启动后端（H2 本地库）：

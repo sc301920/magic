@@ -8,8 +8,11 @@ import 'package:latlong2/latlong.dart';
 import '../data/city_name_utils.dart';
 import '../data/hot_city_pool.dart';
 import '../data/city_icon_assets.dart';
+import '../map/city_tap_resolver.dart';
+import '../map/city_fill.dart';
 import '../map/china_geo.dart';
 import '../map/home_map_camera.dart';
+import '../map/map_tap_event.dart';
 import '../map/map_platform.dart';
 import '../map/route_geometry.dart';
 import '../map/travel_map_view.dart';
@@ -21,8 +24,7 @@ import '../utils/auth_gate.dart';
 import '../utils/home_onboarding_prefs.dart';
 import '../utils/viewed_recommended_prefs.dart';
 import '../widgets/app_dialogs.dart';
-import '../widgets/map_approval_badge.dart';
-import '../widgets/map_backend_badge.dart';
+import '../widgets/city_info_sheet.dart';
 import '../widgets/city_name_autocomplete_field.dart';
 import '../widgets/city_icon_thumbnail.dart';
 import '../widgets/home_map_tools_rail.dart';
@@ -244,60 +246,17 @@ class _HomeMapPageState extends State<HomeMapPage>
     final bool isLoggedIn = _auth.isLoggedIn;
     final bool isGuestPreview = !isLoggedIn;
     final List<TravelCity> displayVisitedCities = _visitedCities;
+    final Set<String> litAdcodes =
+        litAdcodesFromVisitedCities(displayVisitedCities);
+    final List<ChinaGeoRegion> litPolygons = litCityPolygons(
+      all: _chinaGeoPolygons,
+      litAdcodes: litAdcodes,
+    );
     final int totalPhotos = displayVisitedCities.fold<int>(
       0,
       (int sum, TravelCity city) => sum + city.photos,
     );
     final int cityCount = displayVisitedCities.length;
-    final bool showProvinceCapitals = _currentZoom <= 5;
-    // 缩放 > 5 鎵嶆樉绀哄煄甯傚悕绉帮紱绛変簬 5 鏃跺彧淇濈暀省会绛夛紝涓嶆樉绀哄煄甯傚悕
-    final bool showCityNames = _currentZoom > 5;
-    final bool showDistrictNames = _currentZoom > 8;
-    final Map<String, ChinaGeoRegion> uniqueRegionsByAdcode =
-        <String, ChinaGeoRegion>{};
-    for (final ChinaGeoRegion region in _chinaGeoPolygons) {
-      final String? adcode = region.adcode;
-      if (adcode == null || adcode.isEmpty) {
-        continue;
-      }
-      uniqueRegionsByAdcode.putIfAbsent(adcode, () => region);
-    }
-    final List<ChinaGeoRegion> provinceCapitals =
-        uniqueRegionsByAdcode.values.where(_isProvinceCapitalRegion).toList();
-    final List<ChinaGeoRegion> cityRegions = uniqueRegionsByAdcode.values
-        .where((ChinaGeoRegion r) =>
-            r.level == 'city' &&
-            r.center != null &&
-            !_isSpecialMunicipalityOrSar(r.adcode))
-        .toList();
-    final List<ChinaGeoRegion> districtRegions = uniqueRegionsByAdcode.values
-        .where((ChinaGeoRegion r) =>
-            r.level == 'district' &&
-            r.center != null &&
-            !_isSpecialMunicipalityOrSar(r.adcode))
-        .toList();
-    final Map<String, ChinaGeoRegion> specialMainCityAnchorsByPrefix =
-        <String, ChinaGeoRegion>{};
-    for (final ChinaGeoRegion region in uniqueRegionsByAdcode.values) {
-      final String? adcode = region.adcode;
-      if (region.center == null || adcode == null || adcode.length < 2) {
-        continue;
-      }
-      final String prefix = adcode.substring(0, 2);
-      if (_specialMainCityNames.containsKey(prefix) &&
-          !specialMainCityAnchorsByPrefix.containsKey(prefix)) {
-        specialMainCityAnchorsByPrefix[prefix] = region;
-      }
-    }
-    final List<ChinaGeoRegion> visiblePolygons = _chinaGeoPolygons
-        .where((ChinaGeoRegion r) =>
-            r.level != 'province' || _isAlwaysVisibleRegion(r.adcode))
-        .toList();
-    final List<ChinaGeoRegion> specialRegionNameMarkers = uniqueRegionsByAdcode
-        .values
-        .where((ChinaGeoRegion r) =>
-            r.center != null && (r.adcode == '710000' || r.adcode == '460300'))
-        .toList();
 
     return Scaffold(
       body: Stack(
@@ -305,33 +264,11 @@ class _HomeMapPageState extends State<HomeMapPage>
           Positioned.fill(
             child: TravelMapView(
               camera: _mapCamera,
-              visiblePolygons: visiblePolygons,
-              provinceCapitals: provinceCapitals,
-              cityRegions: cityRegions,
-              districtRegions: districtRegions,
-              specialMainCityAnchors: specialMainCityAnchorsByPrefix,
-              specialMainCityNames: _specialMainCityNames,
-              specialRegionNameMarkers: specialRegionNameMarkers,
-              visitedCities: displayVisitedCities,
               routePoints: _animatedRoutePoints,
               routeAnimation: _routeAnimationController,
               showRoute: _showRoute,
-              showProvinceCapitals: showProvinceCapitals,
-              showCityNames: showCityNames,
-              showDistrictNames: showDistrictNames,
-              selectedCityAdcode: _selectedCityAdcode,
-              currentZoom: _currentZoom,
-              isSelectedRegion: _isSelectedRegion,
-              isFocusedProvinceRegion: _isFocusedProvinceRegion,
-              isVisitedRegion: _isVisitedRegion,
-              isSelectedCity: _isSelectedCity,
-              isSpecialMunicipalityOrSar: _isSpecialMunicipalityOrSar,
-              onProvinceCapitalTap: _focusOnProvinceCapital,
-              onCityRegionTap: _selectRegionThenShowSheet,
-              onVisitedCityTap: (TravelCity city) => _showCityBottomSheet(
-                city,
-                delayToNextFrame: true,
-              ),
+              litAdcodes: litAdcodes,
+              litPolygons: litPolygons,
               onMapTap: _handleMapTap,
               onZoomChanged: (double zoom) {
                 setState(() => _currentZoom = zoom);
@@ -398,8 +335,6 @@ class _HomeMapPageState extends State<HomeMapPage>
             Positioned.fill(
               child: HomeOnboardingOverlay(onDismiss: _dismissOnboarding),
             ),
-          if (!useNativeAmap) const MapApprovalBadge(bottom: 72),
-          const MapBackendBadge(bottom: 72),
         ],
       ),
     );
@@ -838,49 +773,199 @@ class _HomeMapPageState extends State<HomeMapPage>
     });
   }
 
-  void _handleMapTap(LatLng point) {
-    final ChinaGeoRegion? hitRegion = _findHitRegion(point);
-    if (hitRegion == null) {
+  void _handleMapTap(MapTapEvent event) {
+    if (useAmapWebView) {
+      final String? cityName = _resolveWebCityTapName(event);
+      if (cityName != null) {
+        _showCityBottomSheet(
+          TravelCity(
+            name: cityName,
+            coordinate: event.point,
+            days: 0,
+            photos: 0,
+          ),
+          delayToNextFrame: true,
+        );
+        return;
+      }
+
+      final double zoom = event.zoom ?? _mapCamera.zoom;
+      final ({
+        List<ChinaGeoRegion> cityRegions,
+        List<ChinaGeoRegion> cityPolygons,
+        List<ChinaGeoRegion> specialMunicipalityPolygons,
+        Map<String, ChinaGeoRegion> specialMainCityAnchors,
+      }) context = _cityTapContext();
+      final ChinaGeoRegion? region = CityTapResolver.nearestRegion(
+        point: event.point,
+        zoom: zoom,
+        cityRegions: context.cityRegions,
+        cityPolygons: context.cityPolygons,
+        specialMunicipalityPolygons: context.specialMunicipalityPolygons,
+        specialMainCityAnchors: context.specialMainCityAnchors,
+      );
+      if (region != null) {
+        _selectRegionThenShowSheet(region);
+      }
       return;
     }
-    _selectRegionThenShowSheet(hitRegion);
+
+    final double zoom = event.zoom ?? _mapCamera.zoom;
+    final ({
+      List<ChinaGeoRegion> cityRegions,
+      List<ChinaGeoRegion> cityPolygons,
+      List<ChinaGeoRegion> specialMunicipalityPolygons,
+      Map<String, ChinaGeoRegion> specialMainCityAnchors,
+    }) context = _cityTapContext();
+    final ChinaGeoRegion? region = CityTapResolver.nearestRegion(
+      point: event.point,
+      zoom: zoom,
+      cityRegions: context.cityRegions,
+      cityPolygons: context.cityPolygons,
+      specialMunicipalityPolygons: context.specialMunicipalityPolygons,
+      specialMainCityAnchors: context.specialMainCityAnchors,
+    );
+    if (region != null) {
+      _selectRegionThenShowSheet(region);
+    }
   }
 
-  ChinaGeoRegion? _findHitRegion(LatLng point) {
-    for (final ChinaGeoRegion region in _chinaGeoPolygons) {
-      if (region.level != 'city' &&
-          region.level != 'district' &&
-          region.level != 'province') {
-        continue;
+  String? _resolveWebCityTapName(MapTapEvent event) {
+    final double zoom = event.zoom ?? _mapCamera.zoom;
+
+    // zoom 足够大时优先县级（高德底图才会显示县名；普通「区」仍不响应）
+    if (zoom >= 7) {
+      final String? county = _normalizeCountyAdminName(event.regeocodeDistrict);
+      if (county != null) {
+        return county;
       }
-      if (_pointInPolygon(point, region.points)) {
-        return region;
+      final String? hotspotCounty = _normalizeCountyAdminName(event.hotspotName);
+      if (hotspotCounty != null) {
+        return hotspotCounty;
+      }
+    }
+
+    final List<String?> candidates = <String?>[
+      event.hotspotName,
+      event.regeocodeCity,
+      event.regeocodeProvince,
+    ];
+    for (final String? raw in candidates) {
+      final String? resolved = _normalizeKnownCityName(raw);
+      if (resolved != null) {
+        return resolved;
       }
     }
     return null;
   }
 
-  bool _pointInPolygon(LatLng point, List<LatLng> polygon) {
-    if (polygon.length < 3) {
-      return false;
+  String? _normalizeCountyAdminName(String? rawName) {
+    final String name = rawName?.trim() ?? '';
+    if (name.isEmpty || !isCountyLevelAdminName(name)) {
+      return null;
     }
-    bool inside = false;
-    final double px = point.longitude;
-    final double py = point.latitude;
-    for (int i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-      final double xi = polygon[i].longitude;
-      final double yi = polygon[i].latitude;
-      final double xj = polygon[j].longitude;
-      final double yj = polygon[j].latitude;
-      final bool intersects = ((yi > py) != (yj > py)) &&
-          (px <
-              (xj - xi) * (py - yi) / ((yj - yi) == 0 ? 1e-12 : (yj - yi)) +
-                  xi);
-      if (intersects) {
-        inside = !inside;
+    // 县名保留「县/旗」后缀，便于和地级市区分，也方便高德按县搜景点
+    return name;
+  }
+
+  String? _normalizeKnownCityName(String? rawName) {
+    final String name = rawName?.trim() ?? '';
+    if (name.isEmpty || !isCityLevelAdminName(name)) {
+      return null;
+    }
+    final String display = normalizeCityDisplayName(name);
+    if (display.isEmpty) {
+      return null;
+    }
+    if (_cityNameOptions.isEmpty) {
+      return display;
+    }
+    if (_cityNameOptions.contains(display) ||
+        _specialMainCityNames.containsValue(display)) {
+      return display;
+    }
+    return null;
+  }
+
+  ({
+    List<ChinaGeoRegion> cityRegions,
+    List<ChinaGeoRegion> cityPolygons,
+    List<ChinaGeoRegion> specialMunicipalityPolygons,
+    Map<String, ChinaGeoRegion> specialMainCityAnchors,
+  }) _cityTapContext() {
+    final Map<String, ChinaGeoRegion> uniqueRegionsByAdcode =
+        <String, ChinaGeoRegion>{};
+    for (final ChinaGeoRegion region in _chinaGeoPolygons) {
+      final String? adcode = region.adcode;
+      if (adcode == null || adcode.isEmpty) {
+        continue;
       }
+      uniqueRegionsByAdcode.putIfAbsent(adcode, () => region);
     }
-    return inside;
+    final List<ChinaGeoRegion> cityRegions = uniqueRegionsByAdcode.values
+        .where(
+          (ChinaGeoRegion r) =>
+              r.level == 'city' &&
+              r.center != null &&
+              !_isSpecialMunicipalityOrSar(r.adcode),
+        )
+        .toList();
+    final List<ChinaGeoRegion> cityPolygons = _chinaGeoPolygons
+        .where(
+          (ChinaGeoRegion r) => r.level == 'city' && r.points.length >= 3,
+        )
+        .toList();
+    final List<ChinaGeoRegion> specialMunicipalityPolygons = _chinaGeoPolygons
+        .where(
+          (ChinaGeoRegion r) =>
+              r.level == 'district' &&
+              r.points.length >= 3 &&
+              _isSpecialMunicipalityOrSar(r.adcode),
+        )
+        .toList();
+    final Map<String, ChinaGeoRegion> specialMainCityAnchors =
+        _buildSpecialMainCityAnchors(uniqueRegionsByAdcode);
+    return (
+      cityRegions: cityRegions,
+      cityPolygons: cityPolygons,
+      specialMunicipalityPolygons: specialMunicipalityPolygons,
+      specialMainCityAnchors: specialMainCityAnchors,
+    );
+  }
+
+  Map<String, ChinaGeoRegion> _buildSpecialMainCityAnchors(
+    Map<String, ChinaGeoRegion> uniqueRegionsByAdcode,
+  ) {
+    final Map<String, ChinaGeoRegion> anchors = <String, ChinaGeoRegion>{};
+    for (final MapEntry<String, String> entry in _specialMainCityNames.entries) {
+      double latSum = 0;
+      double lngSum = 0;
+      int count = 0;
+      for (final ChinaGeoRegion region in uniqueRegionsByAdcode.values) {
+        final String? adcode = region.adcode;
+        final LatLng? center = region.center;
+        if (center == null ||
+            adcode == null ||
+            adcode.length < 2 ||
+            adcode.substring(0, 2) != entry.key) {
+          continue;
+        }
+        latSum += center.latitude;
+        lngSum += center.longitude;
+        count++;
+      }
+      if (count == 0) {
+        continue;
+      }
+      anchors[entry.key] = ChinaGeoRegion(
+        points: const <LatLng>[],
+        adcode: '${entry.key}0000',
+        level: 'city',
+        name: entry.value,
+        center: LatLng(latSum / count, lngSum / count),
+      );
+    }
+    return anchors;
   }
 
   TravelCity? _findVisitedCity(TravelCity city) {
@@ -995,56 +1080,38 @@ class _HomeMapPageState extends State<HomeMapPage>
     }
     final TravelCity? visitedRecord = _findVisitedCity(city);
     final bool isVisited = visitedRecord != null;
-    await AppDialogs.actionBar<void>(
+    final TravelCity displayCity = visitedRecord ?? city;
+    await CityInfoSheet.show(
       context,
-      title: visitedRecord?.name ?? city.name,
-      actions: <Widget>[
-        FilledButton(
-          onPressed: () async {
-            Navigator.of(context).pop();
-            if (isVisited && visitedRecord != null) {
-              await _openCityDetail(visitedRecord);
-              return;
-            }
-            if (!await AuthGate.requireLogin(this.context)) {
-              return;
-            }
-            try {
-              final TravelCity saved = await _locations.ensureVisited(city);
-              if (!mounted) {
-                return;
-              }
-              await _openCityDetail(saved);
-            } on LocationException catch (e) {
-              if (!mounted) {
-                return;
-              }
-              ScaffoldMessenger.of(this.context).showSnackBar(
-                SnackBar(content: Text(e.message)),
-              );
-            }
-          },
-          style: AppDialogs.primaryButtonStyle,
-          child: Text(isVisited ? '查看记忆' : '添加记忆'),
-        ),
-        const SizedBox(width: 8),
-        OutlinedButton(
-          onPressed: () async {
-            Navigator.of(context).pop();
-            await _toggleWishlist(city);
-          },
-          style: OutlinedButton.styleFrom(
-            foregroundColor: AppTheme.primary,
-            side: const BorderSide(color: AppTheme.border),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-          child: Text(
-            _wishlistCityNames.contains(city.name) ? '移出想去' : '加入想去',
-          ),
-        ),
-      ],
+      city: displayCity,
+      isVisited: isVisited,
+      inWishlist: _wishlistCityNames.contains(city.name),
+      onPrimary: () async {
+        if (isVisited && visitedRecord != null) {
+          await _openCityDetail(visitedRecord);
+          return;
+        }
+        if (!await AuthGate.requireLogin(this.context)) {
+          return;
+        }
+        try {
+          final TravelCity saved = await _locations.ensureVisited(city);
+          if (!mounted) {
+            return;
+          }
+          await _openCityDetail(saved);
+        } on LocationException catch (e) {
+          if (!mounted) {
+            return;
+          }
+          ScaffoldMessenger.of(this.context).showSnackBar(
+            SnackBar(content: Text(e.message)),
+          );
+        }
+      },
+      onWishlist: () async {
+        await _toggleWishlist(city);
+      },
     );
   }
 
@@ -2098,3 +2165,4 @@ class _AdminMatchResult {
   final LatLng displayCenter;
   final String? adcodePrefix;
 }
+

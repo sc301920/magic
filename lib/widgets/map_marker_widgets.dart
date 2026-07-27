@@ -5,57 +5,31 @@ import 'package:latlong2/latlong.dart';
 import '../models/travel_city.dart';
 import '../map/travel_map_overlays.dart';
 
+/// 已访问城市 pin（不含文字，避免与城市名重复）。
+class VisitedCityPin extends StatelessWidget {
+  const VisitedCityPin({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const Icon(
+      Icons.location_on_rounded,
+      size: 18,
+      color: Color(0xFFEB8A4A),
+    );
+  }
+}
+
 class VisitedCityMarker extends StatelessWidget {
   const VisitedCityMarker({
     super.key,
     required this.city,
-    required this.onTap,
   });
 
   final TravelCity city;
-  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: const Color(0xF9FFFFFF),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFD8E8F8)),
-              boxShadow: const <BoxShadow>[
-                BoxShadow(
-                  color: Color(0x1A000000),
-                  blurRadius: 8,
-                  offset: Offset(0, 3),
-                ),
-              ],
-            ),
-            child: Text(
-              city.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Color(0xFF5B3D22),
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-          const SizedBox(height: 2),
-          const Icon(
-            Icons.location_on_rounded,
-            size: 18,
-            color: Color(0xFFEB8A4A),
-          ),
-        ],
-      ),
-    );
+    return const VisitedCityPin();
   }
 }
 
@@ -165,7 +139,10 @@ class AnimatedRouteLayer extends StatelessWidget {
       animation: animation,
       builder: (BuildContext context, Widget? child) {
         final List<LatLng> visiblePoints =
-            TravelMapOverlayBuilder.visibleRoutePoints(points, animation.value);
+            TravelMapRouteOverlayBuilder.visibleRoutePoints(
+          points,
+          animation.value,
+        );
         if (visiblePoints.length < 2) {
           return const SizedBox.shrink();
         }

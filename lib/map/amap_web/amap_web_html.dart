@@ -1,0 +1,264 @@
+/// 高德 JS API 2.0 页面（WebView2 内嵌）。
+abstract final class AmapWebHtml {
+  static String build({
+    required String webKey,
+    required String securityCode,
+    required double centerLat,
+    required double centerLng,
+    required double zoom,
+    required double minZoom,
+    required double maxZoom,
+  }) {
+    final String escapedKey = _escapeJs(webKey);
+    final String escapedSecurity = _escapeJs(securityCode);
+
+    return '''
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    html, body, #container {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: #a3c7e0;
+    }
+  </style>
+  <script>
+    window._AMapSecurityConfig = { securityJsCode: "$escapedSecurity" };
+  </script>
+  <script src="https://webapi.amap.com/loader.js"></script>
+</head>
+<body>
+  <div id="container"></div>
+  <script>
+    (function () {
+      var bridge = {
+        map: null,
+        geocoder: null,
+        overlays: { polygons: [], markers: [], polylines: [] },
+        suppressEvents: false,
+        suppressMapClick: false,
+        ready: false,
+
+        postToDart: function (payload) {
+          if (window.chrome && window.chrome.webview) {
+            window.chrome.webview.postMessage(JSON.stringify(payload));
+          }
+        },
+
+        clearOverlays: function () {
+          var self = this;
+          ['polygons', 'markers', 'polylines'].forEach(function (kind) {
+            self.overlays[kind].forEach(function (item) {
+              self.map.remove(item);
+            });
+            self.overlays[kind] = [];
+          });
+        },
+
+        updateScene: function (payload) {
+          if (!this.map || !window.AMap) return;
+          this.clearOverlays();
+          var self = this;
+
+          (payload.polygons || []).forEach(function (poly) {
+            var polygon = new AMap.Polygon({
+              path: poly.path,
+              fillColor: poly.fillColor || '#FF9800',
+              fillOpacity: typeof poly.fillOpacity === 'number' ? poly.fillOpacity : 0.32,
+              strokeColor: poly.strokeColor || '#EF6C00',
+              strokeWeight: typeof poly.strokeWeight === 'number' ? poly.strokeWeight : 1,
+              strokeOpacity: 0.85,
+              bubble: true,
+            });
+            self.map.add(polygon);
+            self.overlays.polygons.push(polygon);
+          });
+
+          (payload.markers || []).forEach(function (item) {
+            var marker = new AMap.Marker({
+              position: item.position,
+              title: item.title,
+              extData: { id: item.id },
+            });
+            if (item.clickable !== false) {
+              marker.on('click', function () {
+                self.postToDart({ type: 'markerTap', id: item.id });
+              });
+            }
+            self.map.add(marker);
+            self.overlays.markers.push(marker);
+          });
+
+          (payload.polylines || []).forEach(function (line) {
+            var polyline = new AMap.Polyline({
+              path: line.path,
+              strokeColor: line.strokeColor,
+              strokeWeight: line.strokeWeight,
+              lineJoin: 'round',
+              lineCap: 'round',
+            });
+            self.map.add(polyline);
+            self.overlays.polylines.push(polyline);
+          });
+        },
+
+        setCamera: function (lng, lat, zoom) {
+          if (!this.map) return;
+          this.suppressEvents = true;
+          this.map.setZoomAndCenter(zoom, [lng, lat]);
+          var self = this;
+          setTimeout(function () { self.suppressEvents = false; }, 120);
+        },
+
+        bindMapEvents: function () {
+          var self = this;
+          this.map.on('hotspotclick', function (result) {
+            var lnglat = result.lnglat;
+            if (!lnglat) {
+              return;
+            }
+            self.suppressMapClick = true;
+            setTimeout(function () { self.suppressMapClick = false; }, 120);
+            self.postToDart({
+              type: 'hotspotTap',
+              name: result.name || '',
+              lng: lnglat.getLng(),
+              lat: lnglat.getLat(),
+              zoom: self.map.getZoom(),
+            });
+          });
+          this.map.on('click', function (event) {
+            if (self.suppressMapClick) {
+              return;
+            }
+            var lng = event.lnglat.getLng();
+            var lat = event.lnglat.getLat();
+            var zoom = self.map.getZoom();
+            var payload = {
+              type: 'mapTap',
+              lng: lng,
+              lat: lat,
+              zoom: zoom,
+            };
+            if (!self.geocoder) {
+              self.postToDart(payload);
+              return;
+            }
+            self.geocoder.getAddress([lng, lat], function (status, result) {
+              if (status === 'complete' && result.regeocode) {
+                var component = result.regeocode.addressComponent || {};
+                var city = component.city;
+                if (Array.isArray(city)) {
+                  city = city.length ? city[0] : '';
+                }
+                var district = component.district;
+                if (Array.isArray(district)) {
+                  district = district.length ? district[0] : '';
+                }
+                payload.district = district || '';
+                payload.city = city || '';
+                payload.province = component.province || '';
+              }
+              self.postToDart(payload);
+            });
+          });
+          this.map.on('moveend', function () {
+            if (self.suppressEvents) return;
+            var center = self.map.getCenter();
+            self.postToDart({
+              type: 'camera',
+              lng: center.getLng(),
+              lat: center.getLat(),
+              zoom: self.map.getZoom(),
+            });
+          });
+          this.map.on('zoomend', function () {
+            if (self.suppressEvents) return;
+            var center = self.map.getCenter();
+            self.postToDart({
+              type: 'camera',
+              lng: center.getLng(),
+              lat: center.getLat(),
+              zoom: self.map.getZoom(),
+            });
+          });
+        },
+
+        handleMessage: function (raw) {
+          var msg = raw;
+          if (typeof raw === 'string') {
+            try { msg = JSON.parse(raw); } catch (e) { return; }
+          }
+          if (!msg || !msg.type) return;
+          if (msg.type === 'updateScene') {
+            this.updateScene(msg.payload || {});
+          } else if (msg.type === 'setCamera') {
+            this.setCamera(msg.lng, msg.lat, msg.zoom);
+          }
+        },
+
+        initMap: function (AMap) {
+          window.AMap = AMap;
+          // 限制拖拽到中国附近；不叠遮罩多边形（会盖住底图地名），不用 mask（易发虚）
+          var chinaBounds = new AMap.Bounds(
+            [73.0, 3.5],
+            [135.5, 53.8]
+          );
+          this.map = new AMap.Map("container", {
+            viewMode: "2D",
+            zoom: $zoom,
+            center: [$centerLng, $centerLat],
+            zooms: [$minZoom, $maxZoom],
+            isHotspot: true,
+            dragEnable: true,
+            zoomEnable: true,
+            rotateEnable: false,
+            pitchEnable: false,
+            jogEnable: false,
+            animateEnable: false,
+            showOversea: false,
+            mapStyle: 'amap://styles/normal',
+            limitBounds: chinaBounds,
+          });
+          this.map.setLimitBounds(chinaBounds);
+          this.bindMapEvents();
+          this.geocoder = new AMap.Geocoder({ radius: 5000 });
+          this.ready = true;
+          this.postToDart({ type: 'ready' });
+        },
+      };
+
+      window.__amapBridge = bridge;
+
+      if (window.chrome && window.chrome.webview) {
+        window.chrome.webview.addEventListener('message', function (event) {
+          bridge.handleMessage(event.data);
+        });
+      }
+
+      AMapLoader.load({
+        key: "$escapedKey",
+        version: "2.0",
+        plugins: ["AMap.Geocoder"],
+      }).then(function (AMap) {
+        bridge.initMap(AMap);
+      }).catch(function (error) {
+        bridge.postToDart({ type: 'error', message: String(error) });
+      });
+    })();
+  </script>
+</body>
+</html>
+''';
+  }
+
+  static String _escapeJs(String value) {
+    return value
+        .replaceAll(r'\', r'\\')
+        .replaceAll('"', r'\"')
+        .replaceAll('\n', r'\n')
+        .replaceAll('\r', '');
+  }
+}

@@ -41,8 +41,8 @@ abstract final class AppDialogs {
         ),
       );
 
-  static DialogThemeData dialogTheme() {
-    return DialogThemeData(
+  static DialogTheme dialogTheme() {
+    return DialogTheme(
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(

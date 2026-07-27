@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'config/amap_config.dart';
 import 'pages/home_map_page.dart';
 import 'pages/privacy_consent_dialog.dart';
 import 'services/auth_service.dart';
@@ -12,6 +13,7 @@ import 'widgets/app_dialogs.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await AmapConfig.loadLocal();
   await PushService.instance.initialize();
   runApp(const TravelMapApp());
   unawaited(_bootstrapSession());

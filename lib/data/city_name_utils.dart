@@ -1,5 +1,53 @@
 import 'city_display_aliases.dart';
 
+const Set<String> _directControlledCityNames = <String>{
+  '北京',
+  '上海',
+  '天津',
+  '重庆',
+  '香港',
+  '澳门',
+};
+
+/// 判断是否为县级行政区名（县 / 旗 / 自治县 / 林区；不含普通「区」）。
+bool isCountyLevelAdminName(String name) {
+  final String trimmed = name.trim();
+  if (trimmed.isEmpty) {
+    return false;
+  }
+  return RegExp(r'(自治县|林区|县|旗)$').hasMatch(trimmed);
+}
+
+/// 判断是否为地级市热点名（过滤 POI、县、区等）。
+bool isCityLevelAdminName(String name) {
+  final String trimmed = name.trim();
+  if (trimmed.isEmpty) {
+    return false;
+  }
+  for (final String city in _directControlledCityNames) {
+    if (trimmed == city ||
+        trimmed == '${city}市' ||
+        trimmed.startsWith('$city')) {
+      return true;
+    }
+  }
+  if (trimmed.contains('香港') || trimmed.contains('澳门')) {
+    return true;
+  }
+  if (RegExp(r'(县|区|省|镇|乡|街道|村|路|街|站|店|公司|学校|公园|广场|大学|医院|银行|酒店|餐厅|咖啡)$')
+      .hasMatch(trimmed)) {
+    return false;
+  }
+  if (RegExp(r'(市|地区|盟|自治州|特别行政区)$').hasMatch(trimmed)) {
+    return true;
+  }
+  // 高德热点/逆地理常省略「市」：杭州、成都
+  if (RegExp(r'^[\u4e00-\u9fff]{2,4}$').hasMatch(trimmed)) {
+    return true;
+  }
+  return false;
+}
+
 /// 将 GeoJSON / 用户输入的地名规范为展示用短名（与热门池、图标映射一致）。
 String normalizeCityDisplayName(String name) {
   final String trimmed = name.trim();
