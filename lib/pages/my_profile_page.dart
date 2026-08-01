@@ -1,25 +1,18 @@
 import 'package:flutter/material.dart';
 
-import '../models/travel_city.dart';
 import '../services/auth_service.dart';
-import '../services/location_service.dart';
 import '../services/subscription_service.dart';
 import '../utils/auth_gate.dart';
-import '../data/city_icon_assets.dart';
-import '../widgets/city_icon_thumbnail.dart';
 import '../widgets/app_dialogs.dart';
 import '../widgets/profile_avatar.dart';
 import 'account_deletion_page.dart';
-import 'city_detail_page.dart';
 import 'login_page.dart';
 import 'profile_detail_page.dart';
 import 'register_complete_page.dart';
 import 'subscription_plans_page.dart';
 
 class MyProfilePage extends StatefulWidget {
-  const MyProfilePage({super.key, required this.visitedCities});
-
-  final List<TravelCity> visitedCities;
+  const MyProfilePage({super.key});
 
   @override
   State<MyProfilePage> createState() => _MyProfilePageState();
@@ -28,35 +21,22 @@ class MyProfilePage extends StatefulWidget {
 class _MyProfilePageState extends State<MyProfilePage> {
   final SubscriptionService _subscription = SubscriptionService.instance;
   final AuthService _auth = AuthService.instance;
-  final LocationService _locations = LocationService.instance;
-
-  /// 登录后用服务端列表；未登录用进入页时传入的演示数据。
-  List<TravelCity> get _visitedCities =>
-      _auth.isLoggedIn ? _locations.visited : widget.visitedCities;
 
   @override
   void initState() {
     super.initState();
     _subscription.addListener(_onSubscriptionChanged);
     _auth.addListener(_onAuthChanged);
-    _locations.addListener(_onLocationsChanged);
   }
 
   @override
   void dispose() {
     _subscription.removeListener(_onSubscriptionChanged);
     _auth.removeListener(_onAuthChanged);
-    _locations.removeListener(_onLocationsChanged);
     super.dispose();
   }
 
   void _onSubscriptionChanged() {
-    if (mounted) {
-      setState(() {});
-    }
-  }
-
-  void _onLocationsChanged() {
     if (mounted) {
       setState(() {});
     }
@@ -94,28 +74,6 @@ class _MyProfilePageState extends State<MyProfilePage> {
     }
   }
 
-  Future<void> _openCityDetail(TravelCity city) async {
-    if (!await AuthGate.requireLogin(context)) {
-      return;
-    }
-    TravelCity toShow = city;
-    if (city.isPersisted) {
-      try {
-        toShow = await _locations.fetchDetail(city.id!);
-      } on LocationException {
-        // 使用列表摘要
-      }
-    }
-    if (!mounted) {
-      return;
-    }
-    await Navigator.of(context).push<bool?>(
-      MaterialPageRoute<bool?>(
-        builder: (_) => CityDetailPage(city: toShow),
-      ),
-    );
-  }
-
   Future<void> _openSubscriptionPlans() async {
     if (!await AuthGate.requireLogin(context)) {
       return;
@@ -140,25 +98,6 @@ class _MyProfilePageState extends State<MyProfilePage> {
     if (confirmed == true) {
       await _auth.logout();
     }
-  }
-
-  int get _cityCount => _visitedCities.length;
-
-  int get _photoTotal =>
-      _visitedCities.fold<int>(0, (int s, TravelCity c) => s + c.photos);
-
-  static const List<Color> _cityThumbColors = <Color>[
-    Color(0xFF9EC5E8),
-    Color(0xFFFFD6B0),
-    Color(0xFFC8E6C9),
-    Color(0xFFD1C4E9),
-  ];
-
-  String _citySubtitle(TravelCity city) {
-    final int h = city.name.hashCode.abs();
-    final int m = 1 + (h % 12);
-    final int d = 1 + (h % 28);
-    return '中国 · 2026-${m.toString().padLeft(2, '0')}-${d.toString().padLeft(2, '0')}';
   }
 
   void _showPrivacyPolicy() {
@@ -219,7 +158,6 @@ class _MyProfilePageState extends State<MyProfilePage> {
     const Color titleColor = Color(0xFF1A1C1E);
     const Color subColor = Color(0xFF6C737A);
     const Color linkColor = Color(0xFFB86C2C);
-    const Color goldAccent = Color(0xFF9A7B4F);
     const Color dividerColor = Color(0xFFE8EAED);
 
     return Scaffold(
@@ -422,100 +360,7 @@ class _MyProfilePageState extends State<MyProfilePage> {
                         isPaid: _subscription.isPaid,
                         onUpgrade: _openSubscriptionPlans,
                       ),
-                      const SizedBox(height: 14),
-                      Row(
-                        children: <Widget>[
-                          Expanded(
-                            child: _StatPill(
-                              value: '$_cityCount',
-                              label: '城市',
-                              accent: goldAccent,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: _StatPill(
-                              value: '$_photoTotal',
-                              label: '照片',
-                              accent: goldAccent,
-                            ),
-                          ),
-                        ],
-                      ),
                     ],
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 18),
-                      child: Divider(height: 1, color: dividerColor),
-                    ),
-                    Row(
-                      children: <Widget>[
-                        Icon(Icons.place_outlined, size: 18, color: Colors.grey.shade600),
-                        const SizedBox(width: 6),
-                        Text(
-                          '去过的城市',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.grey.shade600,
-                          ),
-                        ),
-                        const Spacer(),
-                        if (_auth.isLoggedIn && _cityCount > 0)
-                          Text(
-                            '全部 $_cityCount 个',
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: goldAccent,
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    if (!_auth.isLoggedIn || _cityCount == 0)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 28),
-                        child: Column(
-                          children: <Widget>[
-                            Icon(
-                              Icons.map_outlined,
-                              size: 56,
-                              color: Colors.grey.shade300,
-                            ),
-                            const SizedBox(height: 12),
-                            Text(
-                              '登录后，你走过的每个城市',
-                              style: TextStyle(fontSize: 14, color: Colors.grey.shade500),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '都会在这里留下印记',
-                              style: TextStyle(fontSize: 14, color: Colors.grey.shade500),
-                            ),
-                          ],
-                        ),
-                      )
-                    else
-                      Container(
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: dividerColor),
-                        ),
-                        child: Column(
-                          children: <Widget>[
-                            for (int i = 0; i < _visitedCities.length; i++) ...<Widget>[
-                              if (i > 0) const Divider(height: 1, color: dividerColor),
-                              _VisitedCityRow(
-                                city: _visitedCities[i],
-                                subtitle: _citySubtitle(_visitedCities[i]),
-                                thumbColor: _cityThumbColors[i % _cityThumbColors.length],
-                                onTap: () => _openCityDetail(_visitedCities[i]),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 18),
                       child: Divider(height: 1, color: dividerColor),
@@ -658,123 +503,6 @@ class _SubscriptionStatusCard extends StatelessWidget {
                 ),
               ),
               Icon(Icons.chevron_right, size: 18, color: Colors.grey.shade400),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _StatPill extends StatelessWidget {
-  const _StatPill({
-    required this.value,
-    required this.label,
-    required this.accent,
-  });
-
-  final String value;
-  final String label;
-  final Color accent;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8F6F1),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        children: <Widget>[
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.w800,
-              color: accent,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: Colors.grey.shade700,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _VisitedCityRow extends StatelessWidget {
-  const _VisitedCityRow({
-    required this.city,
-    required this.subtitle,
-    required this.thumbColor,
-    required this.onTap,
-  });
-
-  final TravelCity city;
-  final String subtitle;
-  final Color thumbColor;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Row(
-            children: <Widget>[
-              if (cityIconAssetPathForName(city.name) != null) ...<Widget>[
-                CityIconThumbnail(
-                  cityName: city.name,
-                  size: 48,
-                  borderRadius: 10,
-                ),
-                const SizedBox(width: 12),
-              ],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      city.name,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF1A1C1E),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      subtitle,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: Colors.grey.shade600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(Icons.photo_outlined, size: 16, color: Colors.grey.shade500),
-              const SizedBox(width: 4),
-              Text(
-                '${city.photos}',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.grey.shade700,
-                ),
-              ),
-              Icon(Icons.chevron_right, color: Colors.grey.shade400),
             ],
           ),
         ),

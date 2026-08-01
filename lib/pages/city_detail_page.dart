@@ -1,7 +1,10 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../config/api_config.dart';
+import '../data/city_icon_assets.dart';
 import '../models/travel_city.dart';
 import '../services/auth_service.dart';
 import '../services/location_service.dart';
@@ -12,27 +15,35 @@ import '../widgets/photo_viewer.dart';
 import '../widgets/polaroid_photo_card.dart';
 import 'travel_poster_page.dart';
 
-/// 与 `docs/预览/城市旅游详情页/code.html` 对齐的 Morning Blue 主题色。
+/// 城市记忆详情页主题色。
 class _DetailTheme {
-  static const Color background = Color(0xFFF8F9FA);
-  static const Color primary = Color(0xFF21638D);
+  static const Color background = Color(0xFFF5F7FA);
+  static const Color primary = Color(0xFF1A3A5C);
+  static const Color primaryAccent = Color(0xFF21638D);
   static const Color onSurface = Color(0xFF191C1D);
   static const Color onSurfaceVariant = Color(0xFF41474E);
   static const Color outline = Color(0xFF71787F);
-  static const Color surfaceContainer = Color(0xFFEDEEEF);
-  static const Color surfaceContainerLow = Color(0xFFF3F4F5);
-  static const Color surfaceContainerLowest = Color(0xFFFFFFFF);
-  static const Color primaryContainer = Color(0xFF90CAF9);
-  static const Color onPrimaryContainer = Color(0xFF08557E);
-  static List<BoxShadow> cardShadow = <BoxShadow>[
-    BoxShadow(
-      color: const Color(0xFF2D3436).withOpacity(0.04),
-      blurRadius: 20,
-      offset: const Offset(0, 4),
-    ),
-  ];
+  static const Color sectionLabel = Color(0xFF9AA3AD);
+  static const Color reflectionBg = Color(0xFFE8F4FC);
+  static const Color companionBg = Color(0xFFDDEBF7);
+  static const Color border = Color(0xFFD0D7DE);
 }
 
+const Map<String, String> _provinceNamesByPrefix = <String, String>{
+  '11': '北京市', '12': '天津市', '13': '河北省', '14': '山西省', '15': '内蒙古',
+  '21': '辽宁省', '22': '吉林省', '23': '黑龙江', '31': '上海市', '32': '江苏省',
+  '33': '浙江省', '34': '安徽省', '35': '福建省', '36': '江西省', '37': '山东省',
+  '41': '河南省', '42': '湖北省', '43': '湖南省', '44': '广东省', '45': '广西',
+  '46': '海南省', '50': '重庆市', '51': '四川省', '52': '贵州省', '53': '云南省',
+  '54': '西藏', '61': '陕西省', '62': '甘肃省', '63': '青海省', '64': '宁夏', '65': '新疆',
+};
+
+String _provinceLabel(String? adcodePrefix) {
+  if (adcodePrefix == null || adcodePrefix.length < 2) {
+    return '';
+  }
+  return _provinceNamesByPrefix[adcodePrefix.substring(0, 2)] ?? '';
+}
 DateTime _detailDateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
 String _detailMonthDay(DateTime d) =>
@@ -180,9 +191,108 @@ class _CityDetailPageState extends State<CityDetailPage> {
     }
     final DateTime start = _tripStart ?? _tripEnd!;
     final DateTime end = _tripEnd ?? start;
-    return '${_detailMonthDay(start)}至${_detailMonthDay(end)}';
+    String pad(int n) => n.toString().padLeft(2, '0');
+    final String startLabel =
+        '${start.year}.${pad(start.month)}.${pad(start.day)}';
+    if (end.year == start.year &&
+        end.month == start.month &&
+        end.day == start.day) {
+      return startLabel;
+    }
+    return '$startLabel - ${pad(end.month)}.${pad(end.day)}';
   }
 
+  int get _tripDayCount {
+    if (_tripStart != null && _tripEnd != null) {
+      return _tripEnd!.difference(_tripStart!).inDays + 1;
+    }
+    return _city.days > 0 ? _city.days : 1;
+  }
+
+  String get _provinceSubtitle {
+    final String province = _provinceLabel(_city.adcodePrefix);
+    if (province.isEmpty) {
+      return 'CHINA';
+    }
+    return '$province · CHINA';
+  }
+
+  LocationPhoto? get _coverPhoto {
+    for (final LocationPhoto p in _city.photoItems) {
+      if (p.isCover) {
+        return p;
+      }
+    }
+    return _city.photoItems.isNotEmpty ? _city.photoItems.first : null;
+  }
+
+  void _showMoreMenu() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (BuildContext ctx) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              ListTile(
+                leading: const Icon(Icons.delete_outline, color: Colors.red),
+                title: const Text('删除记录', style: TextStyle(color: Colors.red)),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _confirmDelete();
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _showMapPreview() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (BuildContext ctx) {
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Container(
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                      child: Text(
+                        '${_city.name} · 地图',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    _DetailMapCard(city: _city),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
   /// 详情页日期范围：中文 + 白色日历弹层。
   Future<DateTimeRange?> _openDateRangePicker(
     BuildContext pickerContext, {
@@ -208,7 +318,7 @@ class _CityDetailPageState extends State<CityDetailPage> {
               primary: _DetailTheme.primary,
               onPrimary: Colors.white,
             ),
-            dialogTheme: const DialogTheme(
+            dialogTheme: const DialogThemeData(
               backgroundColor: Colors.white,
             ),
             datePickerTheme: DatePickerThemeData(
@@ -225,32 +335,6 @@ class _CityDetailPageState extends State<CityDetailPage> {
         );
       },
     );
-  }
-
-  Future<void> _pickDateRange() async {
-    final DateTime initialEnd =
-        _tripEnd ?? _tripStart ?? _detailDateOnly(DateTime.now());
-    final DateTime initialStart = _tripStart ?? initialEnd;
-    final DateTimeRange? picked = await _openDateRangePicker(
-      context,
-      start: initialStart,
-      end: initialEnd,
-    );
-    if (picked == null || !mounted) {
-      return;
-    }
-    setState(() {
-      DateTime nextStart = _detailDateOnly(picked.start);
-      DateTime nextEnd = _detailDateOnly(picked.end);
-      if (nextEnd.isBefore(nextStart)) {
-        final DateTime t = nextStart;
-        nextStart = nextEnd;
-        nextEnd = t;
-      }
-      _tripStart = nextStart;
-      _tripEnd = nextEnd;
-    });
-    await _persistMemory();
   }
 
   Future<void> _editCompanions() async {
@@ -664,121 +748,83 @@ class _CityDetailPageState extends State<CityDetailPage> {
     return 'image/jpeg';
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final String tripLine = '${_city.name} 之旅';
+  static const double _heroCardOverlap = 40;
 
-    return Scaffold(
-      backgroundColor: _DetailTheme.background,
-      appBar: AppBar(
-        backgroundColor: _DetailTheme.surfaceContainerLowest,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        title: const Text(
-          '旅行日记',
-          style: TextStyle(
-            fontSize: 24,
-            fontWeight: FontWeight.w500,
-            color: _DetailTheme.primary,
-          ),
+  Widget _buildHeroSection({
+    required LocationPhoto? cover,
+    required String? token,
+    required double heroHeight,
+  }) {
+    return SizedBox(
+      height: heroHeight,
+      width: double.infinity,
+      child: _DetailHeroImage(
+        cityName: _city.name,
+        cover: cover,
+        accessToken: token,
+      ),
+    );
+  }
+
+  Widget _buildDetailContent({
+    required String? token,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(32),
         ),
-        centerTitle: false,
-        actions: <Widget>[
-          IconButton(
-            onPressed: () {},
-            icon: const Icon(Icons.more_vert, color: _DetailTheme.primary),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.06),
+            blurRadius: 24,
+            offset: const Offset(0, -6),
           ),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 28, 20, 28),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            _DetailLocationBlock(city: _city, tripLine: tripLine),
-            const SizedBox(height: 24),
-            _TripMetaCard(
-              dateRangeLabel: _dateRangeLabel,
-              onEditDates: _pickDateRange,
-              companions: _companions,
-              onEditCompanions: _editCompanions,
+            _DetailSummaryHeader(
+              cityName: _city.name,
+              provinceLine: _provinceSubtitle,
+              dateRange: _dateRangeLabel,
+              dayCount: _tripDayCount,
             ),
-            const SizedBox(height: 24),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: _DetailTheme.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(12),
-                border: const Border(
-                  left: BorderSide(color: _DetailTheme.primary, width: 4),
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Row(
-                    children: <Widget>[
-                      const Text(
-                        '旅行随感',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                          color: _DetailTheme.primary,
-                        ),
-                      ),
-                      const Spacer(),
-                      IconButton(
-                        onPressed: _editThought,
-                        tooltip: '编辑',
-                        visualDensity: VisualDensity.compact,
-                        icon: const Icon(
-                          Icons.edit_outlined,
-                          color: _DetailTheme.primary,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    _thought.isEmpty ? '写下你的旅行随感…' : '"$_thought"',
-                    style: const TextStyle(
-                      fontSize: 18,
-                      height: 1.6,
-                      fontStyle: FontStyle.italic,
-                      color: _DetailTheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
+            const SizedBox(height: 32),
+            const _DetailSectionLabel(
+              title: '同行人',
+              subtitle: 'COMPANIONS',
             ),
-            const SizedBox(height: 24),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: <Widget>[
-                const Icon(
-                  Icons.photo_library_outlined,
-                  size: 28,
-                  color: _DetailTheme.onSurface,
-                ),
-                TextButton(
-                  onPressed: (_uploadingPhoto || _photoQuotaReached)
-                      ? null
-                      : _pickAndUploadPhoto,
-                  child: const Text(
-                    '上传图片',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                      color: _DetailTheme.primary,
-                    ),
-                  ),
-                ),
-              ],
+            const SizedBox(height: 14),
+            _DetailCompanionPills(
+              names: _companions,
+              onAdd: _editCompanions,
+              onTap: _editCompanions,
             ),
-            const SizedBox(height: 12),
-            _DetailPhotoMasonry(
+            const SizedBox(height: 32),
+            const _DetailSectionLabel(
+              title: '旅行随感',
+              subtitle: 'REFLECTIONS',
+            ),
+            const SizedBox(height: 14),
+            _DetailReflectionBox(
+              thought: _thought,
+              onEdit: _editThought,
+            ),
+            const SizedBox(height: 32),
+            _DetailSectionLabel(
+              title: '精彩瞬间',
+              subtitle: 'MOMENTS',
+              trailing: '${_city.photoItems.length} PHOTOS',
+            ),
+            const SizedBox(height: 14),
+            _DetailMomentsGrid(
               photos: _city.photoItems,
-              accessToken: _auth.accessToken,
+              accessToken: token,
               uploading: _uploadingPhoto,
               onAdd: _pickAndUploadPhoto,
               onPhotoTap: _openPhotoViewer,
@@ -786,114 +832,72 @@ class _CityDetailPageState extends State<CityDetailPage> {
           ],
         ),
       ),
-      bottomNavigationBar: _DetailTripActionBar(
-        onPoster: _onGeneratePoster,
-        onDelete: _confirmDelete,
-      ),
     );
   }
-}
-
-/// 时间与同行人卡片，支持分区编辑。
-class _TripMetaCard extends StatelessWidget {
-  const _TripMetaCard({
-    required this.dateRangeLabel,
-    required this.onEditDates,
-    required this.companions,
-    required this.onEditCompanions,
-  });
-
-  final String dateRangeLabel;
-  final VoidCallback onEditDates;
-  final List<String> companions;
-  final VoidCallback onEditCompanions;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: _DetailTheme.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: _DetailTheme.cardShadow,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    final EdgeInsets padding = MediaQuery.paddingOf(context);
+    final LocationPhoto? cover = _coverPhoto;
+    final String? token = _auth.accessToken;
+    final double heroHeight =
+        (MediaQuery.sizeOf(context).width * 0.42).clamp(180.0, 220.0);
+
+    return Scaffold(
+      backgroundColor: _DetailTheme.background,
+      body: Column(
         children: <Widget>[
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    const Text(
-                      '时间',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        letterSpacing: 0.6,
-                        color: _DetailTheme.outline,
+          Expanded(
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: <Widget>[
+                SingleChildScrollView(
+                  padding: const EdgeInsets.only(bottom: 100),
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: <Widget>[
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        height: heroHeight,
+                        child: _buildHeroSection(
+                          cover: cover,
+                          token: token,
+                          heroHeight: heroHeight,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      dateRangeLabel,
-                      style: const TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w600,
-                        color: _DetailTheme.onSurface,
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          SizedBox(height: heroHeight - _heroCardOverlap),
+                          _buildDetailContent(token: token),
+                        ],
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              IconButton(
-                onPressed: onEditDates,
-                tooltip: '编辑日期',
-                style: IconButton.styleFrom(
-                  backgroundColor: _DetailTheme.primary,
-                  foregroundColor: Colors.white,
+                Positioned(
+                  top: padding.top + 10,
+                  left: 20,
+                  right: 20,
+                  child: _DetailOverlayAppBar(
+                    title: '${_city.name}旅行记录',
+                    onBack: () => Navigator.of(context).pop(),
+                    onMore: _showMoreMenu,
+                  ),
                 ),
-                icon: const Icon(Icons.edit_calendar_outlined),
-              ),
-            ],
+                Positioned(
+                  right: 20,
+                  bottom: 12,
+                  child: _DetailMapFab(onTap: _showMapPreview),
+                ),
+              ],
+            ),
           ),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 14),
-            child: Divider(height: 1),
-          ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: <Widget>[
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    const Text(
-                      '同行人',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        letterSpacing: 0.6,
-                        color: _DetailTheme.outline,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    _CompanionAvatarRow(names: companions),
-                  ],
-                ),
-              ),
-              IconButton(
-                onPressed: onEditCompanions,
-                tooltip: '编辑同行人',
-                visualDensity: VisualDensity.compact,
-                icon: const Icon(
-                  Icons.group_outlined,
-                  color: _DetailTheme.primary,
-                ),
-              ),
-            ],
+          _DetailTripActionBar(
+            onPoster: _onGeneratePoster,
+            onEdit: _openTripEditorSheet,
           ),
         ],
       ),
@@ -901,48 +905,163 @@ class _TripMetaCard extends StatelessWidget {
   }
 }
 
-/// 底部操作栏：透明底 + 胶囊按钮（浅色底上可读）。
-class _DetailTripActionBar extends StatelessWidget {
-  const _DetailTripActionBar({
-    required this.onPoster,
-    required this.onDelete,
+/// 顶部 Hero 封面图。
+class _DetailHeroImage extends StatelessWidget {
+  const _DetailHeroImage({
+    required this.cityName,
+    required this.cover,
+    required this.accessToken,
   });
 
-  final VoidCallback onPoster;
-  final VoidCallback onDelete;
+  final String cityName;
+  final LocationPhoto? cover;
+  final String? accessToken;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      elevation: 0,
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-          child: Row(
-            children: <Widget>[
-              Expanded(
-                child: Tooltip(
-                  message: '生成海报',
-                  child: _FrostActionPill(
-                    icon: Icons.auto_awesome_outlined,
-                    label: '生成海报',
-                    onTap: onPoster,
-                    expand: true,
+    final String? assetPath = cityIconAssetPathForName(cityName);
+
+    Widget background;
+    if (cover != null) {
+      background = Image.network(
+        ApiConfig.uri(cover!.url).toString(),
+        fit: BoxFit.cover,
+        alignment: Alignment.center,
+        width: double.infinity,
+        height: double.infinity,
+        gaplessPlayback: true,
+        headers: <String, String>{
+          if (accessToken != null && accessToken!.isNotEmpty)
+            'Authorization': 'Bearer $accessToken',
+        },
+        errorBuilder: (_, __, ___) => _assetHeroBackground(assetPath),
+      );
+    } else if (assetPath != null) {
+      background = _assetHeroBackground(assetPath);
+    } else {
+      background = const ColoredBox(
+        color: Color(0xFF90CAF9),
+        child: Center(
+          child: Icon(
+            Icons.landscape_outlined,
+            size: 72,
+            color: Color(0x661A3A5C),
+          ),
+        ),
+      );
+    }
+
+    return ClipRect(
+      child: Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          Positioned.fill(child: background),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: <Color>[
+                  Colors.black.withValues(alpha: 0.18),
+                  Colors.transparent,
+                  Colors.black.withValues(alpha: 0.06),
+                ],
+                stops: const <double>[0, 0.45, 1],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _assetHeroBackground(String? assetPath) {
+    if (assetPath == null) {
+      return const ColoredBox(color: Color(0xFF90CAF9));
+    }
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        image: DecorationImage(
+          image: AssetImage(assetPath),
+          fit: BoxFit.cover,
+          alignment: Alignment.center,
+        ),
+      ),
+    );
+  }
+}
+
+/// 半透明浮动导航胶囊（毛玻璃白底）。
+class _DetailOverlayAppBar extends StatelessWidget {
+  const _DetailOverlayAppBar({
+    required this.title,
+    required this.onBack,
+    required this.onMore,
+  });
+
+  final String title;
+  final VoidCallback onBack;
+  final VoidCallback onMore;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(999),
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+        child: Material(
+          color: Colors.transparent,
+          child: Container(
+            height: 46,
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.88),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.9),
+              ),
+              boxShadow: <BoxShadow>[
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.06),
+                  blurRadius: 16,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Row(
+              children: <Widget>[
+                IconButton(
+                  onPressed: onBack,
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(
+                    Icons.arrow_back_ios_new_rounded,
+                    size: 18,
+                    color: _DetailTheme.primary,
                   ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Tooltip(
-                message: '删除',
-                child: _FrostActionPill(
-                  icon: Icons.delete_outline,
-                  onTap: onDelete,
-                  circular: true,
+                Expanded(
+                  child: Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: _DetailTheme.primary,
+                    ),
+                  ),
                 ),
-              ),
-            ],
+                IconButton(
+                  onPressed: onMore,
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(
+                    Icons.more_horiz,
+                    color: _DetailTheme.primary,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -950,294 +1069,214 @@ class _DetailTripActionBar extends StatelessWidget {
   }
 }
 
-class _FrostActionPill extends StatelessWidget {
-  const _FrostActionPill({
-    required this.onTap,
-    this.icon,
-    this.label,
-    this.expand = false,
-    this.circular = false,
-  }) : assert(icon != null || label != null);
+class _DetailSummaryHeader extends StatelessWidget {
+  const _DetailSummaryHeader({
+    required this.cityName,
+    required this.provinceLine,
+    required this.dateRange,
+    required this.dayCount,
+  });
 
-  final VoidCallback onTap;
-  final IconData? icon;
-  final String? label;
-  final bool expand;
-  final bool circular;
+  final String cityName;
+  final String provinceLine;
+  final String dateRange;
+  final int dayCount;
 
   @override
   Widget build(BuildContext context) {
-    final Widget inner = Row(
-      mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
-      mainAxisAlignment: MainAxisAlignment.center,
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        if (icon != null)
-          Icon(icon, size: 20, color: _DetailTheme.primary),
-        if (icon != null && label != null) const SizedBox(width: 6),
-        if (label != null)
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                cityName,
+                style: const TextStyle(
+                  fontSize: 36,
+                  fontWeight: FontWeight.w800,
+                  color: _DetailTheme.primary,
+                  height: 1.05,
+                  letterSpacing: -0.5,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                provinceLine,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.8,
+                  color: _DetailTheme.sectionLabel,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: <Widget>[
+            Text(
+              dateRange,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: _DetailTheme.primaryAccent,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '$dayCount DAYS TRIP',
+              style: const TextStyle(
+                fontSize: 9,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 1.0,
+                color: _DetailTheme.sectionLabel,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _DetailSectionLabel extends StatelessWidget {
+  const _DetailSectionLabel({
+    required this.title,
+    required this.subtitle,
+    this.trailing,
+  });
+
+  final String title;
+  final String subtitle;
+  final String? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: <Widget>[
+        Text(
+          '$title / $subtitle',
+          style: const TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.5,
+            color: _DetailTheme.sectionLabel,
+          ),
+        ),
+        const Spacer(),
+        if (trailing != null)
           Text(
-            label!,
+            trailing!,
             style: const TextStyle(
-              color: _DetailTheme.primary,
-              fontWeight: FontWeight.w600,
-              fontSize: 15,
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.8,
+              color: _DetailTheme.primaryAccent,
             ),
           ),
       ],
     );
+  }
+}
 
+class _DetailCompanionPills extends StatelessWidget {
+  const _DetailCompanionPills({
+    required this.names,
+    required this.onAdd,
+    required this.onTap,
+  });
+
+  final List<String> names;
+  final VoidCallback onAdd;
+  final VoidCallback onTap;
+
+  static const List<Color> _avatarColors = <Color>[
+    Color(0xFFB6CDAF),
+    Color(0xFF93CDFC),
+    Color(0xFFEADDFF),
+    Color(0xFFFFE0B2),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 10,
+      runSpacing: 10,
+      children: <Widget>[
+        for (int i = 0; i < names.length; i++)
+          _CompanionPill(
+            name: names[i],
+            color: _avatarColors[i % _avatarColors.length],
+            onTap: onTap,
+          ),
+        _AddCompanionButton(onTap: onAdd),
+      ],
+    );
+  }
+}
+
+class _CompanionPill extends StatelessWidget {
+  const _CompanionPill({
+    required this.name,
+    required this.color,
+    required this.onTap,
+  });
+
+  final String name;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(999),
-        child: Ink(
-          height: 44,
-          width: circular ? 44 : null,
-          padding: EdgeInsets.symmetric(horizontal: circular ? 0 : 14),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(5, 5, 16, 5),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.82),
+            color: _DetailTheme.companionBg,
             borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: _DetailTheme.primary.withOpacity(0.45),
-              width: 1.2,
-            ),
           ),
-          child: expand
-              ? Center(child: inner)
-              : Align(
-                  alignment: Alignment.center,
-                  child: inner,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: color,
+                  border: Border.all(color: Colors.white, width: 2),
                 ),
-        ),
-      ),
-    );
-  }
-}
-
-class _DetailLocationBlock extends StatelessWidget {
-  const _DetailLocationBlock({
-    required this.city,
-    required this.tripLine,
-  });
-
-  final TravelCity city;
-  final String tripLine;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Text(
-          city.name,
-          style: const TextStyle(
-            fontSize: 32,
-            fontWeight: FontWeight.w600,
-            height: 1.2,
-            letterSpacing: -0.02 * 16,
-            color: _DetailTheme.onSurface,
-          ),
-        ),
-        // const SizedBox(height: 8),
-        // const Text(
-        //   '把坐标留在地图上，把故事写进日记里。用一张图、一段话，收藏这段旅程的温度。',
-        //   style: TextStyle(
-        //     fontSize: 18,
-        //     height: 1.6,
-        //     color: _DetailTheme.onSurfaceVariant,
-        //   ),
-        // ),
-        // const SizedBox(height: 16),
-        // _DetailMapCard(city: city),
-      ],
-    );
-  }
-}
-
-class _DetailMapCard extends StatelessWidget {
-  const _DetailMapCard({required this.city});
-
-  final TravelCity city;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 192,
-      decoration: BoxDecoration(
-        color: _DetailTheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: _DetailTheme.cardShadow,
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Stack(
-        fit: StackFit.expand,
-        children: <Widget>[
-          Container(color: const Color(0x66E3F2FD)),
-          Center(
-            child: Icon(
-              Icons.map_outlined,
-              size: 120,
-              color: _DetailTheme.primary.withOpacity(0.12),
-            ),
-          ),
-          // Positioned(
-          //   left: 0,
-          //   right: 0,
-          //   top: 0,
-          //   bottom: 0,
-          //   child: CustomPaint(
-          //     painter: _MapPinPainter(
-          //       primary: _DetailTheme.primary,
-          //       label: city.name,
-          //     ),
-          //   ),
-          // ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MapPinPainter extends CustomPainter {
-  _MapPinPainter({required this.primary, required this.label});
-
-  final Color primary;
-  final String label;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final Offset center = Offset(size.width * 0.42, size.height * 0.42);
-    _drawPin(canvas, center, label);
-
-    final Offset center2 = Offset(size.width * 0.62, size.height * 0.58);
-    _drawPin(canvas, center2, '途经');
-  }
-
-  void _drawPin(Canvas canvas, Offset c, String text) {
-    final Paint fill = Paint()..color = primary;
-    canvas.drawCircle(c, 8, fill);
-    final Paint ring = Paint()
-      ..color = Colors.white.withOpacity(0.85)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 4;
-    canvas.drawCircle(c, 8, ring);
-
-    final TextPainter tp = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: const TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w500,
-          color: _DetailTheme.onSurface,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout(maxWidth: 160);
-
-    final RRect bubble = RRect.fromRectAndRadius(
-      Rect.fromLTWH(c.dx - tp.width / 2 - 8, c.dy - 36, tp.width + 16, 26),
-      const Radius.circular(8),
-    );
-    canvas.drawRRect(
-      bubble,
-      Paint()
-        ..color = const Color(0x0A2D3436)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
-    );
-    canvas.drawRRect(
-      bubble,
-      Paint()..color = _DetailTheme.surfaceContainerLowest,
-    );
-    tp.paint(canvas, Offset(c.dx - tp.width / 2, c.dy - 32));
-  }
-
-  @override
-  bool shouldRepaint(covariant _MapPinPainter oldDelegate) =>
-      oldDelegate.label != label || oldDelegate.primary != primary;
-}
-
-class _CompanionAvatarRow extends StatelessWidget {
-  const _CompanionAvatarRow({required this.names});
-
-  final List<String> names;
-
-  static const List<Color> _colors = <Color>[
-    Color(0xFFB6CDAF),
-    Color(0xFF93CDFC),
-    Color(0xFFEADDFF),
-    Color(0xFFFFE0B2),
-    Color(0xFFE1BEE7),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    if (names.isEmpty) {
-      return const Text(
-        '未添加',
-        style: TextStyle(
-          fontSize: 16,
-          color: _DetailTheme.onSurfaceVariant,
-        ),
-      );
-    }
-    const int maxFaces = 3;
-    final int faceCount = names.length > maxFaces ? maxFaces : names.length;
-    final int more = names.length > maxFaces ? names.length - maxFaces : 0;
-
-    return Row(
-      children: <Widget>[
-        for (int i = 0; i < faceCount; i++)
-          Transform.translate(
-            offset: Offset(-4.0 * i, 0),
-            child: Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: _colors[i % _colors.length],
-                border: Border.all(
-                  color: _DetailTheme.surfaceContainerLowest,
-                  width: 2,
+                alignment: Alignment.center,
+                child: Text(
+                  _initial(name),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: _DetailTheme.onSurface,
+                  ),
                 ),
               ),
-              alignment: Alignment.center,
-              child: Text(
-                _initial(names[i]),
+              const SizedBox(width: 10),
+              Text(
+                name,
                 style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  color: _DetailTheme.onSurface,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: _DetailTheme.primary,
                 ),
               ),
-            ),
+            ],
           ),
-        if (more > 0)
-          Transform.translate(
-            offset: Offset(-4.0 * (faceCount > 0 ? faceCount - 1 : 0), 0),
-            child: Container(
-              width: 32,
-              height: 32,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: _DetailTheme.primaryContainer,
-                border: Border.all(
-                  color: _DetailTheme.surfaceContainerLowest,
-                  width: 2,
-                ),
-              ),
-              child: Text(
-                '+$more',
-                style: const TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.bold,
-                  color: _DetailTheme.onPrimaryContainer,
-                ),
-              ),
-            ),
-          ),
-      ],
+        ),
+      ),
     );
   }
 
@@ -1253,9 +1292,154 @@ class _CompanionAvatarRow extends StatelessWidget {
   }
 }
 
-/// 与 HTML 移动端 masonry 一致：上整行、中两格、下整行。
-class _DetailPhotoMasonry extends StatelessWidget {
-  const _DetailPhotoMasonry({
+class _AddCompanionButton extends StatelessWidget {
+  const _AddCompanionButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        customBorder: const CircleBorder(),
+        child: CustomPaint(
+          painter: _DashedCirclePainter(
+            color: _DetailTheme.sectionLabel.withValues(alpha: 0.65),
+          ),
+          child: const SizedBox(
+            width: 40,
+            height: 40,
+            child: Icon(
+              Icons.add,
+              size: 20,
+              color: _DetailTheme.sectionLabel,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DashedCirclePainter extends CustomPainter {
+  _DashedCirclePainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Paint paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    const double dash = 4;
+    const double gap = 3;
+    final Path path = Path()
+      ..addOval(Rect.fromLTWH(1, 1, size.width - 2, size.height - 2));
+    for (final ui.PathMetric metric in path.computeMetrics()) {
+      double distance = 0;
+      while (distance < metric.length) {
+        final double next = distance + dash;
+        canvas.drawPath(
+          metric.extractPath(distance, next.clamp(0, metric.length)),
+          paint,
+        );
+        distance = next + gap;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedCirclePainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
+class _DetailReflectionBox extends StatelessWidget {
+  const _DetailReflectionBox({
+    required this.thought,
+    required this.onEdit,
+  });
+
+  final String thought;
+  final VoidCallback onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool empty = thought.isEmpty;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onEdit,
+        borderRadius: BorderRadius.circular(18),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(20, 22, 20, 22),
+          decoration: BoxDecoration(
+            color: _DetailTheme.reflectionBg,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: empty
+              ? Text(
+                  '写下你的旅行随感…',
+                  style: TextStyle(
+                    fontSize: 15,
+                    height: 1.7,
+                    color: _DetailTheme.sectionLabel,
+                  ),
+                )
+              : Stack(
+                  children: <Widget>[
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Text(
+                        thought,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          height: 1.75,
+                          fontStyle: FontStyle.italic,
+                          color: _DetailTheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    const Positioned(
+                      left: 0,
+                      top: -6,
+                      child: Text(
+                        '\u201C',
+                        style: TextStyle(
+                          fontSize: 40,
+                          height: 1,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF90CAF9),
+                        ),
+                      ),
+                    ),
+                    const Positioned(
+                      right: 0,
+                      bottom: -14,
+                      child: Text(
+                        '\u201D',
+                        style: TextStyle(
+                          fontSize: 40,
+                          height: 1,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF90CAF9),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 不对称照片网格：左高右两格 + 底部宽图。
+class _DetailMomentsGrid extends StatelessWidget {
+  const _DetailMomentsGrid({
     required this.photos,
     required this.accessToken,
     required this.uploading,
@@ -1271,59 +1455,291 @@ class _DetailPhotoMasonry extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const double gap = 12;
-    final List<LocationPhoto> visiblePhotos = photos.take(6).toList();
+    const double gap = 8;
+    const double radius = 16;
+
+    if (photos.isEmpty) {
+      return AspectRatio(
+        aspectRatio: 1.35,
+        child: _PhotoAddTile(
+          uploading: uploading,
+          onTap: onAdd,
+          radius: radius,
+        ),
+      );
+    }
+
+    final List<LocationPhoto> shown = photos.take(4).toList();
+    final LocationPhoto? left = shown.isNotEmpty ? shown[0] : null;
+    final LocationPhoto? topRight = shown.length > 1 ? shown[1] : null;
+    final LocationPhoto? bottomRight = shown.length > 2 ? shown[2] : null;
+    final LocationPhoto? bottomWide = shown.length > 3 ? shown[3] : null;
+
     return LayoutBuilder(
-      builder: (BuildContext context, BoxConstraints c) {
-        final double w = c.maxWidth;
-        final double colW = (w - gap) / 2;
-        final List<Widget> tiles = <Widget>[
-          for (final LocationPhoto photo in visiblePhotos)
-            AspectRatio(
-              aspectRatio: 0.82,
-              child: _PhotoTile(
-                photo: photo,
-                accessToken: accessToken,
-                onTap: () => onPhotoTap(photo),
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final double totalW = constraints.maxWidth;
+        final double leftW = totalW * 11 / 21;
+        final double rightW = totalW - gap - leftW;
+        final double leftH = leftW / 0.68;
+        final double rightCellH = (leftH - gap) / 2;
+
+        Widget photoBox(
+          LocationPhoto? photo, {
+          required double width,
+          required double height,
+        }) {
+          if (photo == null) {
+            return SizedBox(
+              width: width,
+              height: height,
+              child: _PhotoAddTile(
+                uploading: uploading,
+                onTap: onAdd,
+                radius: radius,
               ),
+            );
+          }
+          return SizedBox(
+            width: width,
+            height: height,
+            child: _PhotoTile(
+              photo: photo,
+              accessToken: accessToken,
+              onTap: () => onPhotoTap(photo),
+              radius: radius,
             ),
-          AspectRatio(
-            aspectRatio: 0.82,
-            child: _PhotoAddTile(
-              uploading: uploading,
-              onTap: onAdd,
-            ),
-          ),
-        ];
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          );
+        }
+
+        return Column(
           children: <Widget>[
             SizedBox(
-              width: colW,
-              child: Column(
+              height: leftH,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  for (int i = 0; i < tiles.length; i += 2) ...<Widget>[
-                    tiles[i],
-                    if (i + 2 < tiles.length) const SizedBox(height: gap),
-                  ],
+                  photoBox(left, width: leftW, height: leftH),
+                  const SizedBox(width: gap),
+                  Column(
+                    children: <Widget>[
+                      photoBox(
+                        topRight,
+                        width: rightW,
+                        height: rightCellH,
+                      ),
+                      const SizedBox(height: gap),
+                      photoBox(
+                        bottomRight,
+                        width: rightW,
+                        height: rightCellH,
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ),
-            const SizedBox(width: gap),
-            SizedBox(
-              width: colW,
-              child: Column(
-                children: <Widget>[
-                  for (int i = 1; i < tiles.length; i += 2) ...<Widget>[
-                    tiles[i],
-                    if (i + 2 < tiles.length) const SizedBox(height: gap),
-                  ],
-                ],
+            if (bottomWide != null || photos.length <= 3) ...<Widget>[
+              const SizedBox(height: gap),
+              SizedBox(
+                width: totalW,
+                height: totalW / 2.15,
+                child: bottomWide != null
+                    ? _PhotoTile(
+                        photo: bottomWide,
+                        accessToken: accessToken,
+                        onTap: () => onPhotoTap(bottomWide),
+                        radius: radius,
+                      )
+                    : _PhotoAddTile(
+                        uploading: uploading,
+                        onTap: onAdd,
+                        radius: radius,
+                      ),
               ),
-            ),
+            ],
+            if (photos.length > 4)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(
+                  '还有 ${photos.length - 4} 张照片',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: _DetailTheme.sectionLabel,
+                  ),
+                ),
+              ),
           ],
         );
       },
+    );
+  }
+}
+
+class _DetailMapFab extends StatelessWidget {
+  const _DetailMapFab({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      elevation: 6,
+      shadowColor: Colors.black.withValues(alpha: 0.12),
+      borderRadius: BorderRadius.circular(14),
+      color: Colors.white,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: const SizedBox(
+          width: 56,
+          height: 56,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              Icon(
+                Icons.map_outlined,
+                size: 20,
+                color: _DetailTheme.primaryAccent,
+              ),
+              SizedBox(height: 2),
+              Text(
+                'MAP',
+                style: TextStyle(
+                  fontSize: 9,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.6,
+                  color: _DetailTheme.primaryAccent,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 底部操作栏：生成海报 + 编辑记录。
+class _DetailTripActionBar extends StatelessWidget {
+  const _DetailTripActionBar({
+    required this.onPoster,
+    required this.onEdit,
+  });
+
+  final VoidCallback onPoster;
+  final VoidCallback onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: _DetailTheme.background,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: onPoster,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _DetailTheme.primary,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size.fromHeight(54),
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                  icon: const Icon(Icons.ios_share_outlined, size: 20),
+                  label: const Text(
+                    '生成海报',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: onEdit,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: _DetailTheme.primaryAccent,
+                    backgroundColor: Colors.white,
+                    side: BorderSide(
+                      color: _DetailTheme.primaryAccent.withValues(alpha: 0.45),
+                      width: 1.5,
+                    ),
+                    minimumSize: const Size.fromHeight(54),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                  icon: const Icon(Icons.edit_outlined, size: 20),
+                  label: const Text(
+                    '编辑记录',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DetailMapCard extends StatelessWidget {
+  const _DetailMapCard({required this.city});
+
+  final TravelCity city;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 220,
+      margin: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: _DetailTheme.reflectionBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _DetailTheme.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          Center(
+            child: Icon(
+              Icons.map_outlined,
+              size: 96,
+              color: _DetailTheme.primary.withOpacity(0.15),
+            ),
+          ),
+          Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(Icons.location_on, color: _DetailTheme.primary, size: 32),
+                const SizedBox(height: 4),
+                Text(
+                  city.name,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: _DetailTheme.primary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1333,11 +1749,13 @@ class _PhotoTile extends StatelessWidget {
     required this.photo,
     required this.accessToken,
     required this.onTap,
+    this.radius = 10,
   });
 
   final LocationPhoto photo;
   final String? accessToken;
   final VoidCallback onTap;
+  final double radius;
 
   @override
   Widget build(BuildContext context) {
@@ -1346,12 +1764,14 @@ class _PhotoTile extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(radius),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(radius),
           child: Image.network(
             url,
             fit: BoxFit.cover,
+            width: double.infinity,
+            height: double.infinity,
             headers: <String, String>{
               if (accessToken != null && accessToken!.isNotEmpty)
                 'Authorization': 'Bearer $accessToken',
@@ -1371,10 +1791,12 @@ class _PhotoAddTile extends StatelessWidget {
   const _PhotoAddTile({
     required this.uploading,
     required this.onTap,
+    this.radius = 10,
   });
 
   final bool uploading;
   final VoidCallback onTap;
+  final double radius;
 
   @override
   Widget build(BuildContext context) {
@@ -1382,27 +1804,37 @@ class _PhotoAddTile extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: uploading ? null : onTap,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(radius),
         child: Ink(
           decoration: BoxDecoration(
-            color: const Color(0xFFF0F0F0),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: const Color(0xFFC9C9C9),
-              style: BorderStyle.solid,
-            ),
+            color: const Color(0xFFF3F5F7),
+            borderRadius: BorderRadius.circular(radius),
+            border: Border.all(color: _DetailTheme.border),
           ),
           child: Center(
             child: uploading
-                ? const CircularProgressIndicator()
-                : const Text(
-                    '+\n添加',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w500,
-                      color: Color(0xFF666666),
-                    ),
+                ? const SizedBox(
+                    width: 28,
+                    height: 28,
+                    child: CircularProgressIndicator(strokeWidth: 2.5),
+                  )
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(
+                        Icons.add_photo_alternate_outlined,
+                        size: 28,
+                        color: _DetailTheme.outline.withOpacity(0.75),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '添加照片',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: _DetailTheme.outline.withOpacity(0.85),
+                        ),
+                      ),
+                    ],
                   ),
           ),
         ),

@@ -43,6 +43,8 @@ class TravelCity {
       adcodePrefix: '11',
       visitStartDate: DateTime(2025, 10, 1),
       visitEndDate: DateTime(2025, 10, 6),
+      thought: '故宫的秋，一年中最美的时节。',
+      companions: const <String>['小明', '小红'],
     ),
     TravelCity(
       name: '成都',
@@ -52,6 +54,8 @@ class TravelCity {
       adcodePrefix: '5101',
       visitStartDate: DateTime(2025, 5, 12),
       visitEndDate: DateTime(2025, 5, 16),
+      thought: '慢下来的成都，最懂生活。',
+      companions: const <String>['小陈', '阿杰'],
     ),
     TravelCity(
       name: '重庆',
@@ -61,6 +65,8 @@ class TravelCity {
       adcodePrefix: '50',
       visitStartDate: DateTime(2024, 8, 3),
       visitEndDate: DateTime(2024, 8, 6),
+      thought: '山城夜景，百看不厌。',
+      companions: const <String>['阿杰'],
     ),
     TravelCity(
       name: '厦门',
@@ -70,10 +76,14 @@ class TravelCity {
       adcodePrefix: '3502',
       visitStartDate: DateTime(2024, 3, 20),
       visitEndDate: DateTime(2024, 3, 22),
+      thought: '鼓浪屿的风，带着咸咸的海味。',
+      companions: const <String>['小陈'],
     ),
   ];
 
   factory TravelCity.fromSummary(Map<String, dynamic> json) {
+    final List<dynamic> rawCompanions =
+        json['companions'] as List<dynamic>? ?? <dynamic>[];
     return TravelCity(
       id: json['id']?.toString(),
       name: json['name']?.toString() ?? '',
@@ -87,6 +97,8 @@ class TravelCity {
       adcodePrefix: json['adcodePrefix']?.toString(),
       visitStartDate: _parseDate(json['visitStartDate']),
       visitEndDate: _parseDate(json['visitEndDate']),
+      thought: json['thought']?.toString(),
+      companions: rawCompanions.map((dynamic e) => e.toString()).toList(),
     );
   }
 

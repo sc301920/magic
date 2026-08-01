@@ -2,17 +2,27 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../config/api_config.dart';
+import '../data/city_icon_assets.dart';
 import '../models/travel_city.dart';
 import '../models/visited_records.dart';
 import '../services/auth_service.dart';
 import '../services/location_service.dart';
 import '../utils/auth_gate.dart';
-import '../data/city_icon_assets.dart';
-import '../widgets/city_icon_thumbnail.dart';
 import 'city_detail_page.dart';
 import 'login_page.dart';
 
-/// 去过的城市记录：总览 + 年月筛选 + 滚动分页。
+abstract final class _FootprintUi {
+  static const Color border = Color(0xFFD0D7DE);
+  static const Color divider = Color(0xFFC5CDD6);
+  static const Color timelineLine = Color(0xFFD0D7DE);
+  static const Color timelineDot = Color(0xFF21638D);
+  static const Color titleBlue = Color(0xFF1A3A5C);
+  static const Color badgeBg = Color(0xFFE6F0FF);
+  static const Color metaGray = Color(0xFF6C737A);
+}
+
+/// 足迹页：搜索、年度筛选、总览图表、按年分组的城市记录。
 class VisitedCitiesPage extends StatefulWidget {
   const VisitedCitiesPage({super.key});
 
@@ -21,25 +31,25 @@ class VisitedCitiesPage extends StatefulWidget {
 }
 
 class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
-  static const Color _pageBg = Color(0xFFF2F3F5);
-  static const Color _titleColor = Color(0xFF1A1C1E);
+  static const Color _pageBg = Color(0xFFF5F7FA);
+  static const Color _primary = Color(0xFF21638D);
   static const int _pageSize = 15;
 
   final AuthService _auth = AuthService.instance;
   final LocationService _locations = LocationService.instance;
   final ScrollController _scrollController = ScrollController();
+  final FocusNode _searchFocus = FocusNode();
+  final TextEditingController _searchController = TextEditingController();
 
   VisitedOverview? _overview;
   final List<TravelCity> _items = <TravelCity>[];
   int? _filterYear;
-  int? _filterMonth;
   int _page = 0;
   bool _hasMore = true;
   bool _loading = false;
   bool _loadingMore = false;
   String? _error;
   String _keyword = '';
-  final TextEditingController _searchController = TextEditingController();
 
   static const List<Color> _thumbColors = <Color>[
     Color(0xFF9EC5E8),
@@ -64,6 +74,7 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
   void dispose() {
     _scrollController.dispose();
     _searchController.dispose();
+    _searchFocus.dispose();
     _auth.removeListener(_onAuthChanged);
     super.dispose();
   }
@@ -108,9 +119,6 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
     return source.where((TravelCity city) {
       final DateTime? d = city.visitStartDate;
       if (_filterYear != null && (d == null || d.year != _filterYear)) {
-        return false;
-      }
-      if (_filterMonth != null && (d == null || d.month != _filterMonth)) {
         return false;
       }
       if (_keyword.isNotEmpty &&
@@ -158,7 +166,6 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
         page: 0,
         size: _pageSize,
         year: _filterYear,
-        month: _filterMonth,
         keyword: _keyword,
       );
       if (!mounted) {
@@ -170,6 +177,7 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
         _hasMore = page.hasMore;
         _page = 0;
       });
+      await _hydrateTimelineDetails();
     } on LocationException catch (e) {
       if (!mounted) {
         return;
@@ -224,7 +232,6 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
         page: nextPage,
         size: _pageSize,
         year: _filterYear,
-        month: _filterMonth,
         keyword: _keyword,
       );
       if (!mounted) {
@@ -235,6 +242,9 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
         _hasMore = page.hasMore;
         _page = nextPage;
       });
+      await _hydrateTimelineDetails(
+        startIndex: _items.length - page.items.length,
+      );
     } on LocationException catch (e) {
       if (!mounted) {
         return;
@@ -251,11 +261,15 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
     }
   }
 
-  void _applyFilter({int? year, int? month}) {
+  void _applyYearFilter(int? year) {
     setState(() {
       _filterYear = year;
-      _filterMonth = month;
     });
+    _reload(reset: true);
+  }
+
+  void _submitSearch(String value) {
+    setState(() => _keyword = value.trim());
     _reload(reset: true);
   }
 
@@ -271,6 +285,58 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
         await _locations.refresh();
       } catch (_) {}
       _reload(reset: true);
+    }
+  }
+
+  Future<void> _hydrateTimelineDetails({int startIndex = 0}) async {
+    if (_isGuestPreview || startIndex >= _items.length) {
+      return;
+    }
+
+    final List<TravelCity> hydrated = await Future.wait(
+      _items.sublist(startIndex).map(_hydrateTimelineCity),
+    );
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      for (int i = 0; i < hydrated.length; i++) {
+        _items[startIndex + i] = hydrated[i];
+      }
+    });
+  }
+
+  Future<TravelCity> _hydrateTimelineCity(TravelCity city) async {
+    if (city.id == null) {
+      return city;
+    }
+    if (city.companions.isNotEmpty &&
+        (city.thought?.trim().isNotEmpty ?? false)) {
+      return city;
+    }
+
+    for (final TravelCity cached in _locations.visited) {
+      if (cached.id == city.id && cached.companions.isNotEmpty) {
+        return city.copyWith(
+          companions: cached.companions,
+          thought: city.thought ?? cached.thought,
+          photoItems:
+              city.photoItems.isEmpty ? cached.photoItems : city.photoItems,
+        );
+      }
+    }
+
+    try {
+      final TravelCity detail = await _locations.fetchDetail(city.id!);
+      return city.copyWith(
+        companions: detail.companions,
+        thought: detail.thought,
+        photoItems: detail.photoItems,
+      );
+    } on LocationException {
+      return city;
     }
   }
 
@@ -302,187 +368,939 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
     }
   }
 
-  String _citySubtitle(TravelCity city) {
-    if (city.visitStartDate != null) {
-      final DateTime d = city.visitStartDate!;
-      final String start =
-          '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-      if (city.visitEndDate != null &&
-          !_sameDay(city.visitStartDate!, city.visitEndDate!)) {
-        final DateTime e = city.visitEndDate!;
-        final String end =
-            '${e.month.toString().padLeft(2, '0')}-${e.day.toString().padLeft(2, '0')}';
-        return '$start 至 $end';
-      }
-      return start;
+  List<_YearSection> _groupItemsByYear() {
+    final Map<int, List<TravelCity>> grouped = <int, List<TravelCity>>{};
+    for (final TravelCity city in _items) {
+      final int year = city.visitStartDate?.year ?? DateTime.now().year;
+      grouped.putIfAbsent(year, () => <TravelCity>[]).add(city);
     }
-    if (city.days > 0) {
-      return '停留 ${city.days} 天 · ${city.photos} 张照片';
-    }
-    if (city.photos > 0) {
-      return '${city.photos} 张照片';
-    }
-    return '已点亮';
+    final List<int> years = grouped.keys.toList()
+      ..sort((int a, int b) => b.compareTo(a));
+    return years
+        .map(
+          (int year) => _YearSection(
+            year: year,
+            cities: grouped[year]!,
+          ),
+        )
+        .toList();
   }
-
-  bool _sameDay(DateTime a, DateTime b) =>
-      a.year == b.year && a.month == b.month && a.day == b.day;
 
   @override
   Widget build(BuildContext context) {
+    final List<_YearSection> sections = _groupItemsByYear();
+
     return Scaffold(
       backgroundColor: _pageBg,
-      appBar: AppBar(
-        backgroundColor: _pageBg,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        title: const Text(
-          '城市记录',
-          style: TextStyle(
-            fontWeight: FontWeight.w700,
-            color: _titleColor,
-          ),
-        ),
-      ),
-      body: RefreshIndicator(
-        onRefresh: () => _reload(reset: true),
-        child: CustomScrollView(
-          controller: _scrollController,
-          physics: const AlwaysScrollableScrollPhysics(),
-          slivers: <Widget>[
-            if (_isGuestPreview)
+      body: SafeArea(
+        child: RefreshIndicator(
+          onRefresh: () => _reload(reset: true),
+          child: CustomScrollView(
+            controller: _scrollController,
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: <Widget>[
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                  child: _GuestBanner(onLogin: _openLogin),
-                ),
-              ),
-            if (_overview != null)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                  child: _OverviewCard(overview: _overview!),
-                ),
-              ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                child: TextField(
-                  controller: _searchController,
-                  decoration: InputDecoration(
-                    hintText: '搜索城市名',
-                    prefixIcon: const Icon(Icons.search),
-                    filled: true,
-                    fillColor: Colors.white,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
-                  onSubmitted: (String value) {
-                    setState(() => _keyword = value.trim());
-                    _reload(reset: true);
-                  },
-                ),
-              ),
-            ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                child: _YearMonthFilterBar(
-                  overview: _overview,
-                  filterYear: _filterYear,
-                  filterMonth: _filterMonth,
-                  onFilterChanged: _applyFilter,
-                ),
-              ),
-            ),
-            if (_loading && _items.isEmpty)
-              const SliverFillRemaining(
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (_error != null && _items.isEmpty)
-              SliverFillRemaining(
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Text(_error!, textAlign: TextAlign.center),
-                        const SizedBox(height: 12),
-                        if (_error!.contains('登录'))
-                          FilledButton(
-                            onPressed: _openLogin,
-                            child: const Text('重新登录'),
-                          )
-                        else
-                          FilledButton(
-                            onPressed: () => _reload(reset: true),
-                            child: const Text('重试'),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              )
-            else if (_items.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  padding: const EdgeInsets.fromLTRB(8, 8, 16, 12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: <Widget>[
-                      Icon(Icons.map_outlined,
-                          size: 56, color: Colors.grey.shade300),
-                      const SizedBox(height: 12),
-                      Text(
-                        '该时段暂无城市记录',
-                        style: TextStyle(
-                            fontSize: 15, color: Colors.grey.shade600),
+                      IconButton(
+                        tooltip: '返回主页',
+                        icon: const Icon(Icons.home_outlined),
+                        iconSize: 28,
+                        color: const Color(0xFF1A1C1E),
+                        onPressed: () => Navigator.of(context).maybePop(),
+                      ),
+                      Expanded(
+                        child: TextField(
+                          controller: _searchController,
+                          focusNode: _searchFocus,
+                          decoration: InputDecoration(
+                            hintText: '搜索已点亮的城市',
+                            hintStyle: TextStyle(
+                              color: Colors.grey.shade500,
+                              fontSize: 14,
+                            ),
+                            prefixIcon: Icon(
+                              Icons.search,
+                              color: Colors.grey.shade500,
+                              size: 22,
+                            ),
+                            filled: true,
+                            fillColor: Colors.white,
+                            contentPadding: const EdgeInsets.symmetric(
+                              vertical: 12,
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(999),
+                              borderSide: const BorderSide(
+                                color: _FootprintUi.border,
+                              ),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(999),
+                              borderSide: const BorderSide(
+                                color: _primary,
+                                width: 1.5,
+                              ),
+                            ),
+                          ),
+                          onSubmitted: _submitSearch,
+                        ),
                       ),
                     ],
                   ),
                 ),
-              )
-            else
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                sliver: SliverList(
-                  delegate: SliverChildBuilderDelegate(
-                    (BuildContext context, int index) {
-                      if (index >= _items.length) {
-                        return const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 16),
-                          child: Center(
-                            child: SizedBox(
-                              width: 24,
-                              height: 24,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                          ),
-                        );
-                      }
-                      final TravelCity city = _items[index];
-                      return Padding(
-                        padding: EdgeInsets.only(
-                          bottom: index == _items.length - 1 ? 0 : 10,
-                        ),
-                        child: _CityRecordRow(
-                          city: city,
-                          subtitle: _citySubtitle(city),
-                          thumbColor: _thumbColors[index % _thumbColors.length],
-                          onTap: () => _openCityDetail(city),
-                        ),
-                      );
-                    },
-                    childCount: _items.length + (_loadingMore ? 1 : 0),
+              ),
+              if (_isGuestPreview)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: _GuestBanner(onLogin: _openLogin),
                   ),
                 ),
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        child: _FootprintYearFilterBar(
+                          overview: _overview,
+                          filterYear: _filterYear,
+                          onYearSelected: _applyYearFilter,
+                        ),
+                      ),
+                    ),
+                    if (_overview != null)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                          child: _FootprintOverviewCard(overview: _overview!),
+                        ),
+                      ),
+                    if (_loading && _items.isEmpty)
+                      const SliverFillRemaining(
+                        child: Center(child: CircularProgressIndicator()),
+                      )
+                    else if (_error != null && _items.isEmpty)
+                      SliverFillRemaining(
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Text(_error!, textAlign: TextAlign.center),
+                                const SizedBox(height: 12),
+                                if (_error!.contains('登录'))
+                                  FilledButton(
+                                    onPressed: _openLogin,
+                                    child: const Text('重新登录'),
+                                  )
+                                else
+                                  FilledButton(
+                                    onPressed: () => _reload(reset: true),
+                                    child: const Text('重试'),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      )
+                    else if (_items.isEmpty)
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: <Widget>[
+                              Icon(Icons.map_outlined,
+                                  size: 56, color: Colors.grey.shade300),
+                              const SizedBox(height: 12),
+                              Text(
+                                '该时段暂无城市记录',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  color: Colors.grey.shade600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    else
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                        sliver: SliverList(
+                          delegate: SliverChildBuilderDelegate(
+                            (BuildContext context, int index) {
+                              int cursor = 0;
+                              for (final _YearSection section in sections) {
+                                if (index == cursor) {
+                                  return Padding(
+                                    padding: const EdgeInsets.only(
+                                      top: 12,
+                                      bottom: 12,
+                                    ),
+                                    child: Text(
+                                      '${section.year}',
+                                      style: const TextStyle(
+                                        fontSize: 22,
+                                        fontWeight: FontWeight.w800,
+                                        color: Color(0xFFB8C4CE),
+                                        height: 1.1,
+                                      ),
+                                    ),
+                                  );
+                                }
+                                cursor++;
+                                for (int i = 0; i < section.cities.length; i++) {
+                                  if (index == cursor) {
+                                    final TravelCity city = section.cities[i];
+                                    return Padding(
+                                      padding: EdgeInsets.only(
+                                        bottom: i == section.cities.length - 1
+                                            ? 4
+                                            : 0,
+                                      ),
+                                      child: _FootprintTimelineEntry(
+                                        city: city,
+                                        isFirst: i == 0,
+                                        isLast: i == section.cities.length - 1,
+                                        accessToken: _auth.accessToken,
+                                        thumbColor: _thumbColors[
+                                            (cursor + i) %
+                                                _thumbColors.length],
+                                        onTap: () => _openCityDetail(city),
+                                      ),
+                                    );
+                                  }
+                                  cursor++;
+                                }
+                              }
+                              if (_loadingMore) {
+                                return const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 16),
+                                  child: Center(
+                                    child: SizedBox(
+                                      width: 24,
+                                      height: 24,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              }
+                              return null;
+                            },
+                            childCount: _listItemCount(sections) +
+                                (_loadingMore ? 1 : 0),
+                          ),
+                        ),
+                      ),
+                    const SliverToBoxAdapter(child: SizedBox(height: 24)),
+                  ],
+                ),
               ),
+        ),
+    );
+  }
+
+  int _listItemCount(List<_YearSection> sections) {
+    int count = 0;
+    for (final _YearSection section in sections) {
+      count += 1 + section.cities.length;
+    }
+    return count;
+  }
+}
+
+class _YearSection {
+  const _YearSection({required this.year, required this.cities});
+
+  final int year;
+  final List<TravelCity> cities;
+}
+
+String _formatTripDate(TravelCity city) {
+  final DateTime? start = city.visitStartDate;
+  if (start == null) {
+    return city.days > 0 ? '停留 ${city.days} 天' : '已点亮';
+  }
+  String two(int n) => n.toString().padLeft(2, '0');
+  final String startLabel =
+      '${start.year}.${two(start.month)}.${two(start.day)}';
+  final DateTime? end = city.visitEndDate;
+  if (end == null ||
+      (start.year == end.year &&
+          start.month == end.month &&
+          start.day == end.day)) {
+    return startLabel;
+  }
+  return '$startLabel - ${two(end.month)}.${two(end.day)}';
+}
+
+int _tripDayCount(TravelCity city) {
+  final DateTime? start = city.visitStartDate;
+  final DateTime? end = city.visitEndDate;
+  if (start != null && end != null) {
+    return end.difference(start).inDays + 1;
+  }
+  return city.days > 0 ? city.days : 1;
+}
+
+class _FootprintYearFilterBar extends StatelessWidget {
+  const _FootprintYearFilterBar({
+    required this.overview,
+    required this.filterYear,
+    required this.onYearSelected,
+  });
+
+  final VisitedOverview? overview;
+  final int? filterYear;
+  final ValueChanged<int?> onYearSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final List<int> years = overview?.byYear.map((e) => e.year).toList() ??
+        <int>[DateTime.now().year];
+
+    return SizedBox(
+      height: 36,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: <Widget>[
+          _FootprintFilterChip(
+            label: '全部',
+            selected: filterYear == null,
+            onTap: () => onYearSelected(null),
+          ),
+          for (final int year in years) ...<Widget>[
+            const SizedBox(width: 8),
+            _FootprintFilterChip(
+              label: '$year',
+              selected: filterYear == year,
+              onTap: () => onYearSelected(year),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _FootprintFilterChip extends StatelessWidget {
+  const _FootprintFilterChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Ink(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          decoration: BoxDecoration(
+            color: selected
+                ? _VisitedCitiesPageState._primary
+                : Colors.white,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: selected
+                  ? _VisitedCitiesPageState._primary
+                  : _FootprintUi.border,
+            ),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: selected ? Colors.white : const Color(0xFF41474E),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FootprintOverviewCard extends StatelessWidget {
+  const _FootprintOverviewCard({required this.overview});
+
+  final VisitedOverview overview;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: const <BoxShadow>[
+          BoxShadow(
+            color: Color(0x12000000),
+            blurRadius: 20,
+            offset: Offset(0, 6),
+          ),
+        ],
+      ),
+      child: IntrinsicHeight(
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              child: _FootprintStatCell(
+                value: '${overview.cityCount}',
+                label: '去过城市',
+              ),
+            ),
+            const VerticalDivider(
+              width: 1,
+              color: _FootprintUi.divider,
+            ),
+            Expanded(
+              child: _FootprintStatCell(
+                value: '${overview.photoCount}',
+                label: '总照片',
+              ),
+            ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _FootprintStatCell extends StatelessWidget {
+  const _FootprintStatCell({
+    required this.value,
+    required this.label,
+  });
+
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: <Widget>[
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 28,
+            fontWeight: FontWeight.w800,
+            color: Color(0xFF1A3A5C),
+            height: 1.1,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 12,
+            color: Color(0xFF6C737A),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _FootprintTimelineEntry extends StatelessWidget {
+  const _FootprintTimelineEntry({
+    required this.city,
+    required this.isFirst,
+    required this.isLast,
+    required this.thumbColor,
+    required this.accessToken,
+    required this.onTap,
+  });
+
+  final TravelCity city;
+  final bool isFirst;
+  final bool isLast;
+  final Color thumbColor;
+  final String? accessToken;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final DateTime anchor =
+        city.visitStartDate ?? city.visitEndDate ?? DateTime.now();
+
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          _FootprintTimelineAxis(
+            month: anchor.month,
+            day: anchor.day,
+            drawTopLine: !isFirst,
+            drawBottomLine: !isLast,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: _FootprintTimelineCard(
+                city: city,
+                dateLabel: _formatTripDate(city),
+                dayCount: _tripDayCount(city),
+                thumbColor: thumbColor,
+                accessToken: accessToken,
+                onTap: onTap,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FootprintTimelineAxis extends StatelessWidget {
+  const _FootprintTimelineAxis({
+    required this.month,
+    required this.day,
+    required this.drawTopLine,
+    required this.drawBottomLine,
+  });
+
+  final int month;
+  final int day;
+  final bool drawTopLine;
+  final bool drawBottomLine;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 52,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          SizedBox(
+            width: 36,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: <Widget>[
+                  Text(
+                    '$month月',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: _VisitedCitiesPageState._primary,
+                      height: 1.2,
+                    ),
+                  ),
+                  Text(
+                    '$day',
+                    style: const TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.w800,
+                      color: _FootprintUi.titleBlue,
+                      height: 1.05,
+                      letterSpacing: -0.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Expanded(
+            child: CustomPaint(
+              painter: _TimelineAxisPainter(
+                drawTopLine: drawTopLine,
+                drawBottomLine: drawBottomLine,
+              ),
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TimelineAxisPainter extends CustomPainter {
+  const _TimelineAxisPainter({
+    required this.drawTopLine,
+    required this.drawBottomLine,
+  });
+
+  final bool drawTopLine;
+  final bool drawBottomLine;
+
+  static const double _dotY = 22;
+  static const double _dotRadius = 5;
+  static const double _lineX = 7;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Paint linePaint = Paint()
+      ..color = _FootprintUi.timelineLine
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round;
+
+    if (drawTopLine) {
+      canvas.drawLine(
+        const Offset(_lineX, 0),
+        Offset(_lineX, _dotY - _dotRadius),
+        linePaint,
+      );
+    }
+    if (drawBottomLine) {
+      canvas.drawLine(
+        Offset(_lineX, _dotY + _dotRadius),
+        Offset(_lineX, size.height),
+        linePaint,
+      );
+    }
+
+    canvas.drawCircle(
+      const Offset(_lineX, _dotY),
+      _dotRadius,
+      Paint()..color = _FootprintUi.timelineDot,
+    );
+    canvas.drawCircle(
+      const Offset(_lineX, _dotY),
+      _dotRadius,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _TimelineAxisPainter oldDelegate) {
+    return oldDelegate.drawTopLine != drawTopLine ||
+        oldDelegate.drawBottomLine != drawBottomLine;
+  }
+}
+
+class _FootprintTimelineCard extends StatelessWidget {
+  const _FootprintTimelineCard({
+    required this.city,
+    required this.dateLabel,
+    required this.dayCount,
+    required this.thumbColor,
+    required this.accessToken,
+    required this.onTap,
+  });
+
+  final TravelCity city;
+  final String dateLabel;
+  final int dayCount;
+  final Color thumbColor;
+  final String? accessToken;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final String? thought = city.thought?.trim();
+    final bool showThought = thought != null && thought.isNotEmpty;
+    final bool showPhotos = city.photos > 0 || city.photoItems.isNotEmpty;
+    final bool showCompanions = city.companions.isNotEmpty;
+
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      elevation: 0,
+      shadowColor: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Ink(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFE8ECF0)),
+            boxShadow: const <BoxShadow>[
+              BoxShadow(
+                color: Color(0x0A000000),
+                blurRadius: 12,
+                offset: Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 10, 14),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: <Widget>[
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        city.name,
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: _FootprintUi.titleBlue,
+                          height: 1.15,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: <Widget>[
+                          Text(
+                            dateLabel,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: _FootprintUi.metaGray,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          _FootprintMetaBadge(label: '${dayCount}天'),
+                          if (city.photos > 0)
+                            _FootprintMetaBadge(
+                              label: '${city.photos}张照片',
+                              icon: Icons.photo_outlined,
+                            ),
+                        ],
+                      ),
+                      if (showPhotos) ...<Widget>[
+                        const SizedBox(height: 12),
+                        _FootprintPhotoStrip(
+                          city: city,
+                          thumbColor: thumbColor,
+                          accessToken: accessToken,
+                        ),
+                      ],
+                      if (showThought) ...<Widget>[
+                        const SizedBox(height: 10),
+                        Text(
+                          thought,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            height: 1.45,
+                            color: Color(0xFF41474E),
+                          ),
+                        ),
+                      ],
+                      if (showCompanions) ...<Widget>[
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: city.companions
+                              .map(
+                                (String name) =>
+                                    _FootprintCompanionTag(name: name),
+                              )
+                              .toList(),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                Icon(
+                  Icons.chevron_right,
+                  size: 22,
+                  color: Colors.grey.shade400,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FootprintMetaBadge extends StatelessWidget {
+  const _FootprintMetaBadge({
+    required this.label,
+    this.icon,
+  });
+
+  final String label;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: _FootprintUi.badgeBg,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          if (icon != null) ...<Widget>[
+            Icon(icon, size: 12, color: _VisitedCitiesPageState._primary),
+            const SizedBox(width: 3),
+          ],
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: _VisitedCitiesPageState._primary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FootprintCompanionTag extends StatelessWidget {
+  const _FootprintCompanionTag({required this.name});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: const Color(0xFFB8D4E8)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(
+            Icons.person_outline,
+            size: 12,
+            color: _VisitedCitiesPageState._primary.withValues(alpha: 0.85),
+          ),
+          const SizedBox(width: 4),
+          Text(
+            name,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: _VisitedCitiesPageState._primary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FootprintPhotoStrip extends StatelessWidget {
+  const _FootprintPhotoStrip({
+    required this.city,
+    required this.thumbColor,
+    required this.accessToken,
+  });
+
+  final TravelCity city;
+  final Color thumbColor;
+  final String? accessToken;
+
+  @override
+  Widget build(BuildContext context) {
+    const double size = 56;
+    const double gap = 8;
+    const int maxCount = 3;
+
+    final List<LocationPhoto> networkPhotos =
+        city.photoItems.take(maxCount).toList();
+    if (networkPhotos.isNotEmpty) {
+      return Row(
+        children: <Widget>[
+          for (int i = 0; i < networkPhotos.length; i++) ...<Widget>[
+            if (i > 0) const SizedBox(width: gap),
+            _FootprintPhotoThumb(
+              size: size,
+              color: thumbColor,
+              photo: networkPhotos[i],
+              accessToken: accessToken,
+            ),
+          ],
+        ],
+      );
+    }
+
+    final String? assetPath = cityIconAssetPathForName(city.name);
+    final int count = math.min(maxCount, math.max(1, city.photos));
+    return Row(
+      children: <Widget>[
+        for (int i = 0; i < count; i++) ...<Widget>[
+          if (i > 0) const SizedBox(width: gap),
+          _FootprintPhotoThumb(
+            size: size,
+            color: thumbColor,
+            assetPath: assetPath,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _FootprintPhotoThumb extends StatelessWidget {
+  const _FootprintPhotoThumb({
+    required this.size,
+    required this.color,
+    this.photo,
+    this.assetPath,
+    this.accessToken,
+  });
+
+  final double size;
+  final Color color;
+  final LocationPhoto? photo;
+  final String? assetPath;
+  final String? accessToken;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget image;
+    if (photo != null) {
+      image = Image.network(
+        ApiConfig.uri(photo!.url).toString(),
+        fit: BoxFit.cover,
+        headers: <String, String>{
+          if (accessToken != null && accessToken!.isNotEmpty)
+            'Authorization': 'Bearer $accessToken',
+        },
+        errorBuilder: (_, __, ___) => _placeholder(),
+      );
+    } else if (assetPath != null) {
+      image = Image.asset(assetPath!, fit: BoxFit.cover);
+    } else {
+      image = _placeholder();
+    }
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: SizedBox(width: size, height: size, child: image),
+    );
+  }
+
+  Widget _placeholder() {
+    return Container(
+      color: color,
+      alignment: Alignment.center,
+      child: const Icon(
+        Icons.landscape_rounded,
+        color: Colors.white,
+        size: 24,
       ),
     );
   }
@@ -500,7 +1318,7 @@ class _GuestBanner extends StatelessWidget {
       decoration: BoxDecoration(
         color: const Color(0xFFFFF8E8),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFF2D8AA)),
+        border: Border.all(color: _FootprintUi.border),
       ),
       child: Row(
         children: <Widget>[
@@ -519,351 +1337,6 @@ class _GuestBanner extends StatelessWidget {
           ),
           TextButton(onPressed: onLogin, child: const Text('登录')),
         ],
-      ),
-    );
-  }
-}
-
-class _OverviewCard extends StatelessWidget {
-  const _OverviewCard({required this.overview});
-
-  final VisitedOverview overview;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE8EAED)),
-        boxShadow: const <BoxShadow>[
-          BoxShadow(
-            color: Color(0x0A000000),
-            blurRadius: 12,
-            offset: Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          const Text(
-            '总览',
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-              color: Color(0xFF1A1C1E),
-            ),
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: _OverviewStat(
-                  icon: Icons.location_on_rounded,
-                  iconColor: const Color(0xFFEB8A4A),
-                  value: '${overview.cityCount}',
-                  label: '城市',
-                ),
-              ),
-              Expanded(
-                child: _OverviewStat(
-                  icon: Icons.photo_library_outlined,
-                  value: '${overview.photoCount}',
-                  label: '照片',
-                ),
-              ),
-              Expanded(
-                child: _OverviewStat(
-                  icon: Icons.calendar_today_outlined,
-                  value: '${overview.totalVisitDays}',
-                  label: '旅行天',
-                ),
-              ),
-            ],
-          ),
-          if (overview.byYear.isNotEmpty) ...<Widget>[
-            const SizedBox(height: 14),
-            const Divider(height: 1),
-            const SizedBox(height: 10),
-            Text(
-              '年度分布',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: Colors.grey.shade600,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: overview.byYear
-                  .map(
-                    (VisitedYearBreakdown y) => Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF8F6F1),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        '${y.year} · ${y.cityCount} 城 · ${y.photoCount} 图',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF6C5638),
-                        ),
-                      ),
-                    ),
-                  )
-                  .toList(),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _OverviewStat extends StatelessWidget {
-  const _OverviewStat({
-    required this.icon,
-    required this.value,
-    required this.label,
-    this.iconColor = const Color(0xFF5F7FA0),
-  });
-
-  final IconData icon;
-  final Color iconColor;
-  final String value;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: <Widget>[
-        Icon(icon, size: 20, color: iconColor),
-        const SizedBox(height: 6),
-        Text(
-          value,
-          style: const TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.w800,
-            color: Color(0xFF9A7B4F),
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          label,
-          style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-        ),
-      ],
-    );
-  }
-}
-
-class _YearMonthFilterBar extends StatelessWidget {
-  const _YearMonthFilterBar({
-    required this.overview,
-    required this.filterYear,
-    required this.filterMonth,
-    required this.onFilterChanged,
-  });
-
-  final VisitedOverview? overview;
-  final int? filterYear;
-  final int? filterMonth;
-  final void Function({int? year, int? month}) onFilterChanged;
-
-  static const List<String> _monthLabels = <String>[
-    '1月',
-    '2月',
-    '3月',
-    '4月',
-    '5月',
-    '6月',
-    '7月',
-    '8月',
-    '9月',
-    '10月',
-    '11月',
-    '12月',
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final List<int> years = overview?.byYear.map((e) => e.year).toList() ??
-        <int>[DateTime.now().year];
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Text(
-          '筛选',
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: Colors.grey.shade600,
-          ),
-        ),
-        const SizedBox(height: 8),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: <Widget>[
-              _FilterChip(
-                label: '全部',
-                selected: filterYear == null,
-                onTap: () => onFilterChanged(year: null, month: null),
-              ),
-              for (final int year in years) ...<Widget>[
-                const SizedBox(width: 8),
-                _FilterChip(
-                  label: '$year年',
-                  selected: filterYear == year && filterMonth == null,
-                  onTap: () => onFilterChanged(year: year, month: null),
-                ),
-              ],
-            ],
-          ),
-        ),
-        if (filterYear != null) ...<Widget>[
-          const SizedBox(height: 8),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: <Widget>[
-                _FilterChip(
-                  label: '全年',
-                  selected: filterMonth == null,
-                  onTap: () => onFilterChanged(year: filterYear, month: null),
-                ),
-                for (int m = 1; m <= 12; m++) ...<Widget>[
-                  const SizedBox(width: 8),
-                  _FilterChip(
-                    label: _monthLabels[m - 1],
-                    selected: filterMonth == m,
-                    onTap: () =>
-                        onFilterChanged(year: filterYear, month: m),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class _FilterChip extends StatelessWidget {
-  const _FilterChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return FilterChip(
-      label: Text(label),
-      selected: selected,
-      onSelected: (_) => onTap(),
-      selectedColor: const Color(0xFFEFF6FF),
-      checkmarkColor: const Color(0xFF21638D),
-      labelStyle: TextStyle(
-        fontSize: 12,
-        fontWeight: FontWeight.w600,
-        color: selected ? const Color(0xFF21638D) : const Color(0xFF41474E),
-      ),
-      side: BorderSide(
-        color: selected ? const Color(0xFF90CAF9) : const Color(0xFFE8EAED),
-      ),
-    );
-  }
-}
-
-class _CityRecordRow extends StatelessWidget {
-  const _CityRecordRow({
-    required this.city,
-    required this.subtitle,
-    required this.thumbColor,
-    required this.onTap,
-  });
-
-  final TravelCity city;
-  final String subtitle;
-  final Color thumbColor;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(14),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Row(
-            children: <Widget>[
-              if (cityIconAssetPathForName(city.name) != null) ...<Widget>[
-                CityIconThumbnail(
-                  cityName: city.name,
-                  size: 48,
-                  borderRadius: 10,
-                ),
-                const SizedBox(width: 12),
-              ],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      city.name,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF1A1C1E),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      subtitle,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: Colors.grey.shade600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (city.photos > 0) ...<Widget>[
-                Icon(Icons.photo_outlined,
-                    size: 16, color: Colors.grey.shade500),
-                const SizedBox(width: 4),
-                Text(
-                  '${city.photos}',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.grey.shade700,
-                  ),
-                ),
-              ],
-              Icon(Icons.chevron_right, color: Colors.grey.shade400),
-            ],
-          ),
-        ),
       ),
     );
   }

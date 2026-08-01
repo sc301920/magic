@@ -71,7 +71,24 @@ class LocationService extends ChangeNotifier {
           accessToken: token,
         ),
       );
-      _visited = visitedJson.map(TravelCity.fromSummary).toList();
+      _visited = visitedJson.map((Map<String, dynamic> json) {
+        final TravelCity incoming = TravelCity.fromSummary(json);
+        if (incoming.id == null) {
+          return incoming;
+        }
+        final TravelCity? prev = _findById(incoming.id!);
+        if (prev == null) {
+          return incoming;
+        }
+        return incoming.copyWith(
+          thought: incoming.thought ?? prev.thought,
+          companions: incoming.companions.isEmpty
+              ? prev.companions
+              : incoming.companions,
+          photoItems:
+              incoming.photoItems.isEmpty ? prev.photoItems : incoming.photoItems,
+        );
+      }).toList();
       _wishlist = wishlistJson.map(TravelCity.fromSummary).toList();
     } on ApiException catch (e) {
       throw LocationException(e.message);
