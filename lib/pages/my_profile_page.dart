@@ -139,7 +139,7 @@ class _MyProfilePageState extends State<MyProfilePage> {
     AppDialogs.alert(
       context,
       title: '用户协议',
-      message: '欢迎使用旅行相册。请遵守当地法律法规，尊重他人肖像与版权；'
+      message: '欢迎使用自游记。请遵守当地法律法规，尊重他人肖像与版权；'
           '您对自己上传或记录的内容负责。本协议为示例文案，可替换为正式法务文本。',
     );
   }
@@ -147,7 +147,7 @@ class _MyProfilePageState extends State<MyProfilePage> {
   void _showAbout() {
     AppDialogs.alert(
       context,
-      title: '关于旅行相册',
+      title: '关于自游记',
       message: '版本 1.0.0\n\n记录你去过的每一座城市与瞬间。',
     );
   }
@@ -385,7 +385,7 @@ class _MyProfilePageState extends State<MyProfilePage> {
                       icon: Icons.info_outline,
                       iconBg: const Color(0xFFF0F0F0),
                       iconColor: const Color(0xFF616161),
-                      title: '关于旅行相册',
+                      title: '关于自游记',
                       trailing: 'v1.0.0',
                       onTap: _showAbout,
                     ),
@@ -478,7 +478,7 @@ class _SubscriptionStatusCard extends StatelessWidget {
                   children: <Widget>[
                     Text(
                       isPaid
-                          ? '旅行相册 ${SubscriptionService.instance.currentPlan.name}'
+                          ? '自游记 ${SubscriptionService.instance.currentPlan.name}'
                           : '升级 Pro',
                       style: const TextStyle(
                         fontSize: 15,

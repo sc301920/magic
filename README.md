@@ -1,6 +1,6 @@
-# globe_app
+# 自游记
 
-旅游人生地图 Flutter 项目。
+自游记 Flutter 项目（内部工程名 `globe_app`）。
 
 ## Windows 运行说明
 

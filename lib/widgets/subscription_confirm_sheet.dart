@@ -139,7 +139,7 @@ class SubscriptionConfirmSheet extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
-                        '旅行相册 ${plan.name}',
+                        '自游记 ${plan.name}',
                         style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,

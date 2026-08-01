@@ -1,6 +1,6 @@
 {
-    "name": "globe_app",
-    "short_name": "globe_app",
+    "name": "自游记",
+    "short_name": "自游记",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

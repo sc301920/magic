@@ -98,7 +98,7 @@ WIKIMEDIA_FILES: dict[str, str] = {
     "北海": "Beihai Silver Beach (MIDDLE AND EAST AREA).jpg",
 }
 
-USER_AGENT = "GlobeApp/1.0 (city icon registry generator)"
+USER_AGENT = "自游记/1.0 (city icon registry generator)"
 
 
 def normalize(name: str) -> str:

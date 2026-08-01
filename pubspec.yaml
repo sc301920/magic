@@ -1,5 +1,5 @@
 name: globe_app
-description: "A new Flutter project."
+description: "自游记 - 足迹地图与旅行日记"
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -44,6 +44,7 @@ dependencies:
   latlong2: ^0.9.1
   path_provider: ^2.1.5
   gal: ^2.3.2
+  geolocator: ^14.0.2
   shared_preferences: ^2.3.3
   share_plus: ^10.1.4
   flutter_local_notifications: ^18.0.1

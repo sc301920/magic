@@ -22,7 +22,7 @@ Future<bool> ensurePrivacyConsent(BuildContext context) async {
         title: const Text('隐私政策与用户协议'),
         content: const SingleChildScrollView(
           child: Text(
-            '欢迎使用旅游人生地图。我们将依据《用户协议》和《隐私政策》处理您的个人信息，'
+            '欢迎使用自游记。我们将依据《用户协议》和《隐私政策》处理您的个人信息，'
             '包括账号、旅行记录与照片等，用于提供地图记录与同步服务。\n\n'
             '使用前请阅读并同意相关条款。不同意将无法使用本应用。',
           ),

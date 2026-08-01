@@ -28,5 +28,9 @@
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>CFBundleDisplayName</key>
+	<string>自游记</string>
+	<key>NSLocationUsageDescription</key>
+	<string>用于在地图上定位到您当前所在位置。</string>
 </dict>
 </plist>

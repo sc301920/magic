@@ -1,19 +1,19 @@
 import 'package:flutter/material.dart';
 
-/// 地图右侧工具：复位 / 路线 / 聚焦足迹。
+/// 地图右侧工具：复位 / 路线 / 定位。
 class HomeMapToolsRail extends StatelessWidget {
   const HomeMapToolsRail({
     super.key,
     required this.showRoute,
     required this.onToggleRoute,
     required this.onResetView,
-    required this.onFocusFootprint,
+    required this.onFocusMyLocation,
   });
 
   final bool showRoute;
   final VoidCallback onToggleRoute;
   final VoidCallback onResetView;
-  final VoidCallback onFocusFootprint;
+  final VoidCallback onFocusMyLocation;
 
   static const Color _iconColor = Color(0xFF355470);
   static const Color _routeActiveColor = Color(0xFF21638D);
@@ -25,7 +25,7 @@ class HomeMapToolsRail extends StatelessWidget {
       children: <Widget>[
         _MapToolCircleButton(
           tooltip: '回到全国',
-          icon: Icons.refresh_rounded,
+          icon: Icons.map_outlined,
           onPressed: onResetView,
         ),
         const SizedBox(height: 12),
@@ -37,9 +37,9 @@ class HomeMapToolsRail extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         _MapToolCircleButton(
-          tooltip: '聚焦足迹',
-          icon: Icons.gps_fixed_rounded,
-          onPressed: onFocusFootprint,
+          tooltip: '定位到我的位置',
+          icon: Icons.my_location_rounded,
+          onPressed: onFocusMyLocation,
         ),
       ],
     );

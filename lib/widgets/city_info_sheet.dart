@@ -17,6 +17,7 @@ abstract final class CityInfoSheet {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: false,
       backgroundColor: Colors.transparent,
       builder: (BuildContext ctx) {
         return _CityInfoSheetBody(
@@ -64,15 +65,14 @@ class _CityInfoSheetBodyState extends State<_CityInfoSheetBody> {
 
   @override
   Widget build(BuildContext context) {
+    final double bottomInset = MediaQuery.paddingOf(context).bottom;
     final double maxHeight = MediaQuery.sizeOf(context).height * 0.72;
 
     return Container(
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
       constraints: BoxConstraints(maxHeight: maxHeight),
-      decoration: BoxDecoration(
+      decoration: const BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(AppTheme.sheetRadius),
-        boxShadow: const <BoxShadow>[
+        boxShadow: <BoxShadow>[
           BoxShadow(
             color: Color(0x1A2D3436),
             blurRadius: 24,
@@ -80,11 +80,9 @@ class _CityInfoSheetBodyState extends State<_CityInfoSheetBody> {
           ),
         ],
       ),
-      child: SafeArea(
-        top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
             const SizedBox(height: 10),
             Container(
               width: 36,
@@ -182,7 +180,7 @@ class _CityInfoSheetBodyState extends State<_CityInfoSheetBody> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              padding: EdgeInsets.fromLTRB(16, 8, 16, 16 + bottomInset),
               child: Row(
                 children: <Widget>[
                   Expanded(
@@ -191,11 +189,20 @@ class _CityInfoSheetBodyState extends State<_CityInfoSheetBody> {
                         Navigator.of(context).pop();
                         await widget.onPrimary();
                       },
-                      style: AppDialogs.primaryButtonStyle,
+                      style: AppDialogs.primaryButtonStyle.copyWith(
+                        padding: const WidgetStatePropertyAll<EdgeInsets>(
+                          EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+                        ),
+                        minimumSize: const WidgetStatePropertyAll<Size>(
+                          Size(0, 48),
+                        ),
+                      ),
                       child: Text(
-                        widget.isVisited
-                            ? '\u67e5\u770b\u8bb0\u5fc6'
-                            : '\u6dfb\u52a0\u8bb0\u5fc6',
+                        widget.isVisited ? '查看游记' : '添加游记',
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ),
@@ -209,15 +216,21 @@ class _CityInfoSheetBodyState extends State<_CityInfoSheetBody> {
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppTheme.primary,
                         side: const BorderSide(color: AppTheme.border),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 14,
+                          horizontal: 12,
+                        ),
+                        minimumSize: const Size(0, 48),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
                       ),
                       child: Text(
-                        widget.inWishlist
-                            ? '\u79fb\u51fa\u60f3\u53bb'
-                            : '\u52a0\u5165\u60f3\u53bb',
+                        widget.inWishlist ? '移出想去' : '加入想去',
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ),
@@ -226,7 +239,6 @@ class _CityInfoSheetBodyState extends State<_CityInfoSheetBody> {
             ),
           ],
         ),
-      ),
     );
   }
 }

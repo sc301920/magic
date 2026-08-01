@@ -167,7 +167,7 @@ class _LoginPageState extends State<LoginPage>
                   Icon(Icons.public, size: 48, color: _brown),
                   SizedBox(height: 12),
                   Text(
-                    '旅行相册',
+                    '自游记',
                     style: TextStyle(
                       fontSize: 28,
                       fontWeight: FontWeight.w800,
@@ -176,7 +176,7 @@ class _LoginPageState extends State<LoginPage>
                   ),
                   SizedBox(height: 6),
                   Text(
-                    '记录每一次出发',
+                    '点亮你的旅行地图',
                     style: TextStyle(fontSize: 15, color: _sub),
                   ),
                 ],

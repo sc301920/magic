@@ -35,7 +35,7 @@ class HomeOnboardingOverlay extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
                     const Text(
-                      '欢迎使用旅行相册',
+                      '欢迎使用自游记',
                       style: TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.w800,

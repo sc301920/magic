@@ -154,7 +154,7 @@ class _SubscriptionPlansPageState extends State<SubscriptionPlansPage> {
                   ),
                   const SizedBox(height: 8),
                   const Text(
-                    '解锁旅行相册全部能力：云端备份 · 无限照片 · 海报生成\n让回忆永久保存',
+                    '解锁自游记全部能力：云端备份 · 无限照片 · 海报生成\n让回忆永久保存',
                     style: TextStyle(
                       fontSize: 14,
                       height: 1.5,
