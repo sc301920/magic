@@ -35,7 +35,7 @@ class _ProfileDetailPageState extends State<ProfileDetailPage> {
     super.initState();
     final user = _auth.user!;
     _nicknameCtrl = TextEditingController(text: user.displayName);
-    _avatarKey = avatarKeyFromUrl(user.avatarUrl) ?? 'sunset';
+    _avatarKey = avatarKeyFromUrl(user.avatarUrl) ?? AvatarPresets.defaultKey;
     _auth.addListener(_syncFromAuth);
   }
 

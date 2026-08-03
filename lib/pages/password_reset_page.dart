@@ -16,7 +16,10 @@ class PasswordResetPage extends StatefulWidget {
 }
 
 class _PasswordResetPageState extends State<PasswordResetPage> {
-  static const Color _brown = Color(0xFF8B6914);
+  static const Color _navy = Color(0xFF1B3A5C);
+  static const Color _title = Color(0xFF1A2B3C);
+  static const Color _sub = Color(0xFF7A8794);
+  static const Color _border = Color(0xFFE2E8F0);
 
   int _step = 0;
   final TextEditingController _phoneCtrl = TextEditingController();
@@ -108,20 +111,46 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF2F3F5),
+      backgroundColor: const Color(0xFFF7FAFD),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        foregroundColor: const Color(0xFF1A1C1E),
+        foregroundColor: _title,
         title: const Text('设置新密码'),
       ),
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: <Widget>[
-          _StepIndicator(current: _step),
+          _StepIndicator(current: _step, accent: _navy),
           const SizedBox(height: 24),
           if (_step == 0) _buildStep1() else _buildStep2(),
         ],
+      ),
+    );
+  }
+
+  InputDecoration _fieldDecoration({
+    required String label,
+    String? prefixText,
+    Widget? suffixIcon,
+  }) {
+    return InputDecoration(
+      labelText: label,
+      prefixText: prefixText,
+      filled: true,
+      fillColor: const Color(0xFFFBFCFD),
+      suffixIcon: suffixIcon,
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: _border),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: _navy, width: 1.4),
+      ),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: _border),
       ),
     );
   }
@@ -132,33 +161,35 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
       children: <Widget>[
         const Text(
           '第一步：验证手机号',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: _title,
+          ),
         ),
         const SizedBox(height: 8),
-        Text(
+        const Text(
           '我们将向该号码发送验证码',
-          style: TextStyle(color: Colors.grey.shade600),
+          style: TextStyle(color: _sub),
         ),
         const SizedBox(height: 20),
         TextField(
           controller: _phoneCtrl,
           keyboardType: TextInputType.phone,
-          decoration: InputDecoration(
-            labelText: '手机号',
+          decoration: _fieldDecoration(
+            label: '手机号',
             prefixText: '+86 ',
-            filled: true,
-            fillColor: Colors.white,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
           ),
         ),
         const SizedBox(height: 24),
         FilledButton(
           onPressed: _loading ? null : _sendOtp,
           style: FilledButton.styleFrom(
-            backgroundColor: _brown,
+            backgroundColor: _navy,
             foregroundColor: Colors.white,
+            disabledBackgroundColor: _navy.withOpacity(0.45),
             padding: const EdgeInsets.symmetric(vertical: 16),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            shape: const StadiumBorder(),
           ),
           child: Text(_loading ? '发送中…' : '验证通过，下一步 →'),
         ),
@@ -177,7 +208,11 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
       children: <Widget>[
         const Text(
           '第二步：设置新密码',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: _title,
+          ),
         ),
         const SizedBox(height: 8),
         Row(
@@ -192,15 +227,12 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
           controller: _passwordCtrl,
           obscureText: _obscure1,
           onChanged: (_) => setState(() {}),
-          decoration: InputDecoration(
-            labelText: '新密码',
-            filled: true,
-            fillColor: Colors.white,
+          decoration: _fieldDecoration(
+            label: '新密码',
             suffixIcon: IconButton(
               icon: Icon(_obscure1 ? Icons.visibility_off : Icons.visibility),
               onPressed: () => setState(() => _obscure1 = !_obscure1),
             ),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
           ),
         ),
         if (strength.isNotEmpty) ...<Widget>[
@@ -212,28 +244,28 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
                 ? Colors.green
                 : (strength == '中' ? Colors.orange : Colors.red),
           ),
-          Text('密码强度：$strength', style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+          Text(
+            '密码强度：$strength',
+            style: const TextStyle(fontSize: 12, color: _sub),
+          ),
         ],
         const SizedBox(height: 14),
         TextField(
           controller: _confirmCtrl,
           obscureText: _obscure2,
           onChanged: (_) => setState(() {}),
-          decoration: InputDecoration(
-            labelText: '确认新密码',
-            filled: true,
-            fillColor: Colors.white,
+          decoration: _fieldDecoration(
+            label: '确认新密码',
             suffixIcon: Icon(
               match ? Icons.check_circle : Icons.radio_button_unchecked,
               color: match ? Colors.green : Colors.grey,
             ),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
           ),
         ),
         const SizedBox(height: 12),
-        Text(
+        const Text(
           '修改后当前设备保持登录，其他设备将自动退出',
-          style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+          style: TextStyle(fontSize: 12, color: _sub),
         ),
         const SizedBox(height: 24),
         FilledButton.icon(
@@ -241,10 +273,11 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
           icon: const Icon(Icons.lock_outline, size: 18),
           label: Text(_loading ? '保存中…' : '确认修改密码'),
           style: FilledButton.styleFrom(
-            backgroundColor: _brown,
+            backgroundColor: _navy,
             foregroundColor: Colors.white,
+            disabledBackgroundColor: _navy.withOpacity(0.45),
             padding: const EdgeInsets.symmetric(vertical: 16),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            shape: const StadiumBorder(),
           ),
         ),
       ],
@@ -253,16 +286,22 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
 }
 
 class _StepIndicator extends StatelessWidget {
-  const _StepIndicator({required this.current});
+  const _StepIndicator({required this.current, required this.accent});
 
   final int current;
+  final Color accent;
 
   @override
   Widget build(BuildContext context) {
     return Row(
       children: <Widget>[
         _dot(active: current >= 0, label: '1'),
-        Expanded(child: Container(height: 2, color: current >= 1 ? const Color(0xFF8B6914) : Colors.grey.shade300)),
+        Expanded(
+          child: Container(
+            height: 2,
+            color: current >= 1 ? accent : Colors.grey.shade300,
+          ),
+        ),
         _dot(active: current >= 1, label: '2'),
       ],
     );
@@ -274,10 +313,13 @@ class _StepIndicator extends StatelessWidget {
       height: 28,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: active ? const Color(0xFF8B6914) : Colors.grey.shade300,
+        color: active ? accent : Colors.grey.shade300,
         shape: BoxShape.circle,
       ),
-      child: Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+      child: Text(
+        label,
+        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+      ),
     );
   }
 }

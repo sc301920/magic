@@ -2,11 +2,22 @@ import 'package:flutter/material.dart';
 
 import 'app_dialogs.dart';
 
+/// 默认用户头像资源（无自定义头像时使用）。
+const String kDefaultAvatarAsset = 'assets/avatars/default_avatar.png';
+
 /// 预设头像（演示；生产环境 avatar_url 可换为 Storage URL）。
 class AvatarPresets {
   const AvatarPresets._();
 
+  static const String defaultKey = 'default';
+
   static const List<AvatarOption> options = <AvatarOption>[
+    AvatarOption(
+      key: defaultKey,
+      icon: Icons.landscape_outlined,
+      color: Color(0xFFE8F2FB),
+      assetPath: kDefaultAvatarAsset,
+    ),
     AvatarOption(key: 'globe', icon: Icons.public, color: Color(0xFF21638D)),
     AvatarOption(key: 'sunset', icon: Icons.wb_twilight, color: Color(0xFFFFB74D)),
     AvatarOption(key: 'mountain', icon: Icons.landscape, color: Color(0xFF66BB6A)),
@@ -15,10 +26,15 @@ class AvatarPresets {
     AvatarOption(key: 'pin', icon: Icons.location_on, color: Color(0xFF42A5F5)),
   ];
 
+  static AvatarOption get defaultOption => options.first;
+
   static AvatarOption resolve(String? key) {
+    if (key == null || key.isEmpty) {
+      return defaultOption;
+    }
     return options.firstWhere(
       (AvatarOption o) => o.key == key,
-      orElse: () => options[1],
+      orElse: () => defaultOption,
     );
   }
 }
@@ -28,13 +44,17 @@ class AvatarOption {
     required this.key,
     required this.icon,
     required this.color,
+    this.assetPath,
   });
 
   final String key;
   final IconData icon;
   final Color color;
+  final String? assetPath;
 
   String get storageKey => 'preset:$key';
+
+  bool get hasAsset => assetPath != null;
 }
 
 class ProfileAvatar extends StatelessWidget {
@@ -54,27 +74,19 @@ class ProfileAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final String? presetKey = _presetKeyFromUrl(avatarUrl);
-    final AvatarOption option = presetKey == null
-        ? AvatarPresets.resolve(null)
-        : AvatarPresets.options.firstWhere(
-            (AvatarOption o) => o.key == presetKey,
-            orElse: () => AvatarPresets.resolve(null),
-          );
+    final AvatarOption option = AvatarPresets.resolve(presetKey);
 
-    final Widget avatar = CircleAvatar(
-      radius: radius,
-      backgroundColor: option.color,
-      child: presetKey == null && displayName.isNotEmpty
-          ? Text(
-              displayName.substring(0, 1),
-              style: TextStyle(
-                fontSize: radius * 0.78,
-                fontWeight: FontWeight.w700,
-                color: Colors.white,
-              ),
-            )
-          : Icon(option.icon, color: Colors.white, size: radius),
-    );
+    final Widget avatar = option.hasAsset
+        ? CircleAvatar(
+            radius: radius,
+            backgroundColor: Colors.white,
+            backgroundImage: AssetImage(option.assetPath!),
+          )
+        : CircleAvatar(
+            radius: radius,
+            backgroundColor: option.color,
+            child: Icon(option.icon, color: Colors.white, size: radius),
+          );
 
     if (onTap == null) {
       return avatar;
@@ -123,8 +135,14 @@ Future<String?> showAvatarPickerSheet(BuildContext context, {String? currentKey}
                 ),
                 child: CircleAvatar(
                   radius: 28,
-                  backgroundColor: option.color,
-                  child: Icon(option.icon, color: Colors.white),
+                  backgroundColor:
+                      option.hasAsset ? Colors.white : option.color,
+                  backgroundImage: option.hasAsset
+                      ? AssetImage(option.assetPath!)
+                      : null,
+                  child: option.hasAsset
+                      ? null
+                      : Icon(option.icon, color: Colors.white),
                 ),
               ),
             );

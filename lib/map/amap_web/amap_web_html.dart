@@ -225,8 +225,22 @@ abstract final class AmapWebHtml {
           this.map.setLimitBounds(chinaBounds);
           this.bindMapEvents();
           this.geocoder = new AMap.Geocoder({ radius: 5000 });
-          this.ready = true;
-          this.postToDart({ type: 'ready' });
+          var self = this;
+          this.map.on('complete', function () {
+            if (self.ready) {
+              return;
+            }
+            self.ready = true;
+            self.postToDart({ type: 'ready' });
+          });
+          // 兜底：部分环境 complete 延迟异常时仍放行
+          setTimeout(function () {
+            if (self.ready) {
+              return;
+            }
+            self.ready = true;
+            self.postToDart({ type: 'ready' });
+          }, 8000);
         },
       };
 

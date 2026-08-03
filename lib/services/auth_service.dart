@@ -22,10 +22,14 @@ class AuthService extends ChangeNotifier {
   String? _pendingOtpPurpose;
   String? _passwordResetToken;
   bool lastLoginDeletionCancelled = false;
+  bool _sessionReady = false;
 
   AuthUser? get user => _user;
   String? get accessToken => _accessToken;
   bool get isLoggedIn => _user != null && _accessToken != null;
+  /// 本地会话恢复是否已结束（含无 Token / 恢复失败）。
+  /// 已登录也视为 ready，避免热重载后 `_sessionReady` 被重置卡住。
+  bool get sessionReady => _sessionReady || isLoggedIn;
   String? get pendingPhoneE164 => _pendingPhoneE164;
   String get apiBaseUrl => ApiConfig.baseUrl;
 
@@ -111,26 +115,31 @@ class AuthService extends ChangeNotifier {
 
   static const int otpTtlSeconds = 300;
   static const int cooldownSeconds = 60;
-  static const int dailySendLimit = 5;
+  static const int dailySendLimit = 10;
 
   /// 启动时恢复登录态（读取本地 Token 并拉取 `/v1/me`）。
   Future<void> restoreSession() async {
-    final StoredSession? stored = await TokenStorage.load();
-    if (stored == null) {
-      return;
-    }
-    _accessToken = stored.accessToken;
-    _refreshToken = stored.refreshToken;
-    _pendingPhoneE164 = stored.phoneE164;
     try {
-      await _fetchMe();
-    } catch (_) {
+      final StoredSession? stored = await TokenStorage.load();
+      if (stored == null) {
+        return;
+      }
+      _accessToken = stored.accessToken;
+      _refreshToken = stored.refreshToken;
+      _pendingPhoneE164 = stored.phoneE164;
       try {
-        await _refreshTokens();
         await _fetchMe();
       } catch (_) {
-        await _clearSession(silent: true);
+        try {
+          await _refreshTokens();
+          await _fetchMe();
+        } catch (_) {
+          await _clearSession(silent: true);
+        }
       }
+    } finally {
+      _sessionReady = true;
+      notifyListeners();
     }
   }
 
@@ -229,7 +238,7 @@ class AuthService extends ChangeNotifier {
         body: <String, dynamic>{
           'phone': local,
           'countryCode': '+86',
-          'password': password,
+          'password': password.trim(),
           'platform': _platform,
         },
       );
@@ -269,6 +278,14 @@ class AuthService extends ChangeNotifier {
         accessToken: _accessToken,
       );
 
+      if (_user == null) {
+        // 极端情况：完善资料成功但本地用户被并发清掉，用 /me 恢复
+        try {
+          await _fetchMe();
+        } catch (_) {
+          throw AuthException('登录态已失效，请返回重新验证手机号');
+        }
+      }
       if (_user == null) {
         throw AuthException('登录态已失效，请返回重新验证手机号');
       }
@@ -495,7 +512,10 @@ class AuthService extends ChangeNotifier {
     _pendingPhoneE164 = phoneE164;
     await _persistTokens();
     notifyListeners();
-    _refreshLocationsQuietly();
+    // 未完善资料时业务 API 会 403；此时拉地点会误触发清会话
+    if (_user?.registrationCompleted == true) {
+      _refreshLocationsQuietly();
+    }
   }
 
   Future<void> _refreshLocationsQuietly() async {

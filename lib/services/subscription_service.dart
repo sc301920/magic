@@ -85,9 +85,13 @@ class SubscriptionService extends ChangeNotifier {
 
   bool get canUseCloudSync => entitlements.cloudBackup;
 
-  bool get canGeneratePoster => entitlements.posterTemplates > 0;
+  bool get canGeneratePoster => entitlements.posterTemplates != 0;
 
   bool get canUseAiSummary => entitlements.aiTravelSummary;
+
+  bool get canUseAiVoice => entitlements.aiVoiceMonthlyLimit > 0;
+
+  bool get canRemoveWatermark => entitlements.removeWatermark;
 
   bool get canUseCollabMap => entitlements.collaborationMapMembers != null;
 

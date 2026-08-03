@@ -27,7 +27,9 @@ import '../utils/home_onboarding_prefs.dart';
 import '../utils/viewed_recommended_prefs.dart';
 import '../widgets/app_dialogs.dart';
 import '../widgets/city_info_sheet.dart';
+import '../widgets/city_lit_success_sheet.dart';
 import '../widgets/city_name_autocomplete_field.dart';
+import '../widgets/home_loading_skeleton.dart';
 import '../widgets/home_map_tools_rail.dart';
 import '../widgets/home_onboarding_overlay.dart';
 import '../widgets/profile_avatar.dart';
@@ -35,6 +37,7 @@ import '../widgets/wishlist_sheet.dart';
 import 'city_detail_page.dart';
 import 'login_page.dart';
 import 'my_profile_page.dart';
+import 'travel_poster_page.dart';
 import 'visited_cities_page.dart';
 
 class HomeMapPage extends StatefulWidget {
@@ -96,7 +99,14 @@ class _HomeMapPageState extends State<HomeMapPage>
   String? _focusedProvincePrefix;
   bool _syncing = false;
   bool _showOnboarding = false;
+  bool _onboardingResolved = false;
+  /// 本页生命周期内是否已完成「定位自动点亮」检查。
+  bool _autoLightChecked = false;
+  bool _autoLightInFlight = false;
   bool _wishlistSheetOpen = false;
+  /// 首页首次进入的骨架屏（地理数据 + 地点同步就绪后淡出）。
+  bool _showHomeSkeleton = true;
+  bool _homeSkeletonMounted = true;
   List<String> _cityNameOptions = <String>[];
   final AuthService _auth = AuthService.instance;
   final LocationService _locations = LocationService.instance;
@@ -161,9 +171,67 @@ class _HomeMapPageState extends State<HomeMapPage>
       vsync: this,
       duration: const Duration(seconds: 5),
     )..repeat();
-    _loadChinaGeoJson();
     _initOnboarding();
     _loadViewedRecommended();
+    HomeOnboardingPrefs.replayTicket.addListener(_onOnboardingReplay);
+    unawaited(_bootstrapHomeSkeleton());
+  }
+
+  /// 等会话/地点就绪后收起骨架；地理数据后台加载，不阻塞收起。
+  Future<void> _bootstrapHomeSkeleton() async {
+    final Stopwatch sw = Stopwatch()..start();
+    // 地理数据很大，只后台加载；骨架只等登录与地点同步（带硬超时）。
+    unawaited(_loadChinaGeoJson());
+    try {
+      await _awaitInitialLocations().timeout(
+        const Duration(seconds: 2),
+      );
+    } catch (_) {
+      // 超时或异常也继续收起，避免一直转骨架
+    }
+    const int minMs = 400;
+    final int remain = minMs - sw.elapsedMilliseconds;
+    if (remain > 0) {
+      await Future<void>.delayed(Duration(milliseconds: remain));
+    }
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _showHomeSkeleton = false;
+    });
+  }
+
+  /// 等待登录态恢复后的地点同步；游客或超时则放行。
+  Future<void> _awaitInitialLocations() async {
+    final DateTime deadline =
+        DateTime.now().add(const Duration(seconds: 2));
+    // 热重载后 sessionReady 可能被重置，已登录也视为可放行
+    while (!_auth.sessionReady &&
+        !_auth.isLoggedIn &&
+        DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+    }
+    if (!_auth.isLoggedIn) {
+      return;
+    }
+    // restore 与 refresh 之间可能有空档，稍等 loading 拉起
+    if (!_locations.loading) {
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+    }
+    while (_locations.loading && DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+    }
+  }
+
+  void _onOnboardingReplay() {
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _showOnboarding = true;
+      _onboardingResolved = true;
+    });
   }
 
   Future<void> _loadViewedRecommended() async {
@@ -175,10 +243,15 @@ class _HomeMapPageState extends State<HomeMapPage>
 
   Future<void> _initOnboarding() async {
     final bool seen = await HomeOnboardingPrefs.hasSeen();
-    if (!seen && mounted) {
-      setState(() {
-        _showOnboarding = true;
-      });
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _showOnboarding = !seen;
+      _onboardingResolved = true;
+    });
+    if (seen) {
+      unawaited(_maybeAutoLightCurrentCity());
     }
   }
 
@@ -188,6 +261,7 @@ class _HomeMapPageState extends State<HomeMapPage>
       setState(() {
         _showOnboarding = false;
       });
+      unawaited(_maybeAutoLightCurrentCity());
     }
   }
 
@@ -214,6 +288,7 @@ class _HomeMapPageState extends State<HomeMapPage>
       return;
     }
     setState(_refreshRoutePoints);
+    unawaited(_maybeAutoLightCurrentCity());
   }
 
   /// 轨迹线排序：visitStartDate 升序；无日期排最后，按城市名。
@@ -238,6 +313,7 @@ class _HomeMapPageState extends State<HomeMapPage>
 
   @override
   void dispose() {
+    HomeOnboardingPrefs.replayTicket.removeListener(_onOnboardingReplay);
     _auth.removeListener(_onAuthOrLocationsChanged);
     _locations.removeListener(_onAuthOrLocationsChanged);
     _routeAnimationController.dispose();
@@ -311,6 +387,9 @@ class _HomeMapPageState extends State<HomeMapPage>
                 onToggleRoute: _toggleRouteVisibility,
                 onResetView: _resetMapView,
                 onFocusMyLocation: _focusOnMyLocation,
+                onSimulateLightAtMapCenter: useAmapWebView
+                    ? () => unawaited(_simulateLightAtMapCenter())
+                    : null,
               ),
             ),
           ),
@@ -327,9 +406,30 @@ class _HomeMapPageState extends State<HomeMapPage>
               onWishlistTap: _openWishlistSheet,
             ),
           ),
-          if (_showOnboarding)
+          if (_showOnboarding && !_showHomeSkeleton)
             Positioned.fill(
               child: HomeOnboardingOverlay(onDismiss: _dismissOnboarding),
+            ),
+          if (_homeSkeletonMounted)
+            Positioned.fill(
+              child: IgnorePointer(
+                ignoring: !_showHomeSkeleton,
+                child: AnimatedOpacity(
+                  opacity: _showHomeSkeleton ? 1 : 0,
+                  duration: const Duration(milliseconds: 320),
+                  curve: Curves.easeOutCubic,
+                  onEnd: () {
+                    if (!_showHomeSkeleton &&
+                        _homeSkeletonMounted &&
+                        mounted) {
+                      setState(() {
+                        _homeSkeletonMounted = false;
+                      });
+                    }
+                  },
+                  child: const HomeLoadingSkeleton(),
+                ),
+              ),
             ),
         ],
       ),
@@ -461,17 +561,6 @@ class _HomeMapPageState extends State<HomeMapPage>
     if (!await AuthGate.requireLogin(context)) {
       return;
     }
-    if (!_subscription.canAddAlbum(_locations.visited.length)) {
-      if (!mounted) {
-        return;
-      }
-      await AppDialogs.alert(
-        context,
-        title: '已达套餐上限',
-        message: '旅行记录已达当前套餐上限，升级后可继续添加。已有记录仍可查看。',
-      );
-      return;
-    }
     final TextEditingController cityCtrl = TextEditingController();
     final GlobalKey<FormState> formKey = GlobalKey<FormState>();
 
@@ -567,10 +656,7 @@ class _HomeMapPageState extends State<HomeMapPage>
     if (!mounted) {
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('已点亮「${matched.displayCityName}」')),
-    );
-    await _openCityDetail(city);
+    await _presentLitSuccess(city);
   }
 
   Future<void> _openCityDetail(TravelCity city) async {
@@ -588,8 +674,8 @@ class _HomeMapPageState extends State<HomeMapPage>
     if (!mounted) {
       return;
     }
-    await Navigator.of(context).push<bool?>(
-      MaterialPageRoute<bool?>(
+    await Navigator.of(context).push<Object?>(
+      MaterialPageRoute<Object?>(
         builder: (_) => CityDetailPage(city: toShow),
       ),
     );
@@ -598,6 +684,25 @@ class _HomeMapPageState extends State<HomeMapPage>
     } catch (_) {
       // 忽略刷新失败
     }
+  }
+
+  /// 从未点亮城市进入详情编辑；保存点亮后返回并展示成功弹窗。
+  Future<void> _openCityDetailToCreateMemory(TravelCity city) async {
+    final Object? result = await Navigator.of(context).push<Object?>(
+      MaterialPageRoute<Object?>(
+        builder: (_) => CityDetailPage(city: city),
+      ),
+    );
+    try {
+      await _locations.refresh();
+    } catch (_) {
+      // 忽略刷新失败
+    }
+    if (!mounted || result is! TravelCity) {
+      return;
+    }
+    _onRecommendedCityTap(result);
+    await _presentLitSuccess(result);
   }
 
   _AdminMatchResult? _matchByFallback(String input) {
@@ -1192,20 +1297,7 @@ class _HomeMapPageState extends State<HomeMapPage>
         if (!await AuthGate.requireLogin(this.context)) {
           return;
         }
-        try {
-          final TravelCity saved = await _locations.ensureVisited(city);
-          if (!mounted) {
-            return;
-          }
-          await _openCityDetail(saved);
-        } on LocationException catch (e) {
-          if (!mounted) {
-            return;
-          }
-          ScaffoldMessenger.of(this.context).showSnackBar(
-            SnackBar(content: Text(e.message)),
-          );
-        }
+        await _openCityDetailToCreateMemory(city);
       },
       onWishlist: () async {
         await _toggleWishlist(city);
@@ -1265,9 +1357,190 @@ class _HomeMapPageState extends State<HomeMapPage>
         _hotRecommendPool = buildHotRecommendPool(polygons);
         _rebuildCityNameOptions();
       });
+      unawaited(_maybeAutoLightCurrentCity());
     } catch (_) {
       // Keep map usable even if local geojson is missing/corrupted.
     }
+  }
+
+  /// 进入首页：按定位解析当前城市，若未点亮则自动点亮并提示。
+  Future<void> _maybeAutoLightCurrentCity() async {
+    if (!mounted ||
+        _autoLightChecked ||
+        _autoLightInFlight ||
+        !_onboardingResolved ||
+        _showOnboarding ||
+        _chinaGeoPolygons.isEmpty ||
+        !_auth.isLoggedIn) {
+      return;
+    }
+
+    _autoLightInFlight = true;
+    try {
+      try {
+        await _locations.refresh();
+      } catch (_) {
+        // 拉列表失败时仍用本地缓存判断
+      }
+      if (!mounted) {
+        return;
+      }
+
+      LatLng? point;
+      bool usedMock = false;
+      final position = await tryGetCurrentDevicePosition();
+      if (position != null) {
+        point = LatLng(position.latitude, position.longitude);
+      } else if (useAmapWebView) {
+        // Windows 常无法授权定位：用杭州坐标做开发模拟，便于测点亮弹窗
+        point = const LatLng(30.2741, 120.1551);
+        usedMock = true;
+      }
+      if (!mounted || point == null) {
+        _autoLightChecked = true;
+        return;
+      }
+
+      await _lightCityAtPoint(
+        point,
+        skipIfAlreadyLit: true,
+        messagePrefix: usedMock ? '（模拟定位）' : '',
+      );
+      _autoLightChecked = true;
+    } on LocationException {
+      _autoLightChecked = true;
+    } catch (_) {
+      _autoLightChecked = true;
+    } finally {
+      _autoLightInFlight = false;
+    }
+  }
+
+  /// Windows 调试：长按定位按钮，按当前地图中心城市点亮并弹窗。
+  Future<void> _simulateLightAtMapCenter() async {
+    if (!await AuthGate.requireLogin(context)) {
+      return;
+    }
+    if (_chinaGeoPolygons.isEmpty) {
+      await _loadChinaGeoJson();
+    }
+    if (!mounted) {
+      return;
+    }
+    // 缩放过小会匹配不到城市，临时用市级缩放解析
+    final LatLng point = _mapCamera.center;
+    try {
+      await _lightCityAtPoint(
+        point,
+        skipIfAlreadyLit: false,
+        messagePrefix: '（地图中心模拟）',
+      );
+    } on LocationException catch (e) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message)),
+      );
+    }
+  }
+
+  Future<void> _lightCityAtPoint(
+    LatLng point, {
+    required bool skipIfAlreadyLit,
+    String messagePrefix = '',
+  }) async {
+    final ({
+      List<ChinaGeoRegion> cityRegions,
+      List<ChinaGeoRegion> cityPolygons,
+      List<ChinaGeoRegion> specialMunicipalityPolygons,
+      Map<String, ChinaGeoRegion> specialMainCityAnchors,
+    }) tapContext = _cityTapContext();
+    final ChinaGeoRegion? region = CityTapResolver.nearestRegion(
+      point: point,
+      zoom: 10,
+      cityRegions: tapContext.cityRegions,
+      cityPolygons: tapContext.cityPolygons,
+      specialMunicipalityPolygons: tapContext.specialMunicipalityPolygons,
+      specialMainCityAnchors: tapContext.specialMainCityAnchors,
+    );
+    if (region == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('当前位置未匹配到城市，请放大地图后重试')),
+        );
+      }
+      return;
+    }
+
+    TravelCity city = _toTravelCity(region);
+    final String displayName = normalizeCityDisplayName(city.name);
+    String? adcodePrefix = city.adcodePrefix;
+    final String? adcode = region.adcode;
+    if (adcode != null &&
+        adcode.length >= 2 &&
+        _isSpecialMunicipalityOrSar(adcode)) {
+      adcodePrefix = adcode.substring(0, 2);
+    }
+    city = city.copyWith(
+      name: displayName.isEmpty ? city.name : displayName,
+      adcodePrefix: adcodePrefix,
+    );
+
+    if (skipIfAlreadyLit &&
+        (_isVisitedCity(city) || _isVisitedRegion(region))) {
+      return;
+    }
+
+    final TravelCity saved = await _locations.ensureVisited(city);
+    if (!mounted) {
+      return;
+    }
+    _onRecommendedCityTap(saved);
+    await _presentLitSuccess(saved, messagePrefix: messagePrefix);
+  }
+
+  Future<void> _presentLitSuccess(
+    TravelCity city, {
+    String messagePrefix = '',
+  }) async {
+    if (!mounted) {
+      return;
+    }
+    final CityLitSuccessAction? action = await CityLitSuccessSheet.show(
+      context,
+      city: city,
+      litCityCount: _visitedCities.length,
+      messagePrefix: messagePrefix,
+    );
+    if (!mounted || action == null) {
+      return;
+    }
+    if (action == CityLitSuccessAction.viewFootprint) {
+      await _openVisitedCitiesPage();
+      return;
+    }
+    if (action == CityLitSuccessAction.share) {
+      await _openLitSharePoster(city);
+    }
+  }
+
+  Future<void> _openLitSharePoster(TravelCity city) async {
+    final DateTime date = city.visitStartDate ?? DateTime.now();
+    final String m = date.month.toString().padLeft(2, '0');
+    final String d = date.day.toString().padLeft(2, '0');
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => TravelPosterPage(
+          cityName: city.name,
+          cityCoordinate: city.coordinate,
+          dateRangeLabel: '${date.year}.$m.$d',
+          thought: '已点亮${normalizeCityDisplayName(city.name)}',
+          photos: city.photoItems,
+          accessToken: _auth.accessToken,
+        ),
+      ),
+    );
   }
 }
 
@@ -1660,14 +1933,17 @@ class _HomeBottomNavBar extends StatelessWidget {
 
   static const double _fabSize = 56;
   static const double _fabRing = 3;
+  static const double _fabOuter = _fabSize + _fabRing * 2;
+  /// FAB 沉入底栏的深度；越小按钮越高、与下方文字间距越大。
+  static const double _fabOverlap = 30;
+  static const double _fabRise = _fabOuter - _fabOverlap;
   static const double _barHeight = 64;
   static const double _topRadius = 24;
-  static const double _fabLift = 46;
 
   @override
   Widget build(BuildContext context) {
     final double bottomInset = MediaQuery.paddingOf(context).bottom;
-    final double stackHeight = _barHeight + bottomInset + _fabLift;
+    final double stackHeight = _barHeight + bottomInset + _fabRise;
 
     return SizedBox(
       height: stackHeight,
@@ -1718,8 +1994,9 @@ class _HomeBottomNavBar extends StatelessWidget {
                         '添加游记',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: 11,
                           fontWeight: FontWeight.w600,
+                          height: 1.2,
                           color: Color(0xFF3E7FC2),
                         ),
                       ),
@@ -1742,7 +2019,7 @@ class _HomeBottomNavBar extends StatelessWidget {
           Positioned(
             left: 0,
             right: 0,
-            bottom: _barHeight + bottomInset - _fabLift,
+            bottom: _barHeight + bottomInset - _fabOverlap,
             child: Center(
               child: Container(
                 decoration: BoxDecoration(
@@ -2034,12 +2311,8 @@ class _ProfileAvatarBadge extends StatelessWidget {
                   )
                 : const CircleAvatar(
                     radius: 22,
-                    backgroundColor: Color(0xFFE3F2FD),
-                    child: Icon(
-                      Icons.person_outline_rounded,
-                      size: 24,
-                      color: Color(0xFF21638D),
-                    ),
+                    backgroundColor: Colors.white,
+                    backgroundImage: AssetImage(kDefaultAvatarAsset),
                   ),
           ),
           if (isLoggedIn)

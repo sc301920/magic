@@ -92,10 +92,6 @@ class _SubscriptionPlansPageState extends State<SubscriptionPlansPage> {
     );
   }
 
-  Future<void> _startTrial() async {
-    await _confirmPlan(SubscriptionPlan.pro);
-  }
-
   Future<void> _subscribeNow() async {
     await _confirmPlan(_selectedPlan);
   }
@@ -145,7 +141,7 @@ class _SubscriptionPlansPageState extends State<SubscriptionPlansPage> {
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
                 children: <Widget>[
                   const Text(
-                    '升级方案',
+                    '选择适合你的旅行记录方式',
                     style: TextStyle(
                       fontSize: 26,
                       fontWeight: FontWeight.w800,
@@ -154,7 +150,7 @@ class _SubscriptionPlansPageState extends State<SubscriptionPlansPage> {
                   ),
                   const SizedBox(height: 8),
                   const Text(
-                    '解锁自游记全部能力：云端备份 · 无限照片 · 海报生成\n让回忆永久保存',
+                    '从简单记录，到用 AI 把每一段旅程变成有声音、有故事的作品。',
                     style: TextStyle(
                       fontSize: 14,
                       height: 1.5,
@@ -198,8 +194,8 @@ class _SubscriptionPlansPageState extends State<SubscriptionPlansPage> {
             ),
             _PlansBottomBar(
               selectedPlan: _selectedPlan,
+              cycle: _cycle,
               onCompare: _openCompare,
-              onTrial: _startTrial,
               onSubscribe: _subscribeNow,
             ),
           ],
@@ -212,14 +208,14 @@ class _SubscriptionPlansPageState extends State<SubscriptionPlansPage> {
 class _PlansBottomBar extends StatelessWidget {
   const _PlansBottomBar({
     required this.selectedPlan,
+    required this.cycle,
     required this.onCompare,
-    required this.onTrial,
     required this.onSubscribe,
   });
 
   final SubscriptionPlan selectedPlan;
+  final BillingCycle cycle;
   final VoidCallback onCompare;
-  final VoidCallback onTrial;
   final VoidCallback onSubscribe;
 
   static const Color _brown = Color(0xFF8B6914);
@@ -227,9 +223,19 @@ class _PlansBottomBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool isFree = selectedPlan.tier == SubscriptionTier.free;
-    final String subscribeLabel =
-        isFree ? '使用免费版' : '立即开通 · ${selectedPlan.name}';
+    final String subscribeLabel;
+    switch (selectedPlan.tier) {
+      case SubscriptionTier.free:
+        subscribeLabel = '免费使用';
+      case SubscriptionTier.pro:
+        subscribeLabel = cycle == BillingCycle.yearly
+            ? '开通Pro · ¥168/年'
+            : '开通Pro · ¥18/月';
+      case SubscriptionTier.max:
+        subscribeLabel = cycle == BillingCycle.yearly
+            ? '开通Max · ¥368/年'
+            : '开通Max · ¥38/月';
+    }
 
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
@@ -249,44 +255,20 @@ class _PlansBottomBar extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: onCompare,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: _titleColor,
-                      side: const BorderSide(color: Color(0xFFD0D4DA)),
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    child: const Text(
-                      'VIP特权对比',
-                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                    ),
-                  ),
+            OutlinedButton(
+              onPressed: onCompare,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: _titleColor,
+                side: const BorderSide(color: Color(0xFFD0D4DA)),
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: onTrial,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: _brown,
-                      side: const BorderSide(color: Color(0xFFE8D4A8)),
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    child: const Text(
-                      '7 天免费试用',
-                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                    ),
-                  ),
-                ),
-              ],
+              ),
+              child: const Text(
+                'VIP特权对比',
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+              ),
             ),
             const SizedBox(height: 10),
             FilledButton(
@@ -451,7 +433,7 @@ class _PlanCard extends StatelessWidget {
                                 color: isPaid ? brown : titleColor,
                               ),
                             ),
-                            if (plan.isMostPopular) ...<Widget>[
+                            if (plan.badgeLabel != null) ...<Widget>[
                               const SizedBox(width: 8),
                               Container(
                                 padding: const EdgeInsets.symmetric(
@@ -462,9 +444,9 @@ class _PlanCard extends StatelessWidget {
                                   color: const Color(0xFFFFF8E8),
                                   borderRadius: BorderRadius.circular(6),
                                 ),
-                                child: const Text(
-                                  '最受欢迎',
-                                  style: TextStyle(
+                                child: Text(
+                                  plan.badgeLabel!,
+                                  style: const TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w700,
                                     color: goldBadge,

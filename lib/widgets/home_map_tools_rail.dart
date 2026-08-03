@@ -8,12 +8,16 @@ class HomeMapToolsRail extends StatelessWidget {
     required this.onToggleRoute,
     required this.onResetView,
     required this.onFocusMyLocation,
+    this.onSimulateLightAtMapCenter,
   });
 
   final bool showRoute;
   final VoidCallback onToggleRoute;
   final VoidCallback onResetView;
   final VoidCallback onFocusMyLocation;
+
+  /// Windows 等无定位时：长按定位按钮，用当前地图中心模拟点亮。
+  final VoidCallback? onSimulateLightAtMapCenter;
 
   static const Color _iconColor = Color(0xFF355470);
   static const Color _routeActiveColor = Color(0xFF21638D);
@@ -37,9 +41,12 @@ class HomeMapToolsRail extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         _MapToolCircleButton(
-          tooltip: '定位到我的位置',
+          tooltip: onSimulateLightAtMapCenter == null
+              ? '定位到我的位置'
+              : '定位到我的位置（长按：模拟点亮当前地图中心城市）',
           icon: Icons.my_location_rounded,
           onPressed: onFocusMyLocation,
+          onLongPress: onSimulateLightAtMapCenter,
         ),
       ],
     );
@@ -51,12 +58,14 @@ class _MapToolCircleButton extends StatelessWidget {
     required this.tooltip,
     required this.icon,
     required this.onPressed,
+    this.onLongPress,
     this.iconColor = HomeMapToolsRail._iconColor,
   });
 
   final String tooltip;
   final IconData icon;
   final VoidCallback onPressed;
+  final VoidCallback? onLongPress;
   final Color iconColor;
 
   @override
@@ -70,6 +79,7 @@ class _MapToolCircleButton extends StatelessWidget {
         shape: const CircleBorder(),
         child: InkWell(
           onTap: onPressed,
+          onLongPress: onLongPress,
           customBorder: const CircleBorder(),
           child: SizedBox(
             width: 44,

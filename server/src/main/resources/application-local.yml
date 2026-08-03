@@ -1,0 +1,25 @@
+# 无需安装 PostgreSQL，本地一键启动：spring-boot.run.profiles=local,dev
+spring:
+  datasource:
+    url: jdbc:h2:file:./data/travel_album;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: update
+    database-platform: org.hibernate.dialect.H2Dialect
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+
+app:
+  upload:
+    photos-dir: ./data/uploads/photos
+  captcha:
+    # 仅本地/开发环境允许 Flutter 演示滑块 token
+    dev-bypass-prefix: dev-captcha-
+  sms:
+    dev-log-plaintext: true
+    daily-limit: 10

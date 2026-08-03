@@ -7,9 +7,13 @@ import 'api_client.dart';
 import 'auth_service.dart';
 
 class LocationException implements Exception {
-  LocationException(this.message);
+  LocationException(this.message, {this.code});
 
   final String message;
+  final String? code;
+
+  bool get isQuotaExceeded =>
+      code == 'quota_exceeded' || message.contains('套餐上限');
 
   @override
   String toString() => message;
@@ -91,7 +95,7 @@ class LocationService extends ChangeNotifier {
       }).toList();
       _wishlist = wishlistJson.map(TravelCity.fromSummary).toList();
     } on ApiException catch (e) {
-      throw LocationException(e.message);
+      throw LocationException(e.message, code: e.code);
     } on AuthException catch (e) {
       throw LocationException(e.message);
     } finally {
@@ -119,12 +123,17 @@ class LocationService extends ChangeNotifier {
 
   Future<TravelCity> fetchDetail(String id) async {
     try {
-      final Map<String, dynamic> json = await _api.get(
-        '/v1/locations/$id',
-        accessToken: _requireToken(),
+      final Map<String, dynamic> json =
+          await AuthService.instance.withFreshToken(
+        (String? token) => _api.get(
+          '/v1/locations/$id',
+          accessToken: token,
+        ),
       );
       return TravelCity.fromDetail(json);
     } on ApiException catch (e) {
+      throw LocationException(e.message, code: e.code);
+    } on AuthException catch (e) {
       throw LocationException(e.message);
     }
   }
@@ -141,7 +150,7 @@ class LocationService extends ChangeNotifier {
       );
       return VisitedOverview.fromJson(json);
     } on ApiException catch (e) {
-      throw LocationException(e.message);
+      throw LocationException(e.message, code: e.code);
     } on AuthException catch (e) {
       throw LocationException(e.message);
     }
@@ -175,7 +184,7 @@ class LocationService extends ChangeNotifier {
       );
       return PagedLocations.fromJson(json);
     } on ApiException catch (e) {
-      throw LocationException(e.message);
+      throw LocationException(e.message, code: e.code);
     } on AuthException catch (e) {
       throw LocationException(e.message);
     }
@@ -204,16 +213,21 @@ class LocationService extends ChangeNotifier {
       companions: companions ?? const <String>[],
     );
     try {
-      final Map<String, dynamic> json = await _api.post(
-        '/v1/locations',
-        body: draft.toCreateBody(status: status),
-        accessToken: _requireToken(),
+      final Map<String, dynamic> json =
+          await AuthService.instance.withFreshToken(
+        (String? token) => _api.post(
+          '/v1/locations',
+          body: draft.toCreateBody(status: status),
+          accessToken: token,
+        ),
       );
       final TravelCity saved = TravelCity.fromDetail(json);
       _upsertLocal(saved);
       notifyListeners();
       return saved;
     } on ApiException catch (e) {
+      throw LocationException(e.message, code: e.code);
+    } on AuthException catch (e) {
       throw LocationException(e.message);
     }
   }
@@ -235,37 +249,46 @@ class LocationService extends ChangeNotifier {
           photos: 0,
         );
     try {
-      final Map<String, dynamic> json = await _api.patch(
-        '/v1/locations/$id',
-        body: seed.toUpdateBody(
-          visitStartDate: visitStartDate,
-          visitEndDate: visitEndDate,
-          thought: thought,
-          companions: companions,
-          status: status,
+      final Map<String, dynamic> json =
+          await AuthService.instance.withFreshToken(
+        (String? token) => _api.patch(
+          '/v1/locations/$id',
+          body: seed.toUpdateBody(
+            visitStartDate: visitStartDate,
+            visitEndDate: visitEndDate,
+            thought: thought,
+            companions: companions,
+            status: status,
+          ),
+          accessToken: token,
         ),
-        accessToken: _requireToken(),
       );
       final TravelCity saved = TravelCity.fromDetail(json);
       _upsertLocal(saved);
       notifyListeners();
       return saved;
     } on ApiException catch (e) {
+      throw LocationException(e.message, code: e.code);
+    } on AuthException catch (e) {
       throw LocationException(e.message);
     }
   }
 
   Future<TravelCity> deletePhoto(String locationId, String photoId) async {
     try {
-      await _api.delete(
-        '/v1/locations/$locationId/photos/$photoId',
-        accessToken: _requireToken(),
+      await AuthService.instance.withFreshToken(
+        (String? token) => _api.delete(
+          '/v1/locations/$locationId/photos/$photoId',
+          accessToken: token,
+        ),
       );
       final TravelCity saved = await fetchDetail(locationId);
       _upsertLocal(saved);
       notifyListeners();
       return saved;
     } on ApiException catch (e) {
+      throw LocationException(e.message, code: e.code);
+    } on AuthException catch (e) {
       throw LocationException(e.message);
     }
   }
@@ -277,33 +300,41 @@ class LocationService extends ChangeNotifier {
     required String mimeType,
   }) async {
     try {
-      await _api.postMultipart(
-        '/v1/locations/$id/photos',
-        fieldName: 'file',
-        filename: filename,
-        bytes: bytes,
-        mimeType: mimeType,
-        accessToken: _requireToken(),
+      await AuthService.instance.withFreshToken(
+        (String? token) => _api.postMultipart(
+          '/v1/locations/$id/photos',
+          fieldName: 'file',
+          filename: filename,
+          bytes: bytes,
+          mimeType: mimeType,
+          accessToken: token,
+        ),
       );
       final TravelCity saved = await fetchDetail(id);
       _upsertLocal(saved);
       notifyListeners();
       return saved;
     } on ApiException catch (e) {
+      throw LocationException(e.message, code: e.code);
+    } on AuthException catch (e) {
       throw LocationException(e.message);
     }
   }
 
   Future<void> delete(String id) async {
     try {
-      await _api.delete(
-        '/v1/locations/$id',
-        accessToken: _requireToken(),
+      await AuthService.instance.withFreshToken(
+        (String? token) => _api.delete(
+          '/v1/locations/$id',
+          accessToken: token,
+        ),
       );
       _visited.removeWhere((TravelCity c) => c.id == id);
       _wishlist.removeWhere((TravelCity c) => c.id == id);
       notifyListeners();
     } on ApiException catch (e) {
+      throw LocationException(e.message, code: e.code);
+    } on AuthException catch (e) {
       throw LocationException(e.message);
     }
   }

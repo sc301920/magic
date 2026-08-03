@@ -1,0 +1,22 @@
+-- =============================================================================
+-- 实体关系概览（ER 注释，非执行脚本）
+-- =============================================================================
+--
+--  profiles ──┬── user_settings
+--             ├── phone_otp_requests (发码记录，后端专用)
+--             ├── user_sessions (Refresh Token)
+--             ├── travel_albums ──┬── locations ──┬── location_photos
+--             │                   │               └── location_companions
+--             │                   └── album_collaborators (Explorer)
+--             ├── locations (wishlist / visited)
+--             ├── travel_posters
+--             ├── user_subscriptions ── subscription_plans
+--             ├── subscription_payments
+--             ├── user_devices ── sync_logs
+--             └── user_recommendation_states
+--
+--  feature_flags ── feature_flag_overrides
+--
+--  视图：user_entitlements, user_travel_stats
+--
+-- =============================================================================

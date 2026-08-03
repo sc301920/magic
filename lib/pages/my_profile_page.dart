@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
 import '../services/subscription_service.dart';
 import '../utils/auth_gate.dart';
+import '../utils/home_onboarding_prefs.dart';
 import '../widgets/app_dialogs.dart';
 import '../widgets/profile_avatar.dart';
 import 'account_deletion_page.dart';
@@ -61,13 +62,14 @@ class _MyProfilePageState extends State<MyProfilePage> {
   }
 
   Future<void> _openLogin() async {
-    final dynamic result = await Navigator.of(context).push<dynamic>(
-      MaterialPageRoute<dynamic>(builder: (_) => const LoginPage()),
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => const LoginPage()),
     );
     if (!mounted) {
       return;
     }
-    if (result == true) {
+    if (AuthService.instance.isLoggedIn &&
+        AuthService.instance.user?.registrationCompleted != true) {
       await Navigator.of(context).push<void>(
         MaterialPageRoute<void>(builder: (_) => const RegisterCompletePage()),
       );
@@ -388,6 +390,22 @@ class _MyProfilePageState extends State<MyProfilePage> {
                       title: '关于自游记',
                       trailing: 'v1.0.0',
                       onTap: _showAbout,
+                    ),
+                    const SizedBox(height: 8),
+                    _MenuRow(
+                      icon: Icons.lightbulb_outline,
+                      iconBg: const Color(0xFFE3F2FD),
+                      iconColor: const Color(0xFF1565C0),
+                      title: '新手指引',
+                      onTap: () async {
+                        await HomeOnboardingPrefs.requestReplay();
+                        if (!mounted) {
+                          return;
+                        }
+                        Navigator.of(context).popUntil(
+                          (Route<dynamic> r) => r.isFirst,
+                        );
+                      },
                     ),
                     if (_auth.isLoggedIn) ...<Widget>[
                       const SizedBox(height: 8),

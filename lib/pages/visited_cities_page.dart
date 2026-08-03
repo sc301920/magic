@@ -477,6 +477,13 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
                           child: _FootprintOverviewCard(overview: _overview!),
                         ),
                       ),
+                    if (_overview != null && _overview!.byYear.isNotEmpty)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                          child: _FootprintYearTrendCard(overview: _overview!),
+                        ),
+                      ),
                     if (_loading && _items.isEmpty)
                       const SliverFillRemaining(
                         child: Center(child: CircularProgressIndicator()),
@@ -778,6 +785,245 @@ class _FootprintOverviewCard extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// 年度城市数量趋势（面积折线图）。
+class _FootprintYearTrendCard extends StatelessWidget {
+  const _FootprintYearTrendCard({required this.overview});
+
+  final VisitedOverview overview;
+
+  static List<VisitedYearBreakdown> _series(VisitedOverview overview) {
+    if (overview.byYear.isEmpty) {
+      return const <VisitedYearBreakdown>[];
+    }
+    final List<VisitedYearBreakdown> sorted =
+        List<VisitedYearBreakdown>.from(overview.byYear)
+          ..sort(
+            (VisitedYearBreakdown a, VisitedYearBreakdown b) =>
+                a.year.compareTo(b.year),
+          );
+    final int minYear = sorted.first.year;
+    final int maxYear = math.max(sorted.last.year, DateTime.now().year);
+    // 至少展示 3 年，便于看趋势
+    final int start = math.min(minYear, maxYear - 2);
+    final Map<int, int> countByYear = <int, int>{
+      for (final VisitedYearBreakdown e in sorted) e.year: e.cityCount,
+    };
+    return <VisitedYearBreakdown>[
+      for (int y = start; y <= maxYear; y++)
+        VisitedYearBreakdown(
+          year: y,
+          cityCount: countByYear[y] ?? 0,
+          photoCount: 0,
+        ),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final List<VisitedYearBreakdown> points = _series(overview);
+    if (points.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: const <BoxShadow>[
+          BoxShadow(
+            color: Color(0x12000000),
+            blurRadius: 20,
+            offset: Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          const Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  '年度分布',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF1A1C1E),
+                  ),
+                ),
+              ),
+              Text(
+                '城市数量趋势',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF5B8FA8),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            height: 168,
+            child: _YearTrendChart(points: points),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _YearTrendChart extends StatelessWidget {
+  const _YearTrendChart({required this.points});
+
+  final List<VisitedYearBreakdown> points;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      painter: _YearTrendPainter(points: points),
+      child: const SizedBox.expand(),
+    );
+  }
+}
+
+class _YearTrendPainter extends CustomPainter {
+  _YearTrendPainter({required this.points});
+
+  final List<VisitedYearBreakdown> points;
+
+  static const Color _line = Color(0xFF1A3A5C);
+  static const Color _fillTop = Color(0x665B9FD4);
+  static const Color _fillBottom = Color(0x00FFFFFF);
+  static const Color _axis = Color(0xFF9AA3AD);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (points.isEmpty) {
+      return;
+    }
+
+    const double leftPad = 8;
+    const double rightPad = 8;
+    const double topPad = 22;
+    const double bottomPad = 28;
+    final double chartW = size.width - leftPad - rightPad;
+    final double chartH = size.height - topPad - bottomPad;
+    if (chartW <= 0 || chartH <= 0) {
+      return;
+    }
+
+    final int maxCount = points
+        .map((VisitedYearBreakdown e) => e.cityCount)
+        .fold<int>(0, math.max);
+    final double maxY = math.max(maxCount, 1).toDouble();
+
+    Offset pointAt(int index, int count) {
+      final double x = points.length == 1
+          ? leftPad + chartW / 2
+          : leftPad + chartW * (index / (points.length - 1));
+      final double y = topPad + chartH * (1 - (count / maxY));
+      return Offset(x, y);
+    }
+
+    final List<Offset> offsets = <Offset>[
+      for (int i = 0; i < points.length; i++)
+        pointAt(i, points[i].cityCount),
+    ];
+
+    // Area fill
+    final Path area = Path()..moveTo(offsets.first.dx, topPad + chartH);
+    for (final Offset o in offsets) {
+      area.lineTo(o.dx, o.dy);
+    }
+    area
+      ..lineTo(offsets.last.dx, topPad + chartH)
+      ..close();
+    final Paint fillPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: const <Color>[_fillTop, _fillBottom],
+      ).createShader(Rect.fromLTWH(leftPad, topPad, chartW, chartH));
+    canvas.drawPath(area, fillPaint);
+
+    // Line
+    final Path line = Path()..moveTo(offsets.first.dx, offsets.first.dy);
+    for (int i = 1; i < offsets.length; i++) {
+      line.lineTo(offsets[i].dx, offsets[i].dy);
+    }
+    canvas.drawPath(
+      line,
+      Paint()
+        ..color = _line
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.6
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+
+    final TextPainter yearTp = TextPainter(textDirection: TextDirection.ltr);
+    final TextPainter valueTp = TextPainter(textDirection: TextDirection.ltr);
+
+    for (int i = 0; i < points.length; i++) {
+      final Offset o = offsets[i];
+      final int count = points[i].cityCount;
+
+      // Dot
+      canvas.drawCircle(o, 5.5, Paint()..color = Colors.white);
+      canvas.drawCircle(o, 4.2, Paint()..color = _line);
+
+      // Value label above point
+      valueTp.text = TextSpan(
+        text: '$count',
+        style: const TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          color: _line,
+        ),
+      );
+      valueTp.layout();
+      valueTp.paint(
+        canvas,
+        Offset(o.dx - valueTp.width / 2, o.dy - valueTp.height - 8),
+      );
+
+      // Year label
+      yearTp.text = TextSpan(
+        text: '${points[i].year}',
+        style: const TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w500,
+          color: _axis,
+        ),
+      );
+      yearTp.layout();
+      yearTp.paint(
+        canvas,
+        Offset(
+          o.dx - yearTp.width / 2,
+          topPad + chartH + 10,
+        ),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _YearTrendPainter oldDelegate) {
+    if (oldDelegate.points.length != points.length) {
+      return true;
+    }
+    for (int i = 0; i < points.length; i++) {
+      if (oldDelegate.points[i].year != points[i].year ||
+          oldDelegate.points[i].cityCount != points[i].cityCount) {
+        return true;
+      }
+    }
+    return false;
   }
 }
 

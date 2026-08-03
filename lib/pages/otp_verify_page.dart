@@ -15,18 +15,22 @@ class OtpVerifyPage extends StatefulWidget {
     required this.phone,
     this.purpose = OtpPurpose.login,
     this.onVerified,
+    this.initialPassword,
   });
 
   final String phone;
   final OtpPurpose purpose;
   final VoidCallback? onVerified;
 
+  /// 新用户注册时预填的密码（来自注册页）。
+  final String? initialPassword;
+
   @override
   State<OtpVerifyPage> createState() => _OtpVerifyPageState();
 }
 
 class _OtpVerifyPageState extends State<OtpVerifyPage> {
-  static const Color _brown = Color(0xFF8B6914);
+  static const Color _navy = Color(0xFF1B3A5C);
 
   final List<TextEditingController> _digits =
       List<TextEditingController>.generate(6, (_) => TextEditingController());
@@ -100,6 +104,9 @@ class _OtpVerifyPageState extends State<OtpVerifyPage> {
   }
 
   Future<void> _verify() async {
+    if (_loading) {
+      return;
+    }
     if (_code.length != 6) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('请输入完整验证码')),
@@ -117,10 +124,16 @@ class _OtpVerifyPageState extends State<OtpVerifyPage> {
         Navigator.pop(context, true);
         return;
       }
-      if (result.isNewUser) {
+      final bool needsComplete = result.isNewUser ||
+          AuthService.instance.user?.registrationCompleted != true;
+      if (needsComplete) {
         await Navigator.pushReplacement<void, void>(
           context,
-          MaterialPageRoute<void>(builder: (_) => const RegisterCompletePage()),
+          MaterialPageRoute<void>(
+            builder: (_) => RegisterCompletePage(
+              initialPassword: widget.initialPassword,
+            ),
+          ),
         );
       } else {
         Navigator.popUntil(context, (Route<dynamic> r) => r.isFirst);
@@ -202,6 +215,7 @@ class _OtpVerifyPageState extends State<OtpVerifyPage> {
             Center(
               child: TextButton(
                 onPressed: _secondsLeft > 0 ? null : _resend,
+                style: TextButton.styleFrom(foregroundColor: _navy),
                 child: Text(
                   _secondsLeft > 0
                       ? '未收到？${_secondsLeft}s 后重新发送'
@@ -213,17 +227,18 @@ class _OtpVerifyPageState extends State<OtpVerifyPage> {
             FilledButton(
               onPressed: _loading ? null : _verify,
               style: FilledButton.styleFrom(
-                backgroundColor: _brown,
+                backgroundColor: _navy,
                 foregroundColor: Colors.white,
+                disabledBackgroundColor: _navy.withOpacity(0.45),
                 padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                shape: const StadiumBorder(),
               ),
               child: Text(_loading ? '验证中…' : '验证'),
             ),
             const SizedBox(height: 12),
             if (widget.purpose == OtpPurpose.login)
               Text(
-                '首次使用该手机号将自动完成注册，无需额外操作',
+                '新用户验证成功后需完善资料；老用户验证后直接登录',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
               ),

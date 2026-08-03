@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'app_dialogs.dart';
@@ -78,9 +77,9 @@ class _SliderCaptchaSheetState extends State<_SliderCaptchaSheet> {
                       } else {
                         Navigator.pop(
                           context,
-                          kDebugMode
-                              ? 'dev-captcha-ok'
-                              : 'captcha_demo_${DateTime.now().millisecondsSinceEpoch}',
+                          // 演示滑块统一发本地旁路 token；生产需接阿里云验票。
+                          // 后端仅在 local/dev 接受此前缀，生产会拒绝。
+                          'dev-captcha-ok',
                         );
                       }
                     },
@@ -90,7 +89,7 @@ class _SliderCaptchaSheetState extends State<_SliderCaptchaSheet> {
                       decoration: BoxDecoration(
                         color: _passed
                             ? const Color(0xFF2E7D32)
-                            : const Color(0xFF8B6914),
+                            : const Color(0xFF1B3A5C),
                         borderRadius: BorderRadius.circular(18),
                         boxShadow: const <BoxShadow>[
                           BoxShadow(

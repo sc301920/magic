@@ -10,6 +10,7 @@ import '../services/auth_service.dart';
 import '../services/location_service.dart';
 import '../services/subscription_service.dart';
 import '../utils/auth_gate.dart';
+import '../utils/subscription_quota_dialogs.dart';
 import '../widgets/app_dialogs.dart';
 import '../widgets/photo_viewer.dart';
 import '../widgets/polaroid_photo_card.dart';
@@ -75,6 +76,9 @@ class _CityDetailPageState extends State<CityDetailPage> {
   late String _thought;
   bool _saving = false;
   bool _uploadingPhoto = false;
+  /// 从地图「添加游记」进入时尚未点亮；首次保存成功后标记，返回时交给首页弹成功窗。
+  late final bool _startedAsDraft;
+  bool _litDuringSession = false;
 
   final AuthService _auth = AuthService.instance;
   final LocationService _locations = LocationService.instance;
@@ -88,6 +92,7 @@ class _CityDetailPageState extends State<CityDetailPage> {
   void initState() {
     super.initState();
     _city = widget.city;
+    _startedAsDraft = !widget.city.isPersisted;
     _applyCityFields(_city);
     _loadDetailIfNeeded();
     WidgetsBinding.instance.addPostFrameCallback((_) => _ensureLoggedIn());
@@ -158,11 +163,20 @@ class _CityDetailPageState extends State<CityDetailPage> {
           thought: _thought,
           companions: _companions,
         );
+        if (_startedAsDraft) {
+          _litDuringSession = true;
+        }
       }
       if (mounted) {
         if (showSnackBar) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('已保存到云端')),
+            SnackBar(
+              content: Text(
+                _litDuringSession && _startedAsDraft
+                    ? '已点亮「${_city.name}」并保存'
+                    : '已保存到云端',
+              ),
+            ),
           );
         }
       }
@@ -181,6 +195,12 @@ class _CityDetailPageState extends State<CityDetailPage> {
         });
       }
     }
+  }
+
+  void _leaveDetailPage() {
+    Navigator.of(context).pop<Object?>(
+      _litDuringSession ? _city : null,
+    );
   }
 
   Future<bool> _ensureMemorySaved() => _persistMemory();
@@ -625,7 +645,7 @@ class _CityDetailPageState extends State<CityDetailPage> {
       if (!mounted) {
         return;
       }
-      Navigator.pop(context, true);
+      Navigator.pop(context, null);
     }
   }
 
@@ -682,11 +702,7 @@ class _CityDetailPageState extends State<CityDetailPage> {
 
   Future<void> _pickAndUploadPhoto() async {
     if (_photoQuotaReached) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('该地点照片已达套餐上限，升级后可继续添加（已有照片仍可查看）'),
-        ),
-      );
+      await SubscriptionQuotaDialogs.showPhotoLimitExceeded(context);
       return;
     }
     final XFile? picked = await _imagePicker.pickImage(
@@ -722,9 +738,13 @@ class _CityDetailPageState extends State<CityDetailPage> {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message)),
-      );
+      if (e.isQuotaExceeded) {
+        await SubscriptionQuotaDialogs.showPhotoLimitExceeded(context);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message)),
+        );
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -843,63 +863,72 @@ class _CityDetailPageState extends State<CityDetailPage> {
     final double heroHeight =
         (MediaQuery.sizeOf(context).width * 0.42).clamp(180.0, 220.0);
 
-    return Scaffold(
-      backgroundColor: _DetailTheme.background,
-      body: Column(
-        children: <Widget>[
-          Expanded(
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: <Widget>[
-                SingleChildScrollView(
-                  padding: const EdgeInsets.only(bottom: 100),
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: <Widget>[
-                      Positioned(
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        height: heroHeight,
-                        child: _buildHeroSection(
-                          cover: cover,
-                          token: token,
-                          heroHeight: heroHeight,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (bool didPop, Object? result) {
+        if (didPop) {
+          return;
+        }
+        _leaveDetailPage();
+      },
+      child: Scaffold(
+        backgroundColor: _DetailTheme.background,
+        body: Column(
+          children: <Widget>[
+            Expanded(
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: <Widget>[
+                  SingleChildScrollView(
+                    padding: const EdgeInsets.only(bottom: 100),
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: <Widget>[
+                        Positioned(
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          height: heroHeight,
+                          child: _buildHeroSection(
+                            cover: cover,
+                            token: token,
+                            heroHeight: heroHeight,
+                          ),
                         ),
-                      ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          SizedBox(height: heroHeight - _heroCardOverlap),
-                          _buildDetailContent(token: token),
-                        ],
-                      ),
-                    ],
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            SizedBox(height: heroHeight - _heroCardOverlap),
+                            _buildDetailContent(token: token),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                Positioned(
-                  top: padding.top + 10,
-                  left: 20,
-                  right: 20,
-                  child: _DetailOverlayAppBar(
-                    title: '${_city.name}旅行记录',
-                    onBack: () => Navigator.of(context).pop(),
-                    onMore: _showMoreMenu,
+                  Positioned(
+                    top: padding.top + 10,
+                    left: 20,
+                    right: 20,
+                    child: _DetailOverlayAppBar(
+                      title: '${_city.name}旅行记录',
+                      onBack: _leaveDetailPage,
+                      onMore: _showMoreMenu,
+                    ),
                   ),
-                ),
-                Positioned(
-                  right: 20,
-                  bottom: 12,
-                  child: _DetailMapFab(onTap: _showMapPreview),
-                ),
-              ],
+                  Positioned(
+                    right: 20,
+                    bottom: 12,
+                    child: _DetailMapFab(onTap: _showMapPreview),
+                  ),
+                ],
+              ),
             ),
-          ),
-          _DetailTripActionBar(
-            onPoster: _onGeneratePoster,
-            onEdit: _openTripEditorSheet,
-          ),
-        ],
+            _DetailTripActionBar(
+              onPoster: _onGeneratePoster,
+              onEdit: _openTripEditorSheet,
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -9,17 +9,21 @@ class ApiException implements Exception {
   ApiException(
     this.message, {
     this.statusCode,
+    this.code,
     this.noPassword = false,
     this.retryAfterSeconds,
   });
 
   final String message;
   final int? statusCode;
+  final String? code;
   final bool noPassword;
   final int? retryAfterSeconds;
 
+  /// 未完善注册资料的 403 不是登录失效。
   bool get isAuthFailure =>
-      statusCode == 401 || statusCode == 403;
+      (statusCode == 401 || statusCode == 403) &&
+      code != 'registration_incomplete';
 
   @override
   String toString() => message;
@@ -254,6 +258,7 @@ class ApiClient {
     return ApiException(
       message,
       statusCode: status,
+      code: code,
       noPassword: code == 'no_password',
       retryAfterSeconds: retryAfter,
     );

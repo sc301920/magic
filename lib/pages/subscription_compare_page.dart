@@ -14,7 +14,7 @@ class SubscriptionComparePage extends StatelessWidget {
 
   final BillingCycle cycle;
 
-  Future<void> _startTrial(BuildContext context) async {
+  Future<void> _subscribePro(BuildContext context) async {
     if (!await AuthGate.requireLogin(context)) {
       return;
     }
@@ -25,7 +25,7 @@ class SubscriptionComparePage extends StatelessWidget {
     );
     if (ok == true && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('已开启 7 天 Pro 免费试用')),
+        const SnackBar(content: Text('已订阅 Pro')),
       );
       Navigator.pop(context);
     }
@@ -191,8 +191,11 @@ class SubscriptionComparePage extends StatelessWidget {
                     ListenableBuilder(
                       listenable: SubscriptionService.instance,
                       builder: (BuildContext context, Widget? _) {
+                        final String proLabel = cycle == BillingCycle.yearly
+                            ? '开通Pro · ¥168/年'
+                            : '开通Pro · ¥18/月';
                         return OutlinedButton(
-                          onPressed: () => _startTrial(context),
+                          onPressed: () => _subscribePro(context),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: brown,
                             side: const BorderSide(color: Color(0xFFE8D4A8)),
@@ -201,9 +204,9 @@ class SubscriptionComparePage extends StatelessWidget {
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
-                          child: const Text(
-                            '7 天免费试用 · Pro',
-                            style: TextStyle(fontWeight: FontWeight.w600),
+                          child: Text(
+                            proLabel,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
                         );
                       },
@@ -219,9 +222,14 @@ class SubscriptionComparePage extends StatelessWidget {
                           borderRadius: BorderRadius.circular(14),
                         ),
                       ),
-                      child: const Text(
-                        '立即开通 · Max',
-                        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                      child: Text(
+                        cycle == BillingCycle.yearly
+                            ? '开通Max · ¥368/年'
+                            : '开通Max · ¥38/月',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                        ),
                       ),
                     ),
                   ],

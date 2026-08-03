@@ -1,4 +1,4 @@
-/// 订阅档位与套餐定义（与 UI 设计稿三档对齐）。
+/// 订阅档位与套餐定义（对齐《自游记 VIP 套餐与会员权益方案》v1.0）。
 enum SubscriptionTier {
   free,
   pro,
@@ -10,50 +10,88 @@ enum BillingCycle {
   yearly,
 }
 
-/// 各档位权益上限；`null` 表示无限制。
+enum ExportQuality {
+  standard,
+  hd,
+  fullHd,
+}
+
+/// 各档位权益上限；`null` 表示无限制，模板数 `-1` 表示全部。
 class PlanEntitlements {
   const PlanEntitlements({
     required this.maxAlbums,
     required this.maxPhotosPerLocation,
+    required this.storageMb,
     required this.cloudBackup,
     required this.posterTemplates,
-    required this.aiTravelSummary,
-    required this.collaborationMapMembers,
+    required this.aiVoiceMonthlyLimit,
+    required this.aiTravelCopy,
+    required this.aiCityMemorySummary,
+    required this.aiAnnualSummary,
+    required this.removeWatermark,
+    required this.exportQuality,
+    this.collaborationMapMembers,
   });
 
+  /// 可创建城市数；全档支持多城市时为 `null`。
   final int? maxAlbums;
   final int? maxPhotosPerLocation;
+  /// 云端总存储（MB）。
+  final int storageMb;
   final bool cloudBackup;
-  /// 0 表示不可用；Max 的 12+ 表示含自定义模板。
+  /// 分享模板套数；`-1` = 全部模板。
   final int posterTemplates;
-  final bool aiTravelSummary;
+  final int aiVoiceMonthlyLimit;
+  /// 是否可用 AI 旅行文案（免费为基础体验）。
+  final bool aiTravelCopy;
+  final bool aiCityMemorySummary;
+  final bool aiAnnualSummary;
+  final bool removeWatermark;
+  final ExportQuality exportQuality;
   final int? collaborationMapMembers;
 
+  bool get aiTravelSummary => aiCityMemorySummary || aiAnnualSummary;
+
   static const PlanEntitlements free = PlanEntitlements(
-    maxAlbums: 3,
+    maxAlbums: null,
     maxPhotosPerLocation: 3,
-    cloudBackup: false,
-    posterTemplates: 0,
-    aiTravelSummary: false,
-    collaborationMapMembers: null,
+    storageMb: 300,
+    cloudBackup: true,
+    posterTemplates: 1,
+    aiVoiceMonthlyLimit: 0,
+    aiTravelCopy: true,
+    aiCityMemorySummary: false,
+    aiAnnualSummary: false,
+    removeWatermark: false,
+    exportQuality: ExportQuality.standard,
   );
 
   static const PlanEntitlements pro = PlanEntitlements(
     maxAlbums: null,
-    maxPhotosPerLocation: 10,
+    maxPhotosPerLocation: 50,
+    storageMb: 10 * 1024,
     cloudBackup: true,
-    posterTemplates: 5,
-    aiTravelSummary: false,
-    collaborationMapMembers: null,
+    posterTemplates: 6,
+    aiVoiceMonthlyLimit: 20,
+    aiTravelCopy: true,
+    aiCityMemorySummary: true,
+    aiAnnualSummary: false,
+    removeWatermark: false,
+    exportQuality: ExportQuality.hd,
   );
 
   static const PlanEntitlements max = PlanEntitlements(
     maxAlbums: null,
-    maxPhotosPerLocation: null,
+    maxPhotosPerLocation: 100,
+    storageMb: 30 * 1024,
     cloudBackup: true,
-    posterTemplates: 12,
-    aiTravelSummary: true,
-    collaborationMapMembers: null,
+    posterTemplates: -1,
+    aiVoiceMonthlyLimit: 80,
+    aiTravelCopy: true,
+    aiCityMemorySummary: true,
+    aiAnnualSummary: true,
+    removeWatermark: true,
+    exportQuality: ExportQuality.fullHd,
   );
 
   static PlanEntitlements forTier(SubscriptionTier tier) {
@@ -70,18 +108,43 @@ class PlanEntitlements {
   String formatPhotoLimit() =>
       maxPhotosPerLocation == null ? '无限' : '$maxPhotosPerLocation 张';
 
+  String formatStorage() {
+    if (storageMb < 1024) {
+      return '${storageMb}MB';
+    }
+    final int gb = storageMb ~/ 1024;
+    return '${gb}GB';
+  }
+
   String formatPoster() {
+    if (posterTemplates < 0) {
+      return '全部模板';
+    }
     if (posterTemplates <= 0) {
       return '不可用';
     }
-    if (tierHasCustomPosters) {
-      return '$posterTemplates 种 + 自定义';
-    }
-    return '$posterTemplates 种模板';
+    return '$posterTemplates 套模板';
   }
 
-  bool get tierHasCustomPosters =>
-      posterTemplates >= 12 && aiTravelSummary;
+  String formatAiVoice() {
+    if (aiVoiceMonthlyLimit <= 0) {
+      return '不支持';
+    }
+    return '$aiVoiceMonthlyLimit 次/月';
+  }
+
+  String formatExportQuality() {
+    switch (exportQuality) {
+      case ExportQuality.standard:
+        return '普通清晰度';
+      case ExportQuality.hd:
+        return '高清';
+      case ExportQuality.fullHd:
+        return '超高清';
+    }
+  }
+
+  bool get tierHasCustomPosters => posterTemplates < 0;
 }
 
 class SubscriptionPlan {
@@ -95,6 +158,7 @@ class SubscriptionPlan {
     this.highlightFeatures,
     this.excludedFeatures,
     this.isMostPopular = false,
+    this.badgeLabel,
     this.supportsTrial = false,
     this.trialDays = 7,
   });
@@ -108,6 +172,8 @@ class SubscriptionPlan {
   final List<String>? highlightFeatures;
   final List<String>? excludedFeatures;
   final bool isMostPopular;
+  /// 角标文案，如「最受欢迎」。
+  final String? badgeLabel;
   final bool supportsTrial;
   final int trialDays;
 
@@ -127,47 +193,53 @@ class SubscriptionPlan {
   static const SubscriptionPlan free = SubscriptionPlan(
     tier: SubscriptionTier.free,
     name: '免费版',
-    tagline: '轻量体验，随时开始',
+    tagline: '免费记录你的每一次出发',
     yearlyPriceYuan: 0,
     monthlyPriceYuan: 0,
     highlightFeatures: <String>[
-      '每地点 3 张照片',
-      '本地存储',
-      '基础地图记录',
+      '多城市旅行足迹',
+      '每个城市 3 张照片',
+      '1 套基础分享模板',
+      '300MB 云端空间',
     ],
   );
 
   static const SubscriptionPlan pro = SubscriptionPlan(
     tier: SubscriptionTier.pro,
     name: 'Pro',
-    tagline: '认真记录每一次旅行',
-    yearlyPriceYuan: 28,
-    monthlyPriceYuan: 5,
-    originalYearlyPriceYuan: 48,
+    tagline: '完整记录旅程，让 AI 为你的城市回忆配上声音',
+    yearlyPriceYuan: 168,
+    monthlyPriceYuan: 18,
+    originalYearlyPriceYuan: 216,
     isMostPopular: true,
-    supportsTrial: true,
+    badgeLabel: '最受欢迎',
     highlightFeatures: <String>[
-      '每地点最多 10 张照片',
-      '云端备份 · 多端同步',
-      '旅行海报生成（5 种模板）',
+      '每个城市最多 50 张照片',
+      '每月 20 次 AI 语音',
+      '6 套精美分享模板',
+      '10GB 云端空间',
     ],
     excludedFeatures: <String>[
-      'AI 旅行摘要生成',
+      '分享页去水印',
+      'AI 年度旅行总结',
     ],
   );
 
   static const SubscriptionPlan max = SubscriptionPlan(
     tier: SubscriptionTier.max,
     name: 'Max',
-    tagline: '深度旅行者的首选',
-    yearlyPriceYuan: 68,
-    monthlyPriceYuan: 12,
-    originalYearlyPriceYuan: 118,
+    tagline: '把旅程变成值得长期收藏和分享的作品',
+    yearlyPriceYuan: 368,
+    monthlyPriceYuan: 38,
+    originalYearlyPriceYuan: 456,
+    badgeLabel: '高级体验',
     highlightFeatures: <String>[
-      'Pro 全部功能',
-      '每地点无限照片',
-      'AI 旅行摘要（自动生成）',
-      '高级海报（12 种模板 + 自定义）',
+      '每个城市最多 100 张照片',
+      '每月 80 次 AI 语音',
+      '全部高级分享模板',
+      'AI 年度旅行总结',
+      '高清无水印作品',
+      '30GB 云端空间',
     ],
   );
 
@@ -208,35 +280,43 @@ class FeatureComparisonRow {
 
   static const List<FeatureComparisonRow> rows = <FeatureComparisonRow>[
     FeatureComparisonRow(
-      category: '存储与同步',
-      feature: '每地点照片',
-      freeValue: '3',
-      proValue: '10',
-      maxValue: '无限',
-    ),
-    FeatureComparisonRow(
-      category: '存储与同步',
-      feature: '云端备份',
+      category: '城市与照片',
+      feature: '支持创建多个城市',
       freeValue: '',
       proValue: '',
       maxValue: '',
-      freeEnabled: false,
-      proEnabled: true,
-      maxEnabled: true,
     ),
     FeatureComparisonRow(
-      category: '分享与创作',
-      feature: '旅行海报',
+      category: '城市与照片',
+      feature: '每个城市照片上限',
+      freeValue: '3张',
+      proValue: '50张',
+      maxValue: '100张',
+    ),
+    FeatureComparisonRow(
+      category: '城市与照片',
+      feature: '基础旅行记录',
       freeValue: '',
-      proValue: '5 种模板',
-      maxValue: '12 + 自定义',
-      freeEnabled: false,
-      proEnabled: true,
-      maxEnabled: true,
+      proValue: '',
+      maxValue: '',
+    ),
+    FeatureComparisonRow(
+      category: '城市与照片',
+      feature: '城市足迹地图',
+      freeValue: '',
+      proValue: '',
+      maxValue: '',
     ),
     FeatureComparisonRow(
       category: '分享与创作',
-      feature: 'AI 旅行摘要',
+      feature: '基础分享模板',
+      freeValue: '1套',
+      proValue: '6套',
+      maxValue: '全部模板',
+    ),
+    FeatureComparisonRow(
+      category: '分享与创作',
+      feature: '分享页去水印',
       freeValue: '',
       proValue: '',
       maxValue: '',
@@ -244,6 +324,72 @@ class FeatureComparisonRow {
       proEnabled: false,
       maxEnabled: true,
       maxHighlight: true,
+    ),
+    FeatureComparisonRow(
+      category: '分享与创作',
+      feature: '高清图片导出',
+      freeValue: '普通清晰度',
+      proValue: '高清',
+      maxValue: '超高清',
+    ),
+    FeatureComparisonRow(
+      category: '分享与创作',
+      feature: '新模板优先体验',
+      freeValue: '',
+      proValue: '部分',
+      maxValue: '',
+      freeEnabled: false,
+      proEnabled: true,
+      maxEnabled: true,
+    ),
+    FeatureComparisonRow(
+      category: 'AI 能力',
+      feature: 'AI语音点亮',
+      freeValue: '',
+      proValue: '',
+      maxValue: '',
+      freeEnabled: false,
+      proEnabled: true,
+      maxEnabled: true,
+    ),
+    FeatureComparisonRow(
+      category: 'AI 能力',
+      feature: 'AI语音生成次数',
+      freeValue: '—',
+      proValue: '20次/月',
+      maxValue: '80次/月',
+      freeEnabled: false,
+    ),
+    FeatureComparisonRow(
+      category: 'AI 能力',
+      feature: 'AI旅行文案',
+      freeValue: '基础体验',
+      proValue: '',
+      maxValue: '',
+    ),
+    FeatureComparisonRow(
+      category: 'AI 能力',
+      feature: 'AI城市回忆总结',
+      freeValue: '',
+      proValue: '',
+      maxValue: '',
+      freeEnabled: false,
+      proEnabled: true,
+      maxEnabled: true,
+    ),
+    FeatureComparisonRow(
+      category: '存储与服务',
+      feature: '云端存储空间',
+      freeValue: '300MB',
+      proValue: '10GB',
+      maxValue: '30GB',
+    ),
+    FeatureComparisonRow(
+      category: '存储与服务',
+      feature: '客服优先级',
+      freeValue: '普通',
+      proValue: '优先',
+      maxValue: '专属优先',
     ),
   ];
 }
