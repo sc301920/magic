@@ -11,6 +11,7 @@ import '../services/location_service.dart';
 import '../utils/auth_gate.dart';
 import 'city_detail_page.dart';
 import 'login_page.dart';
+import 'annual_journey_page.dart';
 
 abstract final class _FootprintUi {
   static const Color border = Color(0xFFD0D7DE);
@@ -288,6 +289,23 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
     }
   }
 
+  void _openAnnualJourney() {
+    final List<TravelCity> source = _items.isNotEmpty
+        ? _items
+        : (_isGuestPreview
+            ? TravelCity.demoVisited
+            : _locations.displayVisited);
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => AnnualJourneyPage(
+          cities: source,
+          overview: _overview,
+          year: _filterYear ?? DateTime.now().year,
+        ),
+      ),
+    );
+  }
+
   Future<void> _hydrateTimelineDetails({int startIndex = 0}) async {
     if (_isGuestPreview || startIndex >= _items.length) {
       return;
@@ -401,18 +419,31 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
             slivers: <Widget>[
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 8, 16, 12),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
+                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
-                      IconButton(
-                        tooltip: '返回主页',
-                        icon: const Icon(Icons.home_outlined),
-                        iconSize: 28,
-                        color: const Color(0xFF1A1C1E),
-                        onPressed: () => Navigator.of(context).maybePop(),
+                      Row(
+                        children: <Widget>[
+                          IconButton(
+                            tooltip: '返回主页',
+                            icon: const Icon(Icons.home_outlined),
+                            iconSize: 28,
+                            color: const Color(0xFF1A1C1E),
+                            onPressed: () => Navigator.of(context).maybePop(),
+                          ),
+                          const Spacer(),
+                          IconButton(
+                            tooltip: '分享年度旅程',
+                            icon: const Icon(Icons.share_outlined),
+                            iconSize: 24,
+                            color: const Color(0xFF1A1C1E),
+                            onPressed: _openAnnualJourney,
+                          ),
+                        ],
                       ),
-                      Expanded(
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
                         child: TextField(
                           controller: _searchController,
                           focusNode: _searchFocus,

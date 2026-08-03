@@ -15,9 +15,19 @@ import '../models/travel_city.dart';
 import '../services/auth_service.dart';
 import '../utils/poster_export.dart';
 import '../widgets/app_dialogs.dart';
+import '../widgets/magazine_travel_poster.dart';
 import '../widgets/polaroid_photo_card.dart';
 
-/// 旅行记忆板风格：软木板背景、中央城市地图、周围宝丽来照片与连线。
+/// 分享海报模板。
+enum PosterTemplate {
+  /// 杂志风（按照片数布局，默认推荐 5 张主图+四宫格）。
+  magazine,
+
+  /// 软木板记忆板（中央地图 + 宝丽来散落）。
+  corkboard,
+}
+
+/// 旅行分享海报：支持杂志风 / 记忆板两套模板切换。
 class TravelPosterPage extends StatefulWidget {
   const TravelPosterPage({
     super.key,
@@ -26,7 +36,10 @@ class TravelPosterPage extends StatefulWidget {
     required this.dateRangeLabel,
     required this.thought,
     this.photos = const <LocationPhoto>[],
+    this.companions = const <String>[],
+    this.visitDate,
     this.accessToken,
+    this.initialTemplate = PosterTemplate.magazine,
   });
 
   final String cityName;
@@ -34,7 +47,10 @@ class TravelPosterPage extends StatefulWidget {
   final String dateRangeLabel;
   final String thought;
   final List<LocationPhoto> photos;
+  final List<String> companions;
+  final DateTime? visitDate;
   final String? accessToken;
+  final PosterTemplate initialTemplate;
 
   static const Color _pPrimary = Color(0xFF21638D);
   static const Color _pOnBg = Color(0xFF191C1D);
@@ -50,11 +66,24 @@ class TravelPosterPage extends StatefulWidget {
 class _TravelPosterPageState extends State<TravelPosterPage> {
   final GlobalKey _posterKey = GlobalKey();
   bool _saving = false;
+  late PosterTemplate _template;
+
+  @override
+  void initState() {
+    super.initState();
+    _template = widget.initialTemplate;
+  }
 
   Map<String, String> get _imageHeaders => <String, String>{
         if (widget.accessToken != null && widget.accessToken!.isNotEmpty)
           'Authorization': 'Bearer ${widget.accessToken}',
       };
+
+  String get _shareUrl {
+    final String userId = AuthService.instance.user?.id ?? 'guest';
+    return 'https://travel-album.example.com/share?ref=$userId&from=poster'
+        '&city=${Uri.encodeComponent(widget.cityName)}';
+  }
 
   Future<void> _savePoster() async {
     if (_saving) {
@@ -84,6 +113,7 @@ class _TravelPosterPageState extends State<TravelPosterPage> {
       );
       trackEvent(AnalyticsEvents.posterExport, <String, Object?>{
         'city': widget.cityName,
+        'template': _template.name,
       });
     } catch (e) {
       if (!mounted) {
@@ -119,8 +149,7 @@ class _TravelPosterPageState extends State<TravelPosterPage> {
         throw StateError('无法生成图片数据');
       }
       final String userId = AuthService.instance.user?.id ?? 'guest';
-      final String shareUrl =
-          'https://travel-album.example.com/share?ref=$userId&from=poster';
+      final String shareUrl = _shareUrl;
       await Share.shareXFiles(
         <XFile>[
           XFile.fromData(
@@ -135,6 +164,7 @@ class _TravelPosterPageState extends State<TravelPosterPage> {
       trackEvent(AnalyticsEvents.posterShare, <String, Object?>{
         'city': widget.cityName,
         'ref': userId,
+        'template': _template.name,
       });
     } catch (e) {
       if (mounted) {
@@ -177,10 +207,19 @@ class _TravelPosterPageState extends State<TravelPosterPage> {
       ),
       body: Column(
         children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: _TemplateSwitcher(
+              value: _template,
+              onChanged: (PosterTemplate t) {
+                setState(() => _template = t);
+              },
+            ),
+          ),
           Expanded(
             child: Center(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                 child: RepaintBoundary(
                   key: _posterKey,
                   child: Container(
@@ -197,143 +236,27 @@ class _TravelPosterPageState extends State<TravelPosterPage> {
                       ],
                     ),
                     clipBehavior: Clip.antiAlias,
-                    child: DecoratedBox(
-                      decoration: const BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: <Color>[
-                            Color(0xFFF8F9FA),
-                            Color(0xFFFFFFFF),
-                          ],
-                        ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(24, 28, 24, 16),
-                            child: Column(
-                              children: <Widget>[
-                                const Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: <Widget>[
-                                    Icon(
-                                      Icons.location_on_outlined,
-                                      size: 20,
-                                      color: TravelPosterPage._pPrimary,
-                                    ),
-                                    SizedBox(width: 6),
-                                    Text(
-                                      'TRAVEL JOURNAL',
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w500,
-                                        letterSpacing: 2,
-                                        color: TravelPosterPage._pOutline,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  '${widget.cityName} 之旅',
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    fontSize: 28,
-                                    fontWeight: FontWeight.w600,
-                                    height: 1.2,
-                                    letterSpacing: -0.5,
-                                    color: TravelPosterPage._pOnBg,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  widget.dateRangeLabel,
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w500,
-                                    color: TravelPosterPage._pOutline,
-                                  ),
-                                ),
-                              ],
-                            ),
+                    child: _template == PosterTemplate.magazine
+                        ? MagazineTravelPoster(
+                            cityName: widget.cityName,
+                            cityCoordinate: widget.cityCoordinate,
+                            dateRangeLabel: widget.dateRangeLabel,
+                            thought: widget.thought,
+                            photos: widget.photos,
+                            companions: widget.companions,
+                            visitDate: widget.visitDate,
+                            imageHeaders: _imageHeaders,
+                            shareUrl: _shareUrl,
+                          )
+                        : _CorkboardPosterBody(
+                            cityName: widget.cityName,
+                            cityCoordinate: widget.cityCoordinate,
+                            dateRangeLabel: widget.dateRangeLabel,
+                            thought: widget.thought,
+                            photos: widget.photos,
+                            imageHeaders: _imageHeaders,
+                            photoColors: photoColors,
                           ),
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                            child: AspectRatio(
-                              aspectRatio: 1.05,
-                              child: _TravelMemoryBoard(
-                                cityName: widget.cityName,
-                                cityCoordinate: widget.cityCoordinate,
-                                photoColors: photoColors,
-                                photos: widget.photos,
-                                imageHeaders: _imageHeaders,
-                              ),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(40, 8, 40, 36),
-                            child: Column(
-                              children: <Widget>[
-                                Container(
-                                  width: 48,
-                                  height: 2,
-                                  color: TravelPosterPage._pPrimaryContainer,
-                                ),
-                                const SizedBox(height: 24),
-                                Text(
-                                  widget.thought.trim().isEmpty
-                                      ? '写下你的旅行随感…'
-                                      : '“${widget.thought.trim().replaceAll('"', '')}”',
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    fontSize: 18,
-                                    height: 1.6,
-                                    color: TravelPosterPage._pOnSurfaceVariant,
-                                  ),
-                                ),
-                                const SizedBox(height: 40),
-                                Center(
-                                  child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      color: TravelPosterPage._pSurfaceLow,
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
-                                    child: const Padding(
-                                      padding: EdgeInsets.symmetric(
-                                        horizontal: 16,
-                                        vertical: 6,
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: <Widget>[
-                                          Icon(
-                                            Icons.auto_stories_outlined,
-                                            size: 14,
-                                            color: TravelPosterPage._pPrimary,
-                                          ),
-                                          SizedBox(width: 6),
-                                          Text(
-                                            'TRAVEL NOTES',
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w500,
-                                              color: TravelPosterPage._pOutline,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
                   ),
                 ),
               ),
@@ -382,6 +305,247 @@ class _TravelPosterPageState extends State<TravelPosterPage> {
                   ),
                 ],
               ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TemplateSwitcher extends StatelessWidget {
+  const _TemplateSwitcher({
+    required this.value,
+    required this.onChanged,
+  });
+
+  final PosterTemplate value;
+  final ValueChanged<PosterTemplate> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEEF1F4),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: _TemplateChip(
+              label: '杂志风',
+              selected: value == PosterTemplate.magazine,
+              onTap: () => onChanged(PosterTemplate.magazine),
+            ),
+          ),
+          Expanded(
+            child: _TemplateChip(
+              label: '记忆板',
+              selected: value == PosterTemplate.corkboard,
+              onTap: () => onChanged(PosterTemplate.corkboard),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TemplateChip extends StatelessWidget {
+  const _TemplateChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? Colors.white : Colors.transparent,
+      borderRadius: BorderRadius.circular(10),
+      elevation: selected ? 0.5 : 0,
+      shadowColor: const Color(0x22000000),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              color: selected
+                  ? TravelPosterPage._pPrimary
+                  : TravelPosterPage._pOutline,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 旧版软木板记忆板海报内容。
+class _CorkboardPosterBody extends StatelessWidget {
+  const _CorkboardPosterBody({
+    required this.cityName,
+    required this.cityCoordinate,
+    required this.dateRangeLabel,
+    required this.thought,
+    required this.photos,
+    required this.imageHeaders,
+    required this.photoColors,
+  });
+
+  final String cityName;
+  final LatLng cityCoordinate;
+  final String dateRangeLabel;
+  final String thought;
+  final List<LocationPhoto> photos;
+  final Map<String, String> imageHeaders;
+  final List<Color> photoColors;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[
+            Color(0xFFF8F9FA),
+            Color(0xFFFFFFFF),
+          ],
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 28, 24, 16),
+            child: Column(
+              children: <Widget>[
+                const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    Icon(
+                      Icons.location_on_outlined,
+                      size: 20,
+                      color: TravelPosterPage._pPrimary,
+                    ),
+                    SizedBox(width: 6),
+                    Text(
+                      'TRAVEL JOURNAL',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                        letterSpacing: 2,
+                        color: TravelPosterPage._pOutline,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '$cityName 之旅',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w600,
+                    height: 1.2,
+                    letterSpacing: -0.5,
+                    color: TravelPosterPage._pOnBg,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  dateRangeLabel,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    color: TravelPosterPage._pOutline,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+            child: AspectRatio(
+              aspectRatio: 1.05,
+              child: _TravelMemoryBoard(
+                cityName: cityName,
+                cityCoordinate: cityCoordinate,
+                photoColors: photoColors,
+                photos: photos,
+                imageHeaders: imageHeaders,
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(40, 8, 40, 36),
+            child: Column(
+              children: <Widget>[
+                Container(
+                  width: 48,
+                  height: 2,
+                  color: TravelPosterPage._pPrimaryContainer,
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  thought.trim().isEmpty
+                      ? '写下你的旅行随感…'
+                      : '“${thought.trim().replaceAll('"', '')}”',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    height: 1.6,
+                    color: TravelPosterPage._pOnSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 40),
+                Center(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: TravelPosterPage._pSurfaceLow,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 6,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Icon(
+                            Icons.auto_stories_outlined,
+                            size: 14,
+                            color: TravelPosterPage._pPrimary,
+                          ),
+                          SizedBox(width: 6),
+                          Text(
+                            'TRAVEL NOTES',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: TravelPosterPage._pOutline,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],

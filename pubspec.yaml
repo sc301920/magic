@@ -51,6 +51,7 @@ dependencies:
   amap_map: ^1.0.15
   x_amap_base: ^1.0.3
   webview_windows: ^0.4.0
+  qr_flutter: ^4.1.0
 
 dev_dependencies:
   flutter_test:

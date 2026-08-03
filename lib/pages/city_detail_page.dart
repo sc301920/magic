@@ -658,6 +658,8 @@ class _CityDetailPageState extends State<CityDetailPage> {
           dateRangeLabel: _dateRangeLabel,
           thought: _thought,
           photos: _city.photoItems,
+          companions: _companions,
+          visitDate: _city.visitStartDate,
           accessToken: _auth.accessToken,
         ),
       ),

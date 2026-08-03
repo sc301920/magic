@@ -16,6 +16,7 @@ import '../map/map_platform.dart';
 import '../map/route_geometry.dart';
 import '../map/travel_map_view.dart';
 import '../config/api_config.dart';
+import '../models/subscription_plan.dart';
 import '../models/travel_city.dart';
 import '../models/visited_records.dart';
 import '../services/auth_service.dart';
@@ -32,6 +33,7 @@ import '../widgets/city_name_autocomplete_field.dart';
 import '../widgets/home_loading_skeleton.dart';
 import '../widgets/home_map_tools_rail.dart';
 import '../widgets/home_onboarding_overlay.dart';
+import '../widgets/membership_badge.dart';
 import '../widgets/profile_avatar.dart';
 import '../widgets/wishlist_sheet.dart';
 import 'city_detail_page.dart';
@@ -166,6 +168,7 @@ class _HomeMapPageState extends State<HomeMapPage>
     super.initState();
     _auth.addListener(_onAuthOrLocationsChanged);
     _locations.addListener(_onAuthOrLocationsChanged);
+    _subscription.addListener(_onAuthOrLocationsChanged);
     _refreshRoutePoints();
     _routeAnimationController = AnimationController(
       vsync: this,
@@ -316,6 +319,7 @@ class _HomeMapPageState extends State<HomeMapPage>
     HomeOnboardingPrefs.replayTicket.removeListener(_onOnboardingReplay);
     _auth.removeListener(_onAuthOrLocationsChanged);
     _locations.removeListener(_onAuthOrLocationsChanged);
+    _subscription.removeListener(_onAuthOrLocationsChanged);
     _routeAnimationController.dispose();
     super.dispose();
   }
@@ -359,7 +363,7 @@ class _HomeMapPageState extends State<HomeMapPage>
             child: _ProfileSummaryCard(
               isLoggedIn: isLoggedIn,
               isGuestPreview: isGuestPreview,
-              isPro: _subscription.isPaid,
+              membershipTier: _subscription.currentTier,
               displayName: _auth.user?.displayName,
               avatarUrl: _auth.user?.avatarUrl,
               cityCount: cityCount,
@@ -1537,6 +1541,8 @@ class _HomeMapPageState extends State<HomeMapPage>
           dateRangeLabel: '${date.year}.$m.$d',
           thought: '已点亮${normalizeCityDisplayName(city.name)}',
           photos: city.photoItems,
+          companions: city.companions,
+          visitDate: city.visitStartDate ?? date,
           accessToken: _auth.accessToken,
         ),
       ),
@@ -2120,7 +2126,7 @@ class _ProfileSummaryCard extends StatelessWidget {
   const _ProfileSummaryCard({
     required this.isLoggedIn,
     required this.isGuestPreview,
-    required this.isPro,
+    required this.membershipTier,
     this.displayName,
     this.avatarUrl,
     required this.cityCount,
@@ -2130,7 +2136,7 @@ class _ProfileSummaryCard extends StatelessWidget {
 
   final bool isLoggedIn;
   final bool isGuestPreview;
-  final bool isPro;
+  final SubscriptionTier membershipTier;
   final String? displayName;
   final String? avatarUrl;
   final int cityCount;
@@ -2258,7 +2264,7 @@ class _ProfileSummaryCard extends StatelessWidget {
             onTap: onProfileTap,
             child: _ProfileAvatarBadge(
               isLoggedIn: isLoggedIn,
-              isPro: isPro,
+              membershipTier: membershipTier,
               displayTitle: displayTitle,
               avatarUrl: avatarUrl,
             ),
@@ -2272,18 +2278,20 @@ class _ProfileSummaryCard extends StatelessWidget {
 class _ProfileAvatarBadge extends StatelessWidget {
   const _ProfileAvatarBadge({
     required this.isLoggedIn,
-    required this.isPro,
+    required this.membershipTier,
     required this.displayTitle,
     this.avatarUrl,
   });
 
   final bool isLoggedIn;
-  final bool isPro;
+  final SubscriptionTier membershipTier;
   final String displayTitle;
   final String? avatarUrl;
 
   @override
   Widget build(BuildContext context) {
+    final bool showMembership = MembershipBadge.shouldShow(membershipTier);
+
     return SizedBox(
       width: 54,
       height: 54,
@@ -2315,7 +2323,7 @@ class _ProfileAvatarBadge extends StatelessWidget {
                     backgroundImage: AssetImage(kDefaultAvatarAsset),
                   ),
           ),
-          if (isLoggedIn)
+          if (isLoggedIn && !showMembership)
             Positioned(
               top: 1,
               right: 1,
@@ -2329,38 +2337,13 @@ class _ProfileAvatarBadge extends StatelessWidget {
                 ),
               ),
             ),
-          if (isPro)
+          if (showMembership)
             Positioned(
-              bottom: -2,
-              right: -4,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: <Color>[
-                      Color(0xFFFFD54F),
-                      Color(0xFFFFB300),
-                    ],
-                  ),
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: Colors.white, width: 1.5),
-                  boxShadow: const <BoxShadow>[
-                    BoxShadow(
-                      color: Color(0x33FFB300),
-                      blurRadius: 4,
-                      offset: Offset(0, 1),
-                    ),
-                  ],
-                ),
-                child: const Text(
-                  'Pro',
-                  style: TextStyle(
-                    fontSize: 8,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white,
-                    height: 1,
-                  ),
-                ),
+              bottom: -4,
+              right: -10,
+              child: MembershipBadge(
+                tier: membershipTier,
+                size: MembershipBadgeSize.small,
               ),
             ),
         ],

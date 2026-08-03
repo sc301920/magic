@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../models/subscription_plan.dart';
 import '../services/auth_service.dart';
 import '../services/subscription_service.dart';
 import '../utils/auth_gate.dart';
 import '../utils/home_onboarding_prefs.dart';
 import '../widgets/app_dialogs.dart';
+import '../widgets/membership_badge.dart';
 import '../widgets/profile_avatar.dart';
 import 'account_deletion_page.dart';
 import 'login_page.dart';
@@ -321,23 +323,56 @@ class _MyProfilePageState extends State<MyProfilePage> {
                             padding: const EdgeInsets.all(16),
                             child: Row(
                               children: <Widget>[
-                                ProfileAvatar(
-                                  avatarUrl: _auth.user?.avatarUrl,
-                                  displayName: _auth.user?.displayName ?? '旅',
-                                  radius: 28,
+                                Stack(
+                                  clipBehavior: Clip.none,
+                                  children: <Widget>[
+                                    ProfileAvatar(
+                                      avatarUrl: _auth.user?.avatarUrl,
+                                      displayName:
+                                          _auth.user?.displayName ?? '旅',
+                                      radius: 28,
+                                    ),
+                                    if (MembershipBadge.shouldShow(
+                                      _subscription.currentTier,
+                                    ))
+                                      Positioned(
+                                        bottom: -4,
+                                        right: -8,
+                                        child: MembershipBadge(
+                                          tier: _subscription.currentTier,
+                                          size: MembershipBadgeSize.small,
+                                        ),
+                                      ),
+                                  ],
                                 ),
                                 const SizedBox(width: 14),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: <Widget>[
-                                      Text(
-                                        _auth.user?.displayName ?? '旅行者',
-                                        style: const TextStyle(
-                                          fontSize: 18,
-                                          fontWeight: FontWeight.w700,
-                                          color: titleColor,
-                                        ),
+                                      Row(
+                                        children: <Widget>[
+                                          Flexible(
+                                            child: Text(
+                                              _auth.user?.displayName ?? '旅行者',
+                                              style: const TextStyle(
+                                                fontSize: 18,
+                                                fontWeight: FontWeight.w700,
+                                                color: titleColor,
+                                              ),
+                                            ),
+                                          ),
+                                          if (MembershipBadge.shouldShow(
+                                            _subscription.currentTier,
+                                          )) ...<Widget>[
+                                            const SizedBox(width: 8),
+                                            MembershipBadge(
+                                              tier: _subscription.currentTier,
+                                              size: MembershipBadgeSize.medium,
+                                            ),
+                                          ],
+                                        ],
                                       ),
                                       const SizedBox(height: 4),
                                       Text(
@@ -350,7 +385,8 @@ class _MyProfilePageState extends State<MyProfilePage> {
                                     ],
                                   ),
                                 ),
-                                Icon(Icons.chevron_right, color: Colors.grey.shade400),
+                                Icon(Icons.chevron_right,
+                                    color: Colors.grey.shade400),
                               ],
                             ),
                           ),
@@ -360,6 +396,7 @@ class _MyProfilePageState extends State<MyProfilePage> {
                       _SubscriptionStatusCard(
                         statusLabel: _subscription.statusLabel(),
                         isPaid: _subscription.isPaid,
+                        tier: _subscription.currentTier,
                         onUpgrade: _openSubscriptionPlans,
                       ),
                     ],
@@ -449,11 +486,13 @@ class _SubscriptionStatusCard extends StatelessWidget {
   const _SubscriptionStatusCard({
     required this.statusLabel,
     required this.isPaid,
+    required this.tier,
     required this.onUpgrade,
   });
 
   final String statusLabel;
   final bool isPaid;
+  final SubscriptionTier tier;
   final VoidCallback onUpgrade;
 
   @override
@@ -494,20 +533,34 @@ class _SubscriptionStatusCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Text(
-                      isPaid
-                          ? '自游记 ${SubscriptionService.instance.currentPlan.name}'
-                          : '升级 Pro',
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF1A1C1E),
-                      ),
+                    Row(
+                      children: <Widget>[
+                        Flexible(
+                          child: Text(
+                            isPaid
+                                ? '自游记 ${SubscriptionService.instance.currentPlan.name}'
+                                : '升级 Pro',
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF1A1C1E),
+                            ),
+                          ),
+                        ),
+                        if (MembershipBadge.shouldShow(tier)) ...<Widget>[
+                          const SizedBox(width: 8),
+                          MembershipBadge(
+                            tier: tier,
+                            size: MembershipBadgeSize.medium,
+                          ),
+                        ],
+                      ],
                     ),
                     const SizedBox(height: 2),
                     Text(
                       statusLabel,
-                      style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                      style:
+                          TextStyle(fontSize: 12, color: Colors.grey.shade700),
                     ),
                   ],
                 ),
