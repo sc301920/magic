@@ -70,7 +70,7 @@ public class LocationService {
         this.contentModerationService = contentModerationService;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public LocationPageResponse listLocationsPage(
             UUID userId,
             String status,
@@ -83,6 +83,7 @@ public class LocationService {
             throw new ApiException("validation_error", "status 必填", HttpStatus.BAD_REQUEST);
         }
         validateStatus(status);
+        cleanupDuplicateCities(userId, status);
         if (page < 0) {
             throw new ApiException("validation_error", "page 不能小于 0", HttpStatus.BAD_REQUEST);
         }
@@ -118,12 +119,14 @@ public class LocationService {
                 result.hasNext());
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public VisitedOverviewResponse getVisitedOverview(UUID userId, String status) {
         validateStatus(status);
+        cleanupDuplicateCities(userId, status);
         List<Location> all = locationRepository.findAllByUserAndStatus(userId, status);
         Map<UUID, Integer> photoCounts = photoCountsByLocationIds(
                 all.stream().map(Location::getId).toList());
+        // cleanup 后同一城市仅一条
         int cityCount = all.size();
         int photoCount = 0;
         int totalVisitDays = 0;
@@ -150,12 +153,15 @@ public class LocationService {
         return new VisitedOverviewResponse(cityCount, photoCount, totalVisitDays, byYear);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public List<LocationSummaryResponse> listLocations(UUID userId, String status) {
         if (status != null && !status.isBlank() && !VALID_STATUS.contains(status)) {
             throw new ApiException("validation_error", "status 须为 visited/wishlist", HttpStatus.BAD_REQUEST);
         }
         String filter = (status == null || status.isBlank()) ? null : status;
+        if (filter != null) {
+            cleanupDuplicateCities(userId, filter);
+        }
         List<Location> locations = locationRepository.findByUserAndStatus(userId, filter);
         Map<UUID, Integer> photoCounts = photoCountsByLocationIds(
                 locations.stream().map(Location::getId).toList());
@@ -174,6 +180,18 @@ public class LocationService {
     public LocationDetailResponse createLocation(UUID userId, CreateLocationRequest req) {
         validateStatus(req.status());
         Profile user = requireUser(userId);
+
+        Location existing = findSameCity(userId, req.status(), req.name(), req.adcodePrefix());
+        if (existing != null) {
+            softDeleteOtherDuplicates(userId, req.status(), existing);
+            mergeCreateIntoExisting(existing, req);
+            validateDateRange(existing.getVisitStartDate(), existing.getVisitEndDate());
+            moderateLocationText(existing, req.thought(), req.companions());
+            if (req.companions() != null) {
+                replaceCompanions(existing, req.companions());
+            }
+            return toDetail(existing);
+        }
 
         Location location = new Location();
         location.setUser(user);
@@ -337,6 +355,140 @@ public class LocationService {
             companion.setSortOrder(order++);
             companionRepository.save(companion);
         }
+    }
+
+    /**
+     * 同一用户、同一状态、同一城市只保留一条：
+     * 优先保留有照片 / 有随感 / 创建更早的记录，其余软删除。
+     */
+    private void cleanupDuplicateCities(UUID userId, String status) {
+        List<Location> all = new ArrayList<>(locationRepository.findAllByUserAndStatus(userId, status));
+        if (all.size() <= 1) {
+            return;
+        }
+        Map<UUID, Integer> photoCounts = photoCountsByLocationIds(
+                all.stream().map(Location::getId).toList());
+        java.util.Set<UUID> removed = new java.util.HashSet<>();
+        Instant now = Instant.now();
+        for (int i = 0; i < all.size(); i++) {
+            Location anchor = all.get(i);
+            if (removed.contains(anchor.getId())) {
+                continue;
+            }
+            List<Location> group = new ArrayList<>();
+            group.add(anchor);
+            for (int j = i + 1; j < all.size(); j++) {
+                Location other = all.get(j);
+                if (removed.contains(other.getId())) {
+                    continue;
+                }
+                if (isSameCity(anchor, other.getName(), other.getAdcodePrefix())) {
+                    group.add(other);
+                }
+            }
+            if (group.size() <= 1) {
+                continue;
+            }
+            Location keeper = pickKeeper(group, photoCounts);
+            for (Location location : group) {
+                if (location.getId().equals(keeper.getId())) {
+                    continue;
+                }
+                location.setDeletedAt(now);
+                removed.add(location.getId());
+                photoRepository.findActiveByLocationId(location.getId())
+                        .forEach(p -> p.setDeletedAt(now));
+            }
+        }
+    }
+
+    private Location findSameCity(UUID userId, String status, String name, String adcodePrefix) {
+        return locationRepository.findAllByUserAndStatus(userId, status).stream()
+                .filter(location -> isSameCity(location, name, adcodePrefix))
+                .findFirst()
+                .orElse(null);
+    }
+
+    private void softDeleteOtherDuplicates(UUID userId, String status, Location keeper) {
+        Instant now = Instant.now();
+        for (Location location : locationRepository.findAllByUserAndStatus(userId, status)) {
+            if (location.getId().equals(keeper.getId())) {
+                continue;
+            }
+            if (!isSameCity(keeper, location.getName(), location.getAdcodePrefix())) {
+                continue;
+            }
+            location.setDeletedAt(now);
+            photoRepository.findActiveByLocationId(location.getId())
+                    .forEach(p -> p.setDeletedAt(now));
+        }
+    }
+
+    private void mergeCreateIntoExisting(Location existing, CreateLocationRequest req) {
+        if (req.name() != null && !req.name().isBlank()) {
+            existing.setName(req.name().trim());
+        }
+        existing.setLatitude(req.latitude());
+        existing.setLongitude(req.longitude());
+        if (req.adcodePrefix() != null && !req.adcodePrefix().isBlank()) {
+            existing.setAdcodePrefix(req.adcodePrefix());
+        }
+        if (req.visitStartDate() != null) {
+            existing.setVisitStartDate(req.visitStartDate());
+        }
+        if (req.visitEndDate() != null) {
+            existing.setVisitEndDate(req.visitEndDate());
+        }
+        if (req.notes() != null) {
+            existing.setNotes(req.notes());
+        }
+        if (req.thought() != null) {
+            existing.setThought(req.thought());
+        }
+        if (req.sortOrder() != null) {
+            existing.setSortOrder(req.sortOrder());
+        }
+    }
+
+    private Location pickKeeper(List<Location> group, Map<UUID, Integer> photoCounts) {
+        return group.stream()
+                .sorted(Comparator
+                        .comparingInt((Location l) -> photoCounts.getOrDefault(l.getId(), 0))
+                        .reversed()
+                        .thenComparing((Location l) ->
+                                l.getThought() != null && !l.getThought().isBlank() ? 1 : 0,
+                                Comparator.reverseOrder())
+                        .thenComparing(Location::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder())))
+                .findFirst()
+                .orElse(group.get(0));
+    }
+
+    private boolean isSameCity(Location location, String name, String adcodePrefix) {
+        String leftAdcode = cityAdcodeKey(location.getAdcodePrefix());
+        String rightAdcode = cityAdcodeKey(adcodePrefix);
+        if (leftAdcode != null && rightAdcode != null && leftAdcode.equals(rightAdcode)) {
+            return true;
+        }
+        return normalizeCityName(location.getName()).equals(normalizeCityName(name));
+    }
+
+    private static String cityAdcodeKey(String adcodePrefix) {
+        if (adcodePrefix == null || adcodePrefix.isBlank()) {
+            return null;
+        }
+        String prefix = adcodePrefix.trim();
+        return prefix.length() >= 4 ? prefix.substring(0, 4) : prefix;
+    }
+
+    private static String normalizeCityName(String name) {
+        if (name == null) {
+            return "";
+        }
+        String n = name.trim();
+        n = n.replaceAll("(特别行政区|自治区)$", "");
+        n = n.replaceAll("(市|地区|盟)$", "");
+        n = n.replaceAll("(自治县|林区|县|旗)$", "");
+        return n;
     }
 
     private Location requireLocation(UUID userId, UUID locationId) {

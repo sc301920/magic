@@ -28,6 +28,8 @@ import '../utils/home_onboarding_prefs.dart';
 import '../utils/viewed_recommended_prefs.dart';
 import '../widgets/app_dialogs.dart';
 import '../widgets/city_info_sheet.dart';
+import 'ai_city_recommend_page.dart';
+import 'ai_voice_add_city_page.dart';
 import '../widgets/city_lit_success_sheet.dart';
 import '../widgets/city_name_autocomplete_field.dart';
 import '../widgets/home_loading_skeleton.dart';
@@ -448,6 +450,7 @@ class _HomeMapPageState extends State<HomeMapPage>
               onFootprintTap: _openVisitedCitiesPage,
               wishlistActive: _wishlistSheetOpen,
               onWishlistTap: _openWishlistSheet,
+              onAiRecommendTap: _openAiCityRecommend,
             ),
           ),
           if (_showOnboarding && !_showHomeSkeleton)
@@ -593,12 +596,95 @@ class _HomeMapPageState extends State<HomeMapPage>
     if (!await AuthGate.requireLogin(context)) {
       return;
     }
-    final TextEditingController cityCtrl = TextEditingController();
-    final GlobalKey<FormState> formKey = GlobalKey<FormState>();
-
     if (_cityNameOptions.isEmpty && _chinaGeoPolygons.isEmpty) {
       await _loadChinaGeoJson();
     }
+    if (!mounted) {
+      return;
+    }
+
+    final String? mode = await AppDialogs.sheet<String>(
+      context,
+      title: '添加旅行记录',
+      subtitle: '说一句，点亮一座城市；也可以手动填写',
+      icon: Icons.add_location_alt_outlined,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          _AddModeTile(
+            icon: Icons.mic_none_rounded,
+            title: '说一句添加',
+            subtitle: '例如：去年国庆我和朋友去了成都，玩了4天',
+            onTap: () => Navigator.pop(context, 'voice'),
+          ),
+          const SizedBox(height: 10),
+          _AddModeTile(
+            icon: Icons.keyboard_alt_outlined,
+            title: '手动填写',
+            subtitle: '搜索城市名后直接点亮',
+            onTap: () => Navigator.pop(context, 'manual'),
+          ),
+          const SizedBox(height: 10),
+          _AddModeTile(
+            icon: Icons.edit_note_rounded,
+            title: '文字描述整理',
+            subtitle: '打一句话，交给 AI 整理城市与日期',
+            onTap: () => Navigator.pop(context, 'text'),
+          ),
+        ],
+      ),
+    );
+
+    if (!mounted || mode == null) {
+      return;
+    }
+    if (mode == 'voice') {
+      await _openAiVoiceAddCity(textOnly: false);
+      return;
+    }
+    if (mode == 'text') {
+      await _openAiVoiceAddCity(textOnly: true);
+      return;
+    }
+    await _showManualAddCityDialog();
+  }
+
+  Future<void> _openAiVoiceAddCity({required bool textOnly}) async {
+    if (_cityNameOptions.isEmpty && _chinaGeoPolygons.isEmpty) {
+      await _loadChinaGeoJson();
+    }
+    if (!mounted) {
+      return;
+    }
+    final TravelCity? lit = await Navigator.of(context).push<TravelCity>(
+      MaterialPageRoute<TravelCity>(
+        builder: (_) => AiVoiceAddCityPage(
+          cityNameOptions: _cityNameOptions,
+          textOnly: textOnly,
+          resolveCity: (String name) {
+            final _AdminMatchResult? matched = _resolveAdminPlace(name);
+            if (matched == null) {
+              return null;
+            }
+            return (
+              displayName: matched.displayCityName,
+              center: matched.displayCenter,
+              adcodePrefix: matched.adcodePrefix,
+            );
+          },
+        ),
+      ),
+    );
+    if (!mounted || lit == null) {
+      return;
+    }
+    _onRecommendedCityTap(lit);
+    await _presentLitSuccess(lit, messagePrefix: '语音点亮');
+  }
+
+  Future<void> _showManualAddCityDialog() async {
+    final TextEditingController cityCtrl = TextEditingController();
+    final GlobalKey<FormState> formKey = GlobalKey<FormState>();
 
     await AppDialogs.dialog<void>(
       context,
@@ -931,6 +1017,25 @@ class _HomeMapPageState extends State<HomeMapPage>
     });
     // 仅用于热门池去重/视觉，见 ViewedRecommendedPrefs。
     unawaited(ViewedRecommendedPrefs.markViewed(city.name));
+  }
+
+  Future<void> _openAiCityRecommend() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => AiCityRecommendPage(
+          visited: _visitedCities,
+          wishlist: List<TravelCity>.of(_locations.wishlist),
+          onFocusCity: _onRecommendedCityTap,
+        ),
+      ),
+    );
+    if (!mounted) {
+      return;
+    }
+    try {
+      await _locations.refresh();
+    } catch (_) {}
+    setState(() {});
   }
 
   Future<void> _toggleWishlist(TravelCity city) async {
@@ -1619,7 +1724,7 @@ class _HomeMapPageState extends State<HomeMapPage>
   }
 }
 
-/// 底部：旅行摘要卡 + 悬浮导航栏。
+/// 底部：旅行摘要卡 + AI 推荐入口 + 悬浮导航栏。
 class _HomeBottomDock extends StatelessWidget {
   const _HomeBottomDock({
     required this.visitedCities,
@@ -1628,6 +1733,7 @@ class _HomeBottomDock extends StatelessWidget {
     required this.onFootprintTap,
     required this.wishlistActive,
     required this.onWishlistTap,
+    required this.onAiRecommendTap,
   });
 
   final List<TravelCity> visitedCities;
@@ -1636,6 +1742,7 @@ class _HomeBottomDock extends StatelessWidget {
   final VoidCallback onFootprintTap;
   final bool wishlistActive;
   final VoidCallback onWishlistTap;
+  final VoidCallback onAiRecommendTap;
 
   @override
   Widget build(BuildContext context) {
@@ -1659,6 +1766,14 @@ class _HomeBottomDock extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: _AiNextStopEntry(
+            visitedCount: visitedCities.length,
+            onTap: onAiRecommendTap,
+          ),
+        ),
+        const SizedBox(height: 10),
         _HomeBottomNavBar(
           wishlistExpanded: wishlistActive,
           onWishlistTap: onWishlistTap,
@@ -1666,6 +1781,108 @@ class _HomeBottomDock extends StatelessWidget {
           onFootprintTap: onFootprintTap,
         ),
       ],
+    );
+  }
+}
+
+class _AiNextStopEntry extends StatelessWidget {
+  const _AiNextStopEntry({
+    required this.visitedCount,
+    required this.onTap,
+  });
+
+  final int visitedCount;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(18),
+      elevation: 0,
+      shadowColor: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: const Color(0xFFE8ECF0)),
+            boxShadow: const <BoxShadow>[
+              BoxShadow(
+                color: Color(0x0A000000),
+                blurRadius: 12,
+                offset: Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Row(
+            children: <Widget>[
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE8F2FB),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(
+                  Icons.auto_awesome,
+                  color: Color(0xFF21638D),
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    const Text(
+                      'AI 猜你下一站',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF1A1C1E),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      visitedCount <= 0
+                          ? '告诉小游你的偏好，发现下一段旅程'
+                          : '根据你的 $visitedCount 座城市足迹推荐',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF8A94A0),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE8EEF4),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: const Text(
+                  '3 推荐',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF6C737A),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: Color(0xFF9AA3AD),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -2692,5 +2909,77 @@ class _AdminMatchResult {
   final String displayCityName;
   final LatLng displayCenter;
   final String? adcodePrefix;
+}
+
+class _AddModeTile extends StatelessWidget {
+  const _AddModeTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: const Color(0xFFF5F8FB),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+          child: Row(
+            children: <Widget>[
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFE2E8EF)),
+                ),
+                child: Icon(icon, color: AppTheme.primary),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.title,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        height: 1.35,
+                        color: AppTheme.subtitle,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: AppTheme.subtitle,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 

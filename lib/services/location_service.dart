@@ -3,6 +3,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../models/travel_city.dart';
 import '../models/visited_records.dart';
+import '../data/city_name_utils.dart';
 import 'api_client.dart';
 import 'auth_service.dart';
 
@@ -113,12 +114,41 @@ class LocationService extends ChangeNotifier {
 
   TravelCity? findByName(String name, {required String status}) {
     final List<TravelCity> list = status == 'wishlist' ? _wishlist : _visited;
+    final String needle = normalizeCityDisplayName(name);
     for (final TravelCity city in list) {
-      if (city.name == name) {
+      if (city.name == name ||
+          normalizeCityDisplayName(city.name) == needle) {
         return city;
       }
     }
     return null;
+  }
+
+  TravelCity? findVisitedMatch({
+    required String name,
+    String? adcodePrefix,
+  }) {
+    final String needle = normalizeCityDisplayName(name);
+    final String? adcodeKey = _adcodeCityKey(adcodePrefix);
+    for (final TravelCity city in _visited) {
+      final String? cityAdcode = _adcodeCityKey(city.adcodePrefix);
+      if (adcodeKey != null && cityAdcode != null && adcodeKey == cityAdcode) {
+        return city;
+      }
+      if (city.name == name ||
+          normalizeCityDisplayName(city.name) == needle) {
+        return city;
+      }
+    }
+    return null;
+  }
+
+  static String? _adcodeCityKey(String? adcodePrefix) {
+    if (adcodePrefix == null || adcodePrefix.trim().isEmpty) {
+      return null;
+    }
+    final String p = adcodePrefix.trim();
+    return p.length >= 4 ? p.substring(0, 4) : p;
   }
 
   Future<TravelCity> fetchDetail(String id) async {
@@ -343,7 +373,10 @@ class LocationService extends ChangeNotifier {
     if (!AuthService.instance.isLoggedIn) {
       return city;
     }
-    final TravelCity? existing = findByName(city.name, status: 'visited');
+    final TravelCity? existing = findVisitedMatch(
+      name: city.name,
+      adcodePrefix: city.adcodePrefix,
+    );
     if (existing != null) {
       return existing;
     }
@@ -352,6 +385,48 @@ class LocationService extends ChangeNotifier {
       coordinate: city.coordinate,
       status: 'visited',
       adcodePrefix: city.adcodePrefix,
+    );
+  }
+
+  /// 语音/AI 确认后点亮：新建或补全已有记录的日记字段。
+  Future<TravelCity> lightVisitedWithDetails({
+    required String name,
+    required LatLng coordinate,
+    String? adcodePrefix,
+    DateTime? visitStartDate,
+    DateTime? visitEndDate,
+    String? thought,
+    List<String>? companions,
+  }) async {
+    if (!AuthService.instance.isLoggedIn) {
+      throw LocationException('请先登录');
+    }
+    // 先刷新，避免本地缓存落后导致重复创建
+    try {
+      await refresh();
+    } catch (_) {}
+    final TravelCity? existing = findVisitedMatch(
+      name: name,
+      adcodePrefix: adcodePrefix,
+    );
+    if (existing?.id != null) {
+      return update(
+        existing!.id!,
+        visitStartDate: visitStartDate,
+        visitEndDate: visitEndDate,
+        thought: thought,
+        companions: companions,
+      );
+    }
+    return create(
+      name: name,
+      coordinate: coordinate,
+      status: 'visited',
+      adcodePrefix: adcodePrefix,
+      visitStartDate: visitStartDate,
+      visitEndDate: visitEndDate,
+      thought: thought,
+      companions: companions,
     );
   }
 
