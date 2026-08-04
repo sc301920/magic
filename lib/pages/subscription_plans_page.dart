@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/subscription_plan.dart';
 import '../services/subscription_service.dart';
 import '../utils/auth_gate.dart';
+import '../widgets/app_dialogs.dart';
 import '../widgets/subscription_confirm_sheet.dart';
 import 'subscription_compare_page.dart';
 
@@ -60,9 +61,7 @@ class _SubscriptionPlansPageState extends State<SubscriptionPlansPage> {
     if (plan.tier == SubscriptionTier.free) {
       await _service.cancelSubscription();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('已切换至免费版')),
-        );
+        AppDialogs.tip(context, '已切换至免费版');
       }
       return;
     }
@@ -76,9 +75,7 @@ class _SubscriptionPlansPageState extends State<SubscriptionPlansPage> {
       final String message = plan.supportsTrial
           ? '已开启 ${plan.trialDays} 天 ${plan.name} 免费试用'
           : '已订阅 ${plan.name}';
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
-      );
+      AppDialogs.tip(context, message);
       Navigator.pop(context);
     }
   }
@@ -101,10 +98,9 @@ class _SubscriptionPlansPageState extends State<SubscriptionPlansPage> {
     if (!mounted) {
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(restored ? '购买记录已恢复' : '未找到可恢复的购买记录'),
-      ),
+    AppDialogs.tip(
+      context,
+      restored ? '购买记录已恢复' : '未找到可恢复的购买记录',
     );
   }
 

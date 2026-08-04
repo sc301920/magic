@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// 地级市名输入 + 本地城市列表联想。
+/// 城市 / 县名输入 + 本地行政区列表联想。
 class CityNameAutocompleteField extends StatelessWidget {
   const CityNameAutocompleteField({
     super.key,
@@ -46,9 +46,9 @@ class CityNameAutocompleteField extends StatelessWidget {
           controller: fieldController,
           focusNode: focusNode,
           decoration: const InputDecoration(
-            labelText: '地级市名',
-            hintText: '输入或选择，如：杭州',
-            helperText: '只支持市级别；县/区会归并到所属地级市',
+            labelText: '城市 / 县名',
+            hintText: '输入或选择，如：杭州、婺源',
+            helperText: '支持地级市与县（旗）；数据来自本地行政区',
             helperMaxLines: 2,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.all(Radius.circular(12)),

@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../analytics/analytics_events.dart';
 import '../analytics/analytics_service.dart';
 import '../services/auth_service.dart';
+import '../widgets/app_dialogs.dart';
 import '../widgets/captcha_gate.dart';
 import 'home_map_page.dart';
 import 'otp_verify_page.dart';
@@ -229,9 +230,7 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   void _showError(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    AppDialogs.tip(context, message);
   }
 
   void _goHome() {

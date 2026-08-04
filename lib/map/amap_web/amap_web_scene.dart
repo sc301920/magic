@@ -25,10 +25,21 @@ class AmapWebLightSceneBuilder {
       final List<List<double>> path = routePoints
           .map((LatLng p) => <double>[p.longitude, p.latitude])
           .toList(growable: false);
+      // 高德 JS 仅支持 #RRGGBB，透明度用 strokeOpacity
       polylines.add(<String, dynamic>{
         'path': path,
-        'strokeColor': '#FF1E88E5',
+        'strokeColor': '#1E88E5',
+        'strokeWeight': 7,
+        'strokeOpacity': 0.22,
+        'zIndex': 110,
+      });
+      polylines.add(<String, dynamic>{
+        'path': path,
+        'strokeColor': '#1E88E5',
         'strokeWeight': 4,
+        'strokeOpacity': 1,
+        'showDir': true,
+        'zIndex': 120,
       });
     }
 

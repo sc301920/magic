@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/auth_user.dart';
 import '../services/auth_service.dart';
+import '../widgets/app_dialogs.dart';
 
 /// 注册成功 · 完善资料（设置密码）。
 class RegisterCompletePage extends StatefulWidget {
@@ -60,9 +61,7 @@ class _RegisterCompletePageState extends State<RegisterCompletePage> {
 
   Future<void> _submit({bool skipPassword = false}) async {
     if (_passwordLocked && skipPassword) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('你已在注册页设置密码，请完成确认后继续')),
-      );
+      AppDialogs.tip(context, '你已在注册页设置密码，请完成确认后继续');
       return;
     }
 
@@ -70,25 +69,18 @@ class _RegisterCompletePageState extends State<RegisterCompletePage> {
     final String confirm = _confirmPasswordCtrl.text.trim();
     if (!skipPassword) {
       if (password.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              _passwordLocked ? '请确认登录密码' : '请设置登录密码，或选择跳过',
-            ),
-          ),
+        AppDialogs.tip(
+          context,
+          _passwordLocked ? '请确认登录密码' : '请设置登录密码，或选择跳过',
         );
         return;
       }
       if (!AuthService.isValidPassword(password)) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('密码至少 8 位，且同时包含字母和数字')),
-        );
+        AppDialogs.tip(context, '密码至少 8 位，且同时包含字母和数字');
         return;
       }
       if (password != confirm) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('两次输入的密码不一致')),
-        );
+        AppDialogs.tip(context, '两次输入的密码不一致');
         return;
       }
     }
@@ -101,14 +93,10 @@ class _RegisterCompletePageState extends State<RegisterCompletePage> {
       );
       if (mounted) {
         Navigator.popUntil(context, (Route<dynamic> r) => r.isFirst);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('注册成功，开始记录旅行吧 🎉')),
-        );
+        AppDialogs.tip(context, '注册成功，开始记录旅行吧 🎉');
       }
     } on AuthException catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message)),
-      );
+      AppDialogs.tip(context, e.message);
     } finally {
       if (mounted) {
         setState(() => _loading = false);

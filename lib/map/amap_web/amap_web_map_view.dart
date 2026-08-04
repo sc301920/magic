@@ -22,6 +22,7 @@ class AmapWebMapView extends StatefulWidget {
     required this.onMapTap,
     required this.onZoomChanged,
     required this.currentZoom,
+    this.onMapReady,
   });
 
   final HomeMapCameraController camera;
@@ -30,6 +31,7 @@ class AmapWebMapView extends StatefulWidget {
   final ValueChanged<MapTapEvent> onMapTap;
   final ValueChanged<double> onZoomChanged;
   final double currentZoom;
+  final VoidCallback? onMapReady;
 
   @override
   State<AmapWebMapView> createState() => _AmapWebMapViewState();
@@ -71,7 +73,10 @@ class _AmapWebMapViewState extends State<AmapWebMapView>
       return;
     }
     _lastSceneSignature = signature;
-    unawaited(widget.bridge.updateScene(widget.scene.payload));
+    unawaited(widget.bridge.updateScene(widget.scene.payload).then((_) {
+      // 场景重建会清掉折线，通知外层补路线动画帧
+      widget.onMapReady?.call();
+    }));
   }
 
   @override
@@ -159,6 +164,7 @@ class _AmapWebMapViewState extends State<AmapWebMapView>
           setState(() => _mapReady = true);
           _loadAnim.stop();
         }
+        widget.onMapReady?.call();
       case 'camera':
         final double? lng = _asDouble(payload['lng']);
         final double? lat = _asDouble(payload['lat']);

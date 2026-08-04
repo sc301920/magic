@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/auth_service.dart';
+import '../widgets/app_dialogs.dart';
 import '../widgets/captcha_gate.dart';
 import 'home_map_page.dart';
 import 'privacy_consent_dialog.dart';
@@ -97,9 +98,7 @@ class _RegisterPageState extends State<RegisterPage> {
         return;
       }
       _startCooldown(cooldown);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('验证码已发送')),
-      );
+      AppDialogs.tip(context, '验证码已发送');
     } on AuthException catch (e) {
       _showError(e.message);
       if (e.retryAfterSeconds != null && e.retryAfterSeconds! > 0) {
@@ -175,14 +174,10 @@ class _RegisterPageState extends State<RegisterPage> {
       if (!mounted) {
         return;
       }
-      final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-      // 注册完成即已登录：清空登录/注册栈，进入首页
+      AppDialogs.tip(context, '注册成功，已自动登录');
       Navigator.of(context).pushAndRemoveUntil<void>(
         MaterialPageRoute<void>(builder: (_) => const HomeMapPage()),
         (Route<dynamic> route) => false,
-      );
-      messenger.showSnackBar(
-        const SnackBar(content: Text('注册成功，已自动登录')),
       );
       return;
     } on AuthException catch (e) {
@@ -195,9 +190,7 @@ class _RegisterPageState extends State<RegisterPage> {
   }
 
   void _showError(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    AppDialogs.tip(context, message);
   }
 
   void _showPrivacyPolicy() {

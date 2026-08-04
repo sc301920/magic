@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../config/api_config.dart';
 import '../models/auth_user.dart';
 import 'api_client.dart';
 import 'location_service.dart';
+import 'subscription_service.dart';
 import 'token_storage.dart';
 
 /// 登录态与认证（对接 Spring Boot `/v1/auth/*`）。
@@ -480,6 +483,7 @@ class AuthService extends ChangeNotifier {
     _user = _userFromJson(profile, phoneE164: phoneE164);
     notifyListeners();
     await _refreshLocationsQuietly();
+    unawaited(SubscriptionService.instance.refreshFromServer());
   }
 
   Future<void> _refreshTokens() async {
@@ -564,6 +568,7 @@ class AuthService extends ChangeNotifier {
     _pendingOtpPurpose = null;
     _passwordResetToken = null;
     await TokenStorage.clear();
+    SubscriptionService.instance.resetLocal();
     if (!silent) {
       notifyListeners();
     } else {

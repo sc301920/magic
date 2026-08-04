@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:amap_map/amap_map.dart';
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
@@ -74,11 +72,25 @@ class TravelMapRouteOverlayBuilder {
     if (points.length < 2) {
       return points;
     }
-    final int visibleCount = math.min(
-      points.length,
-      math.max(2, (points.length * animationValue).floor()),
+    final double t = animationValue.clamp(0.0, 1.0);
+    if (t >= 1) {
+      return points;
+    }
+    // 起点稍向前推一点，避免零长度折线在高德里不渲染
+    final double progress = t <= 0 ? 0.04 : t;
+    final double exact = (points.length - 1) * progress;
+    final int index = exact.floor().clamp(0, points.length - 2);
+    final double frac = (exact - index).clamp(0.0, 1.0);
+    final List<LatLng> visible = points.take(index + 1).toList();
+    final LatLng a = points[index];
+    final LatLng b = points[index + 1];
+    visible.add(
+      LatLng(
+        a.latitude + (b.latitude - a.latitude) * frac,
+        a.longitude + (b.longitude - a.longitude) * frac,
+      ),
     );
-    return points.take(visibleCount).toList(growable: false);
+    return visible;
   }
 }
 

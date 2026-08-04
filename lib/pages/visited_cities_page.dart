@@ -4,11 +4,13 @@ import 'package:flutter/material.dart';
 
 import '../config/api_config.dart';
 import '../data/city_icon_assets.dart';
+import '../models/city_achievement.dart';
 import '../models/travel_city.dart';
 import '../models/visited_records.dart';
 import '../services/auth_service.dart';
 import '../services/location_service.dart';
 import '../utils/auth_gate.dart';
+import '../widgets/app_dialogs.dart';
 import 'city_detail_page.dart';
 import 'login_page.dart';
 import 'annual_journey_page.dart';
@@ -62,6 +64,14 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
   ];
 
   bool get _isGuestPreview => !_auth.isLoggedIn;
+
+  /// 成就按累计点亮城市数计算（不受年份筛选影响）。
+  int get _achievementCityCount {
+    if (_isGuestPreview) {
+      return _sortedDemoCities().length;
+    }
+    return _overview?.cityCount ?? 0;
+  }
 
   @override
   void initState() {
@@ -130,7 +140,10 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
     }).toList();
   }
 
-  Future<void> _reload({required bool reset}) async {
+  Future<void> _reload({
+    required bool reset,
+    bool refreshOverview = true,
+  }) async {
     if (_loading) {
       return;
     }
@@ -141,14 +154,19 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
         _page = 0;
         _items.clear();
         _hasMore = true;
-        _overview = null;
+        // 年份/搜索切换时保留总览，避免上方卡片闪烁消失
+        if (refreshOverview) {
+          _overview = null;
+        }
       }
     });
 
     try {
       if (_isGuestPreview) {
-        final List<TravelCity> demo = _filterDemoCities(_sortedDemoCities());
-        final VisitedOverview overview = VisitedOverview.fromCities(demo);
+        final List<TravelCity> allDemo = _sortedDemoCities();
+        final List<TravelCity> demo = _filterDemoCities(allDemo);
+        // 总览按全部足迹统计，不受当前筛选影响
+        final VisitedOverview overview = VisitedOverview.fromCities(allDemo);
         final int end = math.min(_pageSize, demo.length);
         if (!mounted) {
           return;
@@ -162,7 +180,10 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
         return;
       }
 
-      final VisitedOverview overview = await _locations.fetchVisitedOverview();
+      final VisitedOverview overview =
+          (!refreshOverview && _overview != null)
+              ? _overview!
+              : await _locations.fetchVisitedOverview();
       final PagedLocations page = await _locations.fetchVisitedPage(
         page: 0,
         size: _pageSize,
@@ -250,9 +271,7 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message)),
-      );
+      AppDialogs.tip(context, e.message);
     } finally {
       if (mounted) {
         setState(() {
@@ -263,15 +282,18 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
   }
 
   void _applyYearFilter(int? year) {
+    if (_filterYear == year) {
+      return;
+    }
     setState(() {
       _filterYear = year;
     });
-    _reload(reset: true);
+    _reload(reset: true, refreshOverview: false);
   }
 
   void _submitSearch(String value) {
     setState(() => _keyword = value.trim());
-    _reload(reset: true);
+    _reload(reset: true, refreshOverview: false);
   }
 
   Future<void> _openLogin() async {
@@ -311,50 +333,38 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
       return;
     }
 
-    final List<TravelCity> hydrated = await Future.wait(
-      _items.sublist(startIndex).map(_hydrateTimelineCity),
-    );
-
-    if (!mounted) {
-      return;
-    }
-
-    setState(() {
-      for (int i = 0; i < hydrated.length; i++) {
-        _items[startIndex + i] = hydrated[i];
+    // 列表页不并行拉全量详情（会打爆后端并触发 Token 刷新风暴）；
+    // 仅用本地已缓存详情补齐伴行/感想，缺省等进入城市详情再加载。
+    bool changed = false;
+    for (int i = startIndex; i < _items.length; i++) {
+      final TravelCity city = _items[i];
+      if (city.id == null) {
+        continue;
       }
-    });
-  }
-
-  Future<TravelCity> _hydrateTimelineCity(TravelCity city) async {
-    if (city.id == null) {
-      return city;
-    }
-    if (city.companions.isNotEmpty &&
-        (city.thought?.trim().isNotEmpty ?? false)) {
-      return city;
-    }
-
-    for (final TravelCity cached in _locations.visited) {
-      if (cached.id == city.id && cached.companions.isNotEmpty) {
-        return city.copyWith(
-          companions: cached.companions,
-          thought: city.thought ?? cached.thought,
-          photoItems:
-              city.photoItems.isEmpty ? cached.photoItems : city.photoItems,
-        );
+      if (city.companions.isNotEmpty ||
+          (city.thought?.trim().isNotEmpty ?? false)) {
+        continue;
+      }
+      for (final TravelCity cached in _locations.visited) {
+        if (cached.id == city.id &&
+            (cached.companions.isNotEmpty ||
+                (cached.thought?.trim().isNotEmpty ?? false))) {
+          _items[i] = city.copyWith(
+            companions: cached.companions.isEmpty
+                ? city.companions
+                : cached.companions,
+            thought: city.thought ?? cached.thought,
+            photoItems: city.photoItems.isEmpty
+                ? cached.photoItems
+                : city.photoItems,
+          );
+          changed = true;
+          break;
+        }
       }
     }
-
-    try {
-      final TravelCity detail = await _locations.fetchDetail(city.id!);
-      return city.copyWith(
-        companions: detail.companions,
-        thought: detail.thought,
-        photoItems: detail.photoItems,
-      );
-    } on LocationException {
-      return city;
+    if (changed && mounted) {
+      setState(() {});
     }
   }
 
@@ -494,10 +504,8 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
                     SliverToBoxAdapter(
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                        child: _FootprintYearFilterBar(
-                          overview: _overview,
-                          filterYear: _filterYear,
-                          onYearSelected: _applyYearFilter,
+                        child: _FootprintAchievementTitle(
+                          progress: resolveCityAchievement(_achievementCityCount),
                         ),
                       ),
                     ),
@@ -515,6 +523,16 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
                           child: _FootprintYearTrendCard(overview: _overview!),
                         ),
                       ),
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        child: _FootprintYearFilterBar(
+                          overview: _overview,
+                          filterYear: _filterYear,
+                          onYearSelected: _applyYearFilter,
+                        ),
+                      ),
+                    ),
                     if (_loading && _items.isEmpty)
                       const SliverFillRemaining(
                         child: Center(child: CircularProgressIndicator()),
@@ -814,6 +832,131 @@ class _FootprintOverviewCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// 足迹成就称号：当前等级标题 + 进度提示。
+class _FootprintAchievementTitle extends StatelessWidget {
+  const _FootprintAchievementTitle({required this.progress});
+
+  final CityAchievementProgress progress;
+
+  static Color _accentForLevel(int level) {
+    switch (achievementColorFamily(level)) {
+      case ColorFamily.planet:
+        return const Color(0xFF5B4FC7);
+      case ColorFamily.gold:
+        return const Color(0xFFC9A227);
+      case ColorFamily.starry:
+        return const Color(0xFF4A5FBF);
+      case ColorFamily.teal:
+        return const Color(0xFF2A8F8A);
+      case ColorFamily.sky:
+        return const Color(0xFF5B8FB8);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Color accent = _accentForLevel(progress.current.level);
+    final String nextHint = progress.isMaxLevel
+        ? '已解锁全部足迹成就'
+        : '再点亮 ${progress.citiesToNext} 座城市 · ${progress.next!.title}';
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: accent.withValues(alpha: 0.22)),
+        boxShadow: const <BoxShadow>[
+          BoxShadow(
+            color: Color(0x0A000000),
+            blurRadius: 12,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  '${progress.shareEyebrow} · 足迹成就',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.4,
+                    color: accent,
+                  ),
+                ),
+              ),
+              const Spacer(),
+              Text(
+                '${progress.cityCount} 城',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: accent.withValues(alpha: 0.85),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            progress.shareTitle,
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              height: 1.2,
+              color: _FootprintUi.titleBlue,
+              fontFamily: 'serif',
+              fontFamilyFallback: const <String>[
+                'Songti SC',
+                'Times New Roman',
+                'Georgia',
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            progress.shareDescription,
+            style: const TextStyle(
+              fontSize: 13,
+              height: 1.4,
+              color: _FootprintUi.metaGray,
+            ),
+          ),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: progress.progress,
+              minHeight: 6,
+              backgroundColor: const Color(0xFFE8EEF4),
+              color: accent,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            nextHint,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              color: accent.withValues(alpha: 0.9),
+            ),
+          ),
+        ],
       ),
     );
   }

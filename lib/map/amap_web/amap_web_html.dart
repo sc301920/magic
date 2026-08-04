@@ -57,6 +57,36 @@ abstract final class AmapWebHtml {
           });
         },
 
+        clearPolylines: function () {
+          var self = this;
+          self.overlays.polylines.forEach(function (item) {
+            self.map.remove(item);
+          });
+          self.overlays.polylines = [];
+        },
+
+        updatePolylines: function (lines) {
+          if (!this.map || !window.AMap) return;
+          this.clearPolylines();
+          var self = this;
+          (lines || []).forEach(function (line) {
+            var path = line.path || [];
+            if (path.length < 2) return;
+            var polyline = new AMap.Polyline({
+              path: path,
+              strokeColor: line.strokeColor || '#1E88E5',
+              strokeWeight: typeof line.strokeWeight === 'number' ? line.strokeWeight : 4,
+              strokeOpacity: typeof line.strokeOpacity === 'number' ? line.strokeOpacity : 1,
+              lineJoin: 'round',
+              lineCap: 'round',
+              showDir: !!line.showDir,
+              zIndex: typeof line.zIndex === 'number' ? line.zIndex : 120,
+            });
+            self.map.add(polyline);
+            self.overlays.polylines.push(polyline);
+          });
+        },
+
         updateScene: function (payload) {
           if (!this.map || !window.AMap) return;
           this.clearOverlays();
@@ -91,17 +121,7 @@ abstract final class AmapWebHtml {
             self.overlays.markers.push(marker);
           });
 
-          (payload.polylines || []).forEach(function (line) {
-            var polyline = new AMap.Polyline({
-              path: line.path,
-              strokeColor: line.strokeColor,
-              strokeWeight: line.strokeWeight,
-              lineJoin: 'round',
-              lineCap: 'round',
-            });
-            self.map.add(polyline);
-            self.overlays.polylines.push(polyline);
-          });
+          self.updatePolylines(payload.polylines || []);
         },
 
         setCamera: function (lng, lat, zoom) {
@@ -194,6 +214,8 @@ abstract final class AmapWebHtml {
           if (!msg || !msg.type) return;
           if (msg.type === 'updateScene') {
             this.updateScene(msg.payload || {});
+          } else if (msg.type === 'updatePolylines') {
+            this.updatePolylines(msg.lines || []);
           } else if (msg.type === 'setCamera') {
             this.setCamera(msg.lng, msg.lat, msg.zoom);
           }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/auth_user.dart';
 import '../services/auth_service.dart';
+import '../widgets/app_dialogs.dart';
 import '../widgets/captcha_gate.dart';
 import 'otp_verify_page.dart';
 
@@ -72,7 +73,7 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
       }
     } on AuthException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+        AppDialogs.tip(context, e.message);
       }
     } finally {
       if (mounted) {
@@ -83,9 +84,7 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
 
   Future<void> _confirmPassword() async {
     if (_passwordCtrl.text != _confirmCtrl.text) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('两次输入的密码不一致')),
-      );
+      AppDialogs.tip(context, '两次输入的密码不一致');
       return;
     }
     setState(() => _loading = true);
@@ -93,13 +92,11 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
       await AuthService.instance.confirmPasswordReset(_passwordCtrl.text);
       if (mounted) {
         Navigator.popUntil(context, (Route<dynamic> r) => r.isFirst);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('密码已更新，其他设备已退出登录')),
-        );
+        AppDialogs.tip(context, '密码已更新，其他设备已退出登录');
       }
     } on AuthException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+        AppDialogs.tip(context, e.message);
       }
     } finally {
       if (mounted) {

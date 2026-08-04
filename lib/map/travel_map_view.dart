@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:amap_map/amap_map.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart' as fm;
@@ -47,6 +49,7 @@ class _TravelMapViewState extends State<TravelMapView> {
   final fm.MapController _flutterMapController = fm.MapController();
   final AmapWebBridge _amapWebBridge = AmapWebBridge();
   bool _amapInitialized = false;
+  DateTime _lastWebRoutePush = DateTime.fromMillisecondsSinceEpoch(0);
 
   @override
   void initState() {
@@ -61,6 +64,24 @@ class _TravelMapViewState extends State<TravelMapView> {
       oldWidget.routeAnimation?.removeListener(_onRouteAnimationTick);
       widget.routeAnimation?.addListener(_onRouteAnimationTick);
     }
+    // 路线开关或完整路径变化时，立即同步一帧
+    if (oldWidget.showRoute != widget.showRoute ||
+        oldWidget.routePoints != widget.routePoints) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _pushWebRoute(force: true);
+        }
+      });
+    }
+    // 场景（点亮多边形）更新会清掉折线，下一帧补回路线
+    if (oldWidget.litAdcodes != widget.litAdcodes ||
+        oldWidget.litPolygons != widget.litPolygons) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _pushWebRoute(force: true);
+        }
+      });
+    }
   }
 
   @override
@@ -70,9 +91,58 @@ class _TravelMapViewState extends State<TravelMapView> {
   }
 
   void _onRouteAnimationTick() {
-    if (mounted && useNativeAmap) {
-      setState(() {});
+    if (!mounted) {
+      return;
     }
+    if (useAmapWebView) {
+      _pushWebRoute(force: false);
+      return;
+    }
+    setState(() {});
+  }
+
+  void _pushWebRoute({required bool force}) {
+    if (!useAmapWebView) {
+      return;
+    }
+    final DateTime now = DateTime.now();
+    if (!force &&
+        now.difference(_lastWebRoutePush) <
+            const Duration(milliseconds: 48)) {
+      return;
+    }
+    _lastWebRoutePush = now;
+    unawaited(_amapWebBridge.updatePolylines(_webPolylinePayload()));
+  }
+
+  List<Map<String, dynamic>> _webPolylinePayload() {
+    if (!widget.showRoute) {
+      return const <Map<String, dynamic>>[];
+    }
+    final List<LatLng> points = _animatedRoutePoints();
+    if (points.length < 2) {
+      return const <Map<String, dynamic>>[];
+    }
+    final List<List<double>> path = points
+        .map((LatLng p) => <double>[p.longitude, p.latitude])
+        .toList(growable: false);
+    return <Map<String, dynamic>>[
+      <String, dynamic>{
+        'path': path,
+        'strokeColor': '#1E88E5',
+        'strokeWeight': 7,
+        'strokeOpacity': 0.22,
+        'zIndex': 110,
+      },
+      <String, dynamic>{
+        'path': path,
+        'strokeColor': '#1E88E5',
+        'strokeWeight': 4,
+        'strokeOpacity': 1,
+        'showDir': true,
+        'zIndex': 120,
+      },
+    ];
   }
 
   void _initAmapIfNeeded(BuildContext context) {
@@ -105,9 +175,10 @@ class _TravelMapViewState extends State<TravelMapView> {
     ).build();
   }
 
+  /// Web 场景带完整路线作兜底；动画帧仍走 updatePolylines，避免每帧重建多边形。
   AmapWebScene _webSceneBuilder() {
     return AmapWebLightSceneBuilder(
-      routePoints: widget.routePoints,
+      routePoints: widget.showRoute ? widget.routePoints : const <LatLng>[],
       showRoute: widget.showRoute,
       litAdcodes: widget.litAdcodes,
       litPolygons: widget.litPolygons,
@@ -172,10 +243,12 @@ class _TravelMapViewState extends State<TravelMapView> {
       currentZoom: widget.camera.zoom,
       onMapTap: widget.onMapTap,
       onZoomChanged: widget.onZoomChanged,
+      onMapReady: () => _pushWebRoute(force: true),
     );
   }
 
   Widget _buildFlutterMapFallback() {
+    final List<LatLng> route = _animatedRoutePoints();
     return fm.FlutterMap(
       mapController: _flutterMapController,
       options: fm.MapOptions(
@@ -225,11 +298,16 @@ class _TravelMapViewState extends State<TravelMapView> {
                 )
                 .toList(growable: false),
           ),
-        if (widget.showRoute && widget.routePoints.length >= 2)
+        if (widget.showRoute && route.length >= 2)
           fm.PolylineLayer(
             polylines: <fm.Polyline>[
               fm.Polyline(
-                points: widget.routePoints,
+                points: route,
+                strokeWidth: 7,
+                color: const Color(0x332196F3),
+              ),
+              fm.Polyline(
+                points: route,
                 strokeWidth: 4,
                 color: const Color(0xFF1E88E5),
               ),

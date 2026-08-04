@@ -12,6 +12,7 @@ import '../models/travel_city.dart';
 import '../models/visited_records.dart';
 import '../services/auth_service.dart';
 import '../utils/poster_export.dart';
+import '../widgets/app_dialogs.dart';
 import '../widgets/lit_china_map_preview.dart';
 import '../widgets/profile_avatar.dart';
 
@@ -71,16 +72,12 @@ class _AnnualJourneyPageState extends State<AnnualJourneyPage> {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message.replaceFirst('海报', '年度旅程'))),
-      );
+      AppDialogs.tip(context, message.replaceFirst('海报', '年度旅程'));
     } catch (e) {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('保存失败：$e')),
-      );
+      AppDialogs.tip(context, '保存失败：$e');
     } finally {
       if (mounted) {
         setState(() => _saving = false);

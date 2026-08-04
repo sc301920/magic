@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/auth_service.dart';
+import '../widgets/app_dialogs.dart';
 import '../widgets/profile_avatar.dart';
 
 /// 个人信息详情：修改头像、昵称、密码。
@@ -77,13 +78,11 @@ class _ProfileDetailPageState extends State<ProfileDetailPage> {
         avatarKey: _avatarKey,
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('资料已保存')),
-        );
+        AppDialogs.tip(context, '资料已保存');
       }
     } on AuthException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+        AppDialogs.tip(context, e.message);
       }
     } finally {
       if (mounted) {
@@ -112,15 +111,14 @@ class _ProfileDetailPageState extends State<ProfileDetailPage> {
         _newPasswordCtrl.clear();
         _confirmPasswordCtrl.clear();
         setState(() => _passwordExpanded = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(_auth.user!.hasPassword ? '密码已更新' : '密码已设置'),
-          ),
+        AppDialogs.tip(
+          context,
+          _auth.user!.hasPassword ? '密码已更新' : '密码已设置',
         );
       }
     } on AuthException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+        AppDialogs.tip(context, e.message);
       }
     } finally {
       if (mounted) {

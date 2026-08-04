@@ -32,10 +32,8 @@ Set<String> litAdcodesFromVisitedCities(Iterable<TravelCity> cities) {
       output.add('${prefix}0000');
     } else if (prefix.length == 4) {
       output.add('${prefix}00');
-    } else if (prefix.length == 6) {
-      output.add(prefix.substring(0, 4));
-      output.add(prefix.substring(0, 2));
     }
+    // 6 位县级码不扩散到地级市，避免只去过某县却点亮整市
   }
   return output;
 }
@@ -94,10 +92,14 @@ List<ChinaGeoRegion> litCityPolygons({
         if (litMunicipalityPrefixes.contains(prefix)) {
           return region.level == 'district';
         }
-        if (region.level != 'city') {
-          return false;
+        if (region.level == 'city') {
+          return adcodeIsLit(adcode, litAdcodes);
         }
-        return adcodeIsLit(adcode, litAdcodes);
+        // 点亮到县：仅精确匹配该区县面
+        if (region.level == 'district') {
+          return litAdcodes.contains(adcode);
+        }
+        return false;
       })
       .toList(growable: false);
 }

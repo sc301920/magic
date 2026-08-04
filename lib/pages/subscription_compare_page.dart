@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/subscription_plan.dart';
 import '../services/subscription_service.dart';
 import '../utils/auth_gate.dart';
+import '../widgets/app_dialogs.dart';
 import '../widgets/subscription_confirm_sheet.dart';
 
 /// 三档 VIP 特权对比表。
@@ -24,9 +25,7 @@ class SubscriptionComparePage extends StatelessWidget {
       cycle: cycle,
     );
     if (ok == true && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('已订阅 Pro')),
-      );
+      AppDialogs.tip(context, '已订阅 Pro');
       Navigator.pop(context);
     }
   }
@@ -41,9 +40,7 @@ class SubscriptionComparePage extends StatelessWidget {
       cycle: cycle,
     );
     if (ok == true && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('已订阅 Max')),
-      );
+      AppDialogs.tip(context, '已订阅 Max');
       Navigator.pop(context);
     }
   }

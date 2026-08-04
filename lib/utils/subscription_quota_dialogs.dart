@@ -9,9 +9,9 @@ import '../widgets/app_dialogs.dart';
 abstract final class SubscriptionQuotaDialogs {
   /// 每个城市照片数已达上限。
   static Future<void> showPhotoLimitExceeded(BuildContext context) async {
-    final SubscriptionPlan plan =
-        SubscriptionService.instance.currentPlan;
-    final int? limit = plan.entitlements.maxPhotosPerLocation;
+    final SubscriptionService sub = SubscriptionService.instance;
+    final SubscriptionPlan plan = sub.currentPlan;
+    final int? limit = sub.maxPhotosPerLocation;
     final String limitText = limit == null ? '无限' : '$limit';
 
     final bool? upgrade = await AppDialogs.confirm(

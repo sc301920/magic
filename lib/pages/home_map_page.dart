@@ -169,11 +169,11 @@ class _HomeMapPageState extends State<HomeMapPage>
     _auth.addListener(_onAuthOrLocationsChanged);
     _locations.addListener(_onAuthOrLocationsChanged);
     _subscription.addListener(_onAuthOrLocationsChanged);
-    _refreshRoutePoints();
     _routeAnimationController = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 5),
-    )..repeat();
+      duration: const Duration(milliseconds: 3200),
+    );
+    _refreshRoutePoints();
     _initOnboarding();
     _loadViewedRecommended();
     HomeOnboardingPrefs.replayTicket.addListener(_onOnboardingReplay);
@@ -271,15 +271,25 @@ class _HomeMapPageState extends State<HomeMapPage>
   void _rebuildCityNameOptions() {
     final Set<String> names = <String>{};
     for (final ChinaGeoRegion r in _chinaGeoPolygons) {
-      if (r.level != 'city' || r.name == null || r.name!.isEmpty) {
+      final String? rawName = r.name;
+      if (rawName == null || rawName.isEmpty) {
         continue;
       }
-      if (_isSpecialMunicipalityOrSar(r.adcode)) {
-        continue;
-      }
-      final String display = normalizeCityDisplayName(r.name!);
-      if (display.isNotEmpty) {
-        names.add(display);
+      if (r.level == 'city') {
+        if (_isSpecialMunicipalityOrSar(r.adcode)) {
+          continue;
+        }
+        final String display = normalizeCityDisplayName(rawName);
+        if (display.isNotEmpty) {
+          names.add(display);
+        }
+      } else if (r.level == 'district' && isCountyLevelAdminName(rawName)) {
+        // 县 / 旗 / 自治县：保留官方名，并加入去后缀短名便于联想
+        names.add(rawName);
+        final String shortName = normalizeCityDisplayName(rawName);
+        if (shortName.isNotEmpty) {
+          names.add(shortName);
+        }
       }
     }
     names.addAll(_specialMainCityNames.values);
@@ -291,7 +301,10 @@ class _HomeMapPageState extends State<HomeMapPage>
       return;
     }
     setState(_refreshRoutePoints);
-    unawaited(_maybeAutoLightCurrentCity());
+    // 地点 refresh 自身也会触发本回调，勿在此再次 refresh，避免请求风暴
+    if (!_autoLightChecked && !_autoLightInFlight) {
+      unawaited(_maybeAutoLightCurrentCity());
+    }
   }
 
   /// 轨迹线排序：visitStartDate 升序；无日期排最后，按城市名。
@@ -312,6 +325,33 @@ class _HomeMapPageState extends State<HomeMapPage>
     final List<TravelCity> ordered = _citiesSortedForRoute(_visitedCities);
     _animatedRoutePoints = buildCurvedRoute(
         ordered.map((TravelCity e) => e.coordinate).toList());
+    _replayRouteAnimation();
+  }
+
+  void _replayRouteAnimation() {
+    if (!_showRoute || _animatedRoutePoints.length < 2) {
+      if (_routeAnimationController.value != 1) {
+        _routeAnimationController.value = 1;
+      }
+      return;
+    }
+    _routeAnimationController.forward(from: 0);
+  }
+
+  void _toggleRouteVisibility() {
+    final bool next = !_showRoute;
+    if (next) {
+      // 先复位再显示，确保打开时一定重播动画
+      _routeAnimationController.value = 0;
+    } else {
+      _routeAnimationController.stop();
+    }
+    setState(() {
+      _showRoute = next;
+    });
+    if (next) {
+      _replayRouteAnimation();
+    }
   }
 
   @override
@@ -489,7 +529,6 @@ class _HomeMapPageState extends State<HomeMapPage>
     });
     await WishlistSheet.show(
       context,
-      mapCenter: _mapCamera.center,
       cityNameOptions: _cityNameOptions,
       onFocusCity: _onRecommendedCityTap,
       onRemoveCity: _removeFromWishlist,
@@ -509,19 +548,14 @@ class _HomeMapPageState extends State<HomeMapPage>
     if (_chinaGeoPolygons.isEmpty) {
       await _loadChinaGeoJson();
     }
-    _AdminMatchResult? matched = _matchToDisplayCity(cityName);
-    matched ??= _matchByFallback(cityName);
+    final _AdminMatchResult? matched = _resolveAdminPlace(cityName);
     if (matched == null) {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '未找到「$cityName」。只支持市级别，'
-            '如果想去的是县，请输入对应的地级市',
-          ),
-        ),
+      AppDialogs.tip(
+        context,
+        '未找到「$cityName」。请输入地级市或县名',
       );
       return;
     }
@@ -529,9 +563,7 @@ class _HomeMapPageState extends State<HomeMapPage>
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('「${matched.displayCityName}」已在想去清单')),
-      );
+      AppDialogs.tip(context, '「${matched.displayCityName}」已在想去清单');
       return;
     }
     try {
@@ -544,16 +576,12 @@ class _HomeMapPageState extends State<HomeMapPage>
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('已加入想去「${matched.displayCityName}」')),
-      );
+      AppDialogs.tip(context, '已加入想去「${matched.displayCityName}」');
     } on LocationException catch (e) {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message)),
-      );
+      AppDialogs.tip(context, e.message);
     }
   }
 
@@ -582,7 +610,7 @@ class _HomeMapPageState extends State<HomeMapPage>
           cityNames: _cityNameOptions,
           validator: (String? value) {
             if (value == null || value.trim().isEmpty) {
-              return '请输入或选择地级市名';
+              return '请输入或选择城市或县名';
             }
             return null;
           },
@@ -625,16 +653,11 @@ class _HomeMapPageState extends State<HomeMapPage>
     if (_chinaGeoPolygons.isEmpty) {
       await _loadChinaGeoJson();
     }
-    _AdminMatchResult? matched = _matchToDisplayCity(cityName);
-    matched ??= _matchByFallback(cityName);
+    final _AdminMatchResult? matched = _resolveAdminPlace(cityName);
     if (matched == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '未找到「$cityName」。只支持市级别，'
-            '如果去过的是县，请输入对应的地级市',
-          ),
-        ),
+      AppDialogs.tip(
+        context,
+        '未找到「$cityName」。请输入地级市或县名',
       );
       return;
     }
@@ -651,9 +674,7 @@ class _HomeMapPageState extends State<HomeMapPage>
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message)),
-      );
+      AppDialogs.tip(context, e.message);
       return;
     }
     _onRecommendedCityTap(city);
@@ -661,6 +682,17 @@ class _HomeMapPageState extends State<HomeMapPage>
       return;
     }
     await _presentLitSuccess(city);
+  }
+
+  /// 本地 GeoJSON / 兜底表解析行政区。
+  _AdminMatchResult? _resolveAdminPlace(String name) {
+    final String input = name.trim();
+    if (input.isEmpty) {
+      return null;
+    }
+    _AdminMatchResult? matched = _matchToDisplayCity(input);
+    matched ??= _matchByFallback(input);
+    return matched;
   }
 
   Future<void> _openCityDetail(TravelCity city) async {
@@ -711,7 +743,36 @@ class _HomeMapPageState extends State<HomeMapPage>
 
   _AdminMatchResult? _matchByFallback(String input) {
     final String key = input.trim();
-    final String? mappedCity = _countyToCityFallback[key];
+    final bool knownCounty = _countyToCityFallback.containsKey(key) ||
+        _countyToCityFallback.containsKey('${key}县');
+    if (!knownCounty) {
+      return null;
+    }
+
+    final List<String> countyCandidates = <String>[
+      key,
+      if (!key.endsWith('县') && !key.endsWith('旗')) '${key}县',
+    ];
+    for (final String candidate in countyCandidates) {
+      for (final ChinaGeoRegion r in _chinaGeoPolygons) {
+        if (r.level == 'district' &&
+            r.center != null &&
+            r.name != null &&
+            isCountyLevelAdminName(r.name!) &&
+            _nameLooseMatch(r.name, candidate)) {
+          return _AdminMatchResult(
+            inputName: input,
+            displayCityName: r.name!,
+            displayCenter: r.center!,
+            adcodePrefix: _adcodePrefixFromRegion(r),
+          );
+        }
+      }
+    }
+
+    // 县级面缺失时，退化为所属地级市
+    final String? mappedCity =
+        _countyToCityFallback[key] ?? _countyToCityFallback['${key}县'];
     if (mappedCity == null) {
       return null;
     }
@@ -750,11 +811,29 @@ class _HomeMapPageState extends State<HomeMapPage>
       }
     }
 
-    // 2) 匹配区县，再归并到所属地级市
+    // 2) 匹配县 / 旗 / 自治县：直接使用县级（不再归并到市）
+    for (final ChinaGeoRegion r in _chinaGeoPolygons) {
+      if (r.level == 'district' &&
+          r.center != null &&
+          r.name != null &&
+          isCountyLevelAdminName(r.name!) &&
+          _nameLooseMatch(r.name, input)) {
+        return _AdminMatchResult(
+          inputName: input,
+          displayCityName: r.name!,
+          displayCenter: r.center!,
+          adcodePrefix: _adcodePrefixFromRegion(r),
+        );
+      }
+    }
+
+    // 3) 普通「区」仍归并到所属地级市
     for (final ChinaGeoRegion r in _chinaGeoPolygons) {
       if (r.level == 'district' &&
           r.adcode != null &&
           r.adcode!.length >= 6 &&
+          r.name != null &&
+          !isCountyLevelAdminName(r.name!) &&
           _nameLooseMatch(r.name, input)) {
         final String cityAdcode = '${r.adcode!.substring(0, 4)}00';
         final ChinaGeoRegion cityRegion = _chinaGeoPolygons.firstWhere(
@@ -773,36 +852,45 @@ class _HomeMapPageState extends State<HomeMapPage>
       }
     }
 
-    // 3) 兜底：任意级别模糊匹配后，尽量归并到市
+    // 4) 兜底：任意级别模糊匹配
     for (final ChinaGeoRegion r in _chinaGeoPolygons) {
       if (r.center == null || r.name == null) {
         continue;
       }
-      if (_nameLooseMatch(r.name, input)) {
-        if (r.level == 'city') {
-          return _AdminMatchResult(
-            inputName: input,
-            displayCityName: r.name ?? input,
-            displayCenter: r.center!,
-            adcodePrefix: _adcodePrefixFromRegion(r),
-          );
-        }
-        if (r.level == 'district' &&
-            r.adcode != null &&
-            r.adcode!.length >= 6) {
-          final String cityAdcode = '${r.adcode!.substring(0, 4)}00';
-          final ChinaGeoRegion cityRegion = _chinaGeoPolygons.firstWhere(
-            (ChinaGeoRegion c) =>
-                c.level == 'city' && c.adcode == cityAdcode && c.center != null,
-            orElse: () => r,
-          );
-          return _AdminMatchResult(
-            inputName: input,
-            displayCityName: cityRegion.name ?? input,
-            displayCenter: cityRegion.center!,
-            adcodePrefix: _adcodePrefixFromRegion(cityRegion),
-          );
-        }
+      if (!_nameLooseMatch(r.name, input)) {
+        continue;
+      }
+      if (r.level == 'city') {
+        return _AdminMatchResult(
+          inputName: input,
+          displayCityName: r.name ?? input,
+          displayCenter: r.center!,
+          adcodePrefix: _adcodePrefixFromRegion(r),
+        );
+      }
+      if (r.level == 'district' && isCountyLevelAdminName(r.name!)) {
+        return _AdminMatchResult(
+          inputName: input,
+          displayCityName: r.name!,
+          displayCenter: r.center!,
+          adcodePrefix: _adcodePrefixFromRegion(r),
+        );
+      }
+      if (r.level == 'district' &&
+          r.adcode != null &&
+          r.adcode!.length >= 6) {
+        final String cityAdcode = '${r.adcode!.substring(0, 4)}00';
+        final ChinaGeoRegion cityRegion = _chinaGeoPolygons.firstWhere(
+          (ChinaGeoRegion c) =>
+              c.level == 'city' && c.adcode == cityAdcode && c.center != null,
+          orElse: () => r,
+        );
+        return _AdminMatchResult(
+          inputName: input,
+          displayCityName: cityRegion.name ?? input,
+          displayCenter: cityRegion.center!,
+          adcodePrefix: _adcodePrefixFromRegion(cityRegion),
+        );
       }
     }
     return null;
@@ -812,6 +900,10 @@ class _HomeMapPageState extends State<HomeMapPage>
     final String? adcode = region.adcode;
     if (adcode == null || adcode.length < 4) {
       return null;
+    }
+    // 县级保留 6 位，便于只点亮该县面
+    if (region.level == 'district' && adcode.length >= 6) {
+      return adcode.substring(0, 6);
     }
     return adcode.substring(0, 4);
   }
@@ -851,18 +943,12 @@ class _HomeMapPageState extends State<HomeMapPage>
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(wasInList ? '已移出想去' : '已加入想去'),
-        ),
-      );
+      AppDialogs.tip(context, wasInList ? '已移出想去' : '已加入想去');
     } on LocationException catch (e) {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message)),
-      );
+      AppDialogs.tip(context, e.message);
     }
   }
 
@@ -890,9 +976,7 @@ class _HomeMapPageState extends State<HomeMapPage>
       setState(() {
         _syncing = false;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('已从云端同步旅行地点')),
-      );
+      AppDialogs.tip(context, '已从云端同步旅行地点');
     } on LocationException catch (e) {
       if (!mounted) {
         return;
@@ -900,9 +984,7 @@ class _HomeMapPageState extends State<HomeMapPage>
       setState(() {
         _syncing = false;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message)),
-      );
+      AppDialogs.tip(context, e.message);
     }
   }
 
@@ -936,31 +1018,22 @@ class _HomeMapPageState extends State<HomeMapPage>
       final String message = e.message;
       final bool openSettings =
           message.contains('永久拒绝') || message.contains('系统设置');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(message),
-          action: openSettings
-              ? SnackBarAction(
-                  label: '去设置',
-                  onPressed: openLocationSettings,
-                )
-              : null,
-        ),
-      );
+      if (openSettings) {
+        AppDialogs.tipWithAction(
+          context,
+          message: message,
+          actionLabel: '去设置',
+          onAction: openLocationSettings,
+        );
+      } else {
+        AppDialogs.tip(context, message);
+      }
     } catch (e) {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('定位失败，请稍后重试')),
-      );
+      AppDialogs.tip(context, '定位失败，请稍后重试');
     }
-  }
-
-  void _toggleRouteVisibility() {
-    setState(() {
-      _showRoute = !_showRoute;
-    });
   }
 
   void _focusOnProvinceCapital(ChinaGeoRegion region) {
@@ -1443,9 +1516,7 @@ class _HomeMapPageState extends State<HomeMapPage>
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message)),
-      );
+      AppDialogs.tip(context, e.message);
     }
   }
 
@@ -1470,9 +1541,7 @@ class _HomeMapPageState extends State<HomeMapPage>
     );
     if (region == null) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('当前位置未匹配到城市，请放大地图后重试')),
-        );
+        AppDialogs.tip(context, '当前位置未匹配到城市，请放大地图后重试');
       }
       return;
     }

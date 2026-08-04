@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../models/auth_user.dart';
 import '../services/auth_service.dart';
+import '../widgets/app_dialogs.dart';
 import '../widgets/captcha_gate.dart';
 import 'register_complete_page.dart';
 
@@ -90,15 +91,11 @@ class _OtpVerifyPageState extends State<OtpVerifyPage> {
       );
       _startTimer();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('验证码已重新发送')),
-        );
+        AppDialogs.tip(context, '验证码已重新发送');
       }
     } on AuthException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message)),
-        );
+        AppDialogs.tip(context, e.message);
       }
     }
   }
@@ -108,9 +105,7 @@ class _OtpVerifyPageState extends State<OtpVerifyPage> {
       return;
     }
     if (_code.length != 6) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请输入完整验证码')),
-      );
+      AppDialogs.tip(context, '请输入完整验证码');
       return;
     }
     setState(() => _loading = true);
@@ -139,7 +134,7 @@ class _OtpVerifyPageState extends State<OtpVerifyPage> {
         Navigator.popUntil(context, (Route<dynamic> r) => r.isFirst);
       }
     } on AuthException catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      AppDialogs.tip(context, e.message);
     } finally {
       if (mounted) {
         setState(() => _loading = false);

@@ -108,9 +108,7 @@ class _TravelPosterPageState extends State<TravelPosterPage> {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
-      );
+      AppDialogs.tip(context, message);
       trackEvent(AnalyticsEvents.posterExport, <String, Object?>{
         'city': widget.cityName,
         'template': _template.name,
@@ -119,9 +117,7 @@ class _TravelPosterPageState extends State<TravelPosterPage> {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('保存失败：$e')),
-      );
+      AppDialogs.tip(context, '保存失败：$e');
     } finally {
       if (mounted) {
         setState(() {
@@ -168,9 +164,7 @@ class _TravelPosterPageState extends State<TravelPosterPage> {
       });
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('分享失败：$e')),
-        );
+        AppDialogs.tip(context, '分享失败：$e');
       }
     } finally {
       if (mounted) {

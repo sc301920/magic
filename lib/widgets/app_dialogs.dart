@@ -121,6 +121,7 @@ abstract final class AppDialogs {
   }) {
     return showDialog<void>(
       context: context,
+      useRootNavigator: true,
       builder: (BuildContext ctx) {
         return AlertDialog(
           shape: RoundedRectangleBorder(
@@ -133,6 +134,94 @@ abstract final class AppDialogs {
           actions: <Widget>[
             FilledButton(
               onPressed: () => Navigator.pop(ctx),
+              style: _primaryButtonStyle,
+              child: Text(actionLabel),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// 居中信息提示（盖过底部弹层，避免被遮挡）。
+  ///
+  /// 短文案默认约 1.6s 后自动关闭；也可点遮罩或按钮关闭。
+  static Future<void> tip(
+    BuildContext context,
+    String message, {
+    Duration duration = const Duration(milliseconds: 1600),
+    bool autoDismiss = true,
+  }) {
+    return showGeneralDialog<void>(
+      context: context,
+      useRootNavigator: true,
+      barrierDismissible: true,
+      barrierLabel: 'dismiss',
+      barrierColor: Colors.black.withValues(alpha: 0.28),
+      transitionDuration: const Duration(milliseconds: 160),
+      pageBuilder: (
+        BuildContext ctx,
+        Animation<double> animation,
+        Animation<double> secondaryAnimation,
+      ) {
+        return _AppTipDialog(
+          message: message,
+          duration: duration,
+          autoDismiss: autoDismiss,
+        );
+      },
+      transitionBuilder: (
+        BuildContext ctx,
+        Animation<double> animation,
+        Animation<double> secondaryAnimation,
+        Widget child,
+      ) {
+        final Animation<double> curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+        );
+        return FadeTransition(
+          opacity: curved,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.94, end: 1).animate(curved),
+            child: child,
+          ),
+        );
+      },
+    );
+  }
+
+  /// 居中提示，带一个操作按钮（替代带 Action 的 SnackBar）。
+  static Future<void> tipWithAction(
+    BuildContext context, {
+    required String message,
+    required String actionLabel,
+    required VoidCallback onAction,
+    String dismissLabel = '知道了',
+  }) {
+    return showDialog<void>(
+      context: context,
+      useRootNavigator: true,
+      builder: (BuildContext ctx) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppTheme.dialogRadius),
+          ),
+          content: Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(message),
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              style: _secondaryButtonStyle,
+              child: Text(dismissLabel),
+            ),
+            FilledButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                onAction();
+              },
               style: _primaryButtonStyle,
               child: Text(actionLabel),
             ),
@@ -334,6 +423,86 @@ abstract final class AppDialogs {
           ),
         );
       },
+    );
+  }
+}
+
+class _AppTipDialog extends StatefulWidget {
+  const _AppTipDialog({
+    required this.message,
+    required this.duration,
+    required this.autoDismiss,
+  });
+
+  final String message;
+  final Duration duration;
+  final bool autoDismiss;
+
+  @override
+  State<_AppTipDialog> createState() => _AppTipDialogState();
+}
+
+class _AppTipDialogState extends State<_AppTipDialog> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.autoDismiss) {
+      Future<void>.delayed(widget.duration, () {
+        if (mounted) {
+          Navigator.of(context).maybePop();
+        }
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Material(
+        color: Colors.transparent,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 320),
+          child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 36),
+            padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(AppTheme.dialogRadius),
+              boxShadow: const <BoxShadow>[
+                BoxShadow(
+                  color: Color(0x33000000),
+                  blurRadius: 24,
+                  offset: Offset(0, 8),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(
+                  widget.message,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    height: 1.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.title,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: () => Navigator.of(context).maybePop(),
+                    style: AppDialogs.primaryButtonStyle,
+                    child: const Text('知道了'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

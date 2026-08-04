@@ -184,9 +184,7 @@ class _MyProfilePageState extends State<MyProfilePage> {
                   const Spacer(),
                   IconButton(
                     onPressed: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('设置（示例）')),
-                      );
+                      AppDialogs.tip(context, '设置（示例）');
                     },
                     icon: Icon(Icons.settings_outlined, color: Colors.grey.shade800),
                   ),

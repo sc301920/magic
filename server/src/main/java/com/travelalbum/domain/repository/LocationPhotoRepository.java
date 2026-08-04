@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -21,6 +22,14 @@ public interface LocationPhotoRepository extends JpaRepository<LocationPhoto, UU
     long countByUser_IdAndDeletedAtIsNull(UUID userId);
 
     long countByLocation_IdAndDeletedAtIsNull(UUID locationId);
+
+    @Query("""
+            SELECT p.location.id, COUNT(p.id)
+            FROM LocationPhoto p
+            WHERE p.deletedAt IS NULL AND p.location.id IN :locationIds
+            GROUP BY p.location.id
+            """)
+    List<Object[]> countGroupedByLocationIds(@Param("locationIds") Collection<UUID> locationIds);
 
     Optional<LocationPhoto> findByIdAndUser_IdAndDeletedAtIsNull(UUID id, UUID userId);
 }

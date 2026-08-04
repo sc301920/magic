@@ -29,7 +29,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -104,8 +106,12 @@ public class LocationService {
                 rangeEnd,
                 keyword != null ? keyword.trim() : null,
                 PageRequest.of(page, pageSize));
+        Map<UUID, Integer> photoCounts = photoCountsByLocationIds(
+                result.getContent().stream().map(Location::getId).toList());
         return new LocationPageResponse(
-                result.getContent().stream().map(this::toSummary).toList(),
+                result.getContent().stream()
+                        .map(location -> toSummary(location, photoCounts))
+                        .toList(),
                 page,
                 pageSize,
                 result.getTotalElements(),
@@ -116,12 +122,14 @@ public class LocationService {
     public VisitedOverviewResponse getVisitedOverview(UUID userId, String status) {
         validateStatus(status);
         List<Location> all = locationRepository.findAllByUserAndStatus(userId, status);
+        Map<UUID, Integer> photoCounts = photoCountsByLocationIds(
+                all.stream().map(Location::getId).toList());
         int cityCount = all.size();
         int photoCount = 0;
         int totalVisitDays = 0;
         Map<Integer, int[]> yearStats = new LinkedHashMap<>();
         for (Location location : all) {
-            int photos = (int) photoRepository.countByLocation_IdAndDeletedAtIsNull(location.getId());
+            int photos = photoCounts.getOrDefault(location.getId(), 0);
             photoCount += photos;
             Integer days = computeVisitDays(location.getVisitStartDate(), location.getVisitEndDate());
             totalVisitDays += days != null ? days : 0;
@@ -148,8 +156,11 @@ public class LocationService {
             throw new ApiException("validation_error", "status 须为 visited/wishlist", HttpStatus.BAD_REQUEST);
         }
         String filter = (status == null || status.isBlank()) ? null : status;
-        return locationRepository.findByUserAndStatus(userId, filter).stream()
-                .map(this::toSummary)
+        List<Location> locations = locationRepository.findByUserAndStatus(userId, filter);
+        Map<UUID, Integer> photoCounts = photoCountsByLocationIds(
+                locations.stream().map(Location::getId).toList());
+        return locations.stream()
+                .map(location -> toSummary(location, photoCounts))
                 .toList();
     }
 
@@ -351,7 +362,14 @@ public class LocationService {
     }
 
     private LocationSummaryResponse toSummary(Location location) {
-        long photoCount = photoRepository.countByLocation_IdAndDeletedAtIsNull(location.getId());
+        return toSummary(
+                location,
+                Map.of(location.getId(),
+                        (int) photoRepository.countByLocation_IdAndDeletedAtIsNull(location.getId())));
+    }
+
+    private LocationSummaryResponse toSummary(Location location, Map<UUID, Integer> photoCounts) {
+        int photoCount = photoCounts.getOrDefault(location.getId(), 0);
         return new LocationSummaryResponse(
                 location.getId().toString(),
                 location.getName(),
@@ -360,11 +378,25 @@ public class LocationService {
                 location.getStatus(),
                 location.getAdcodePrefix(),
                 computeVisitDays(location.getVisitStartDate(), location.getVisitEndDate()),
-                (int) photoCount,
+                photoCount,
                 location.getSortOrder(),
                 location.getVisitStartDate(),
                 location.getVisitEndDate()
         );
+    }
+
+    private Map<UUID, Integer> photoCountsByLocationIds(Collection<UUID> locationIds) {
+        Map<UUID, Integer> counts = new HashMap<>();
+        if (locationIds == null || locationIds.isEmpty()) {
+            return counts;
+        }
+        for (Object[] row : photoRepository.countGroupedByLocationIds(locationIds)) {
+            if (row == null || row.length < 2 || row[0] == null || row[1] == null) {
+                continue;
+            }
+            counts.put((UUID) row[0], ((Number) row[1]).intValue());
+        }
+        return counts;
     }
 
     private LocationDetailResponse toDetail(Location location) {
@@ -418,7 +450,8 @@ public class LocationService {
         String tier = userSubscriptionRepository.findByUser_Id(userId)
                 .map(UserSubscriptionEntity::getTier)
                 .orElse("free");
-        SubscriptionPlanEntity plan = planRepository.findById(tier).orElse(null);
+        SubscriptionPlanEntity plan = planRepository.findById(tier)
+                .orElseGet(() -> planRepository.findById("free").orElse(null));
         if (plan == null || plan.getMaxPhotosPerLocation() == null) {
             return;
         }
