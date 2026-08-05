@@ -23,7 +23,7 @@ class TravelMapView extends StatefulWidget {
   const TravelMapView({
     super.key,
     required this.camera,
-    required this.routePoints,
+    required this.routeSegments,
     required this.routeAnimation,
     required this.showRoute,
     required this.onMapTap,
@@ -33,7 +33,7 @@ class TravelMapView extends StatefulWidget {
   });
 
   final HomeMapCameraController camera;
-  final List<LatLng> routePoints;
+  final List<List<LatLng>> routeSegments;
   final Animation<double>? routeAnimation;
   final bool showRoute;
   final ValueChanged<MapTapEvent> onMapTap;
@@ -64,16 +64,14 @@ class _TravelMapViewState extends State<TravelMapView> {
       oldWidget.routeAnimation?.removeListener(_onRouteAnimationTick);
       widget.routeAnimation?.addListener(_onRouteAnimationTick);
     }
-    // 路线开关或完整路径变化时，立即同步一帧
     if (oldWidget.showRoute != widget.showRoute ||
-        oldWidget.routePoints != widget.routePoints) {
+        oldWidget.routeSegments != widget.routeSegments) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
           _pushWebRoute(force: true);
         }
       });
     }
-    // 场景（点亮多边形）更新会清掉折线，下一帧补回路线
     if (oldWidget.litAdcodes != widget.litAdcodes ||
         oldWidget.litPolygons != widget.litPolygons) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -119,30 +117,31 @@ class _TravelMapViewState extends State<TravelMapView> {
     if (!widget.showRoute) {
       return const <Map<String, dynamic>>[];
     }
-    final List<LatLng> points = _animatedRoutePoints();
-    if (points.length < 2) {
-      return const <Map<String, dynamic>>[];
-    }
-    final List<List<double>> path = points
-        .map((LatLng p) => <double>[p.longitude, p.latitude])
-        .toList(growable: false);
-    return <Map<String, dynamic>>[
-      <String, dynamic>{
+    final List<Map<String, dynamic>> lines = <Map<String, dynamic>>[];
+    for (final List<LatLng> segment in _animatedRouteSegments()) {
+      if (segment.length < 2) {
+        continue;
+      }
+      final List<List<double>> path = segment
+          .map((LatLng p) => <double>[p.longitude, p.latitude])
+          .toList(growable: false);
+      lines.add(<String, dynamic>{
         'path': path,
-        'strokeColor': '#1E88E5',
-        'strokeWeight': 7,
-        'strokeOpacity': 0.22,
+        'strokeColor': TravelRouteStyle.hexLine,
+        'strokeWeight': TravelRouteStyle.glowWidth,
+        'strokeOpacity': TravelRouteStyle.webGlowOpacity,
         'zIndex': 110,
-      },
-      <String, dynamic>{
+      });
+      lines.add(<String, dynamic>{
         'path': path,
-        'strokeColor': '#1E88E5',
-        'strokeWeight': 4,
-        'strokeOpacity': 1,
-        'showDir': true,
+        'strokeColor': TravelRouteStyle.hexLine,
+        'strokeWeight': TravelRouteStyle.lineWidth,
+        'strokeOpacity': TravelRouteStyle.webLineOpacity,
+        'showDir': false,
         'zIndex': 120,
-      },
-    ];
+      });
+    }
+    return lines;
   }
 
   void _initAmapIfNeeded(BuildContext context) {
@@ -157,28 +156,28 @@ class _TravelMapViewState extends State<TravelMapView> {
     _amapInitialized = true;
   }
 
-  List<LatLng> _animatedRoutePoints() {
+  List<List<LatLng>> _animatedRouteSegments() {
     if (widget.routeAnimation == null) {
-      return widget.routePoints;
+      return widget.routeSegments;
     }
-    return TravelMapRouteOverlayBuilder.visibleRoutePoints(
-      widget.routePoints,
+    return TravelMapRouteOverlayBuilder.visibleRouteSegments(
+      widget.routeSegments,
       widget.routeAnimation!.value,
     );
   }
 
   TravelMapOverlayBundle _routeOverlay() {
     return TravelMapRouteOverlayBuilder(
-      routePoints: _animatedRoutePoints(),
+      routeSegments: _animatedRouteSegments(),
       showRoute: widget.showRoute,
       litPolygons: widget.litPolygons,
     ).build();
   }
 
-  /// Web 场景带完整路线作兜底；动画帧仍走 updatePolylines，避免每帧重建多边形。
   AmapWebScene _webSceneBuilder() {
     return AmapWebLightSceneBuilder(
-      routePoints: widget.showRoute ? widget.routePoints : const <LatLng>[],
+      routeSegments:
+          widget.showRoute ? widget.routeSegments : const <List<LatLng>>[],
       showRoute: widget.showRoute,
       litAdcodes: widget.litAdcodes,
       litPolygons: widget.litPolygons,
@@ -248,7 +247,29 @@ class _TravelMapViewState extends State<TravelMapView> {
   }
 
   Widget _buildFlutterMapFallback() {
-    final List<LatLng> route = _animatedRoutePoints();
+    final List<List<LatLng>> segments = _animatedRouteSegments();
+    final List<fm.Polyline> lines = <fm.Polyline>[];
+    if (widget.showRoute) {
+      for (final List<LatLng> route in segments) {
+        if (route.length < 2) {
+          continue;
+        }
+        lines.add(
+          fm.Polyline(
+            points: route,
+            strokeWidth: TravelRouteStyle.glowWidth,
+            color: TravelRouteStyle.glow,
+          ),
+        );
+        lines.add(
+          fm.Polyline(
+            points: route,
+            strokeWidth: TravelRouteStyle.lineWidth,
+            color: TravelRouteStyle.line,
+          ),
+        );
+      }
+    }
     return fm.FlutterMap(
       mapController: _flutterMapController,
       options: fm.MapOptions(
@@ -298,21 +319,7 @@ class _TravelMapViewState extends State<TravelMapView> {
                 )
                 .toList(growable: false),
           ),
-        if (widget.showRoute && route.length >= 2)
-          fm.PolylineLayer(
-            polylines: <fm.Polyline>[
-              fm.Polyline(
-                points: route,
-                strokeWidth: 7,
-                color: const Color(0x332196F3),
-              ),
-              fm.Polyline(
-                points: route,
-                strokeWidth: 4,
-                color: const Color(0xFF1E88E5),
-              ),
-            ],
-          ),
+        if (lines.isNotEmpty) fm.PolylineLayer(polylines: lines),
       ],
     );
   }

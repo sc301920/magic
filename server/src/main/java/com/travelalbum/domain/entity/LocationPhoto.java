@@ -64,6 +64,9 @@ public class LocationPhoto {
     @Column(name = "moderation_reason", length = 255)
     private String moderationReason;
 
+    @Column(name = "moderation_risk_level", length = 16)
+    private String moderationRiskLevel;
+
     public UUID getId() { return id; }
     public Location getLocation() { return location; }
     public void setLocation(Location location) { this.location = location; }
@@ -92,4 +95,6 @@ public class LocationPhoto {
     public void setModerationStatus(String moderationStatus) { this.moderationStatus = moderationStatus; }
     public String getModerationReason() { return moderationReason; }
     public void setModerationReason(String moderationReason) { this.moderationReason = moderationReason; }
+    public String getModerationRiskLevel() { return moderationRiskLevel; }
+    public void setModerationRiskLevel(String moderationRiskLevel) { this.moderationRiskLevel = moderationRiskLevel; }
 }

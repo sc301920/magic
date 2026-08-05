@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/city_icon_assets.dart';
 import '../data/city_recommend_catalog.dart';
 import '../models/travel_city.dart';
+import '../services/ai_city_recommend_api.dart';
 import '../services/city_recommend_service.dart';
 import '../services/location_service.dart';
 import '../utils/auth_gate.dart';
@@ -35,36 +36,81 @@ class AiCityRecommendDetailPage extends StatefulWidget {
 }
 
 class _AiCityRecommendDetailPageState extends State<AiCityRecommendDetailPage> {
-  static const CityRecommendService _service = CityRecommendService();
   late CityRecommendation _item;
   bool _saving = false;
+  bool _swapping = false;
+  bool _added = false;
 
   @override
   void initState() {
     super.initState();
     _item = widget.recommendation;
+    _added = _isInWishlist(_item.cityName) || _item.fromWishlist;
+  }
+
+  bool _isInWishlist(String cityName) {
+    final TravelCity? existing = LocationService.instance.findByName(
+      cityName,
+      status: 'wishlist',
+    );
+    return existing != null;
   }
 
   Future<void> _swap() async {
-    final CityRecommendation? next = _service.replaceSlot(
-      slot: _item.slot,
-      current: <CityRecommendation>[
-        ...widget.siblings
-            .where((CityRecommendation e) => e.cityName != _item.cityName),
-        _item,
-      ],
-      visited: widget.visited,
-      wishlist: widget.wishlist,
-    );
-    if (next == null) {
-      AppDialogs.tip(context, '暂时没有更多可替换的城市');
+    if (_swapping) {
       return;
     }
-    setState(() => _item = next);
+    setState(() => _swapping = true);
+    try {
+      final CityRecommendation? next =
+          await AiCityRecommendApi.instance.replaceSlot(
+        slot: _item.slot,
+        current: <CityRecommendation>[
+          ...widget.siblings
+              .where((CityRecommendation e) => e.cityName != _item.cityName),
+          _item,
+        ],
+        visited: widget.visited,
+        wishlist: widget.wishlist,
+      );
+      if (!mounted) {
+        return;
+      }
+      if (next == null) {
+        AppDialogs.tip(context, '暂时没有更多可替换的城市');
+        return;
+      }
+      setState(() {
+        _item = next;
+        _added = _isInWishlist(next.cityName) || next.fromWishlist;
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _swapping = false);
+      }
+    }
+  }
+
+  CityRecommendation get _resultItem {
+    if (!_added || _item.fromWishlist) {
+      return _item;
+    }
+    return CityRecommendation(
+      profile: _item.profile,
+      slot: _item.slot,
+      matchPercent: _item.matchPercent,
+      headline: _item.headline,
+      subtitle: _item.subtitle,
+      bottomTag: _item.bottomTag,
+      reasonSpans: _item.reasonSpans,
+      fromWishlist: true,
+      matchedThemes: _item.matchedThemes,
+      visitedRefs: _item.visitedRefs,
+    );
   }
 
   Future<void> _addToPlan() async {
-    if (_saving) {
+    if (_saving || _added) {
       return;
     }
     if (!await AuthGate.requireLogin(context)) {
@@ -72,16 +118,12 @@ class _AiCityRecommendDetailPageState extends State<AiCityRecommendDetailPage> {
     }
     setState(() => _saving = true);
     try {
-      final TravelCity? existing = LocationService.instance.findByName(
-        _item.profile.name,
-        status: 'wishlist',
-      );
-      if (existing != null) {
+      if (_isInWishlist(_item.profile.name)) {
         if (!mounted) {
           return;
         }
+        setState(() => _added = true);
         AppDialogs.tip(context, '「${_item.profile.name}」已在想去清单');
-        Navigator.of(context).pop(_item);
         return;
       }
       await LocationService.instance.create(
@@ -93,8 +135,8 @@ class _AiCityRecommendDetailPageState extends State<AiCityRecommendDetailPage> {
       if (!mounted) {
         return;
       }
-      AppDialogs.tip(context, '已加入想去「${_item.profile.name}」');
-      Navigator.of(context).pop(_item);
+      setState(() => _added = true);
+      AppDialogs.tip(context, '已成功加入想去清单');
     } on LocationException catch (e) {
       if (!mounted) {
         return;
@@ -112,7 +154,15 @@ class _AiCityRecommendDetailPageState extends State<AiCityRecommendDetailPage> {
     final RecommendCityProfile p = _item.profile;
     final String? icon = cityIconAssetPathForName(_item.cityName);
 
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (bool didPop, Object? result) {
+        if (didPop) {
+          return;
+        }
+        Navigator.of(context).pop(_resultItem);
+      },
+      child: Scaffold(
       backgroundColor: AiCityRecommendDetailPage.pageBg,
       body: Column(
         children: <Widget>[
@@ -132,7 +182,7 @@ class _AiCityRecommendDetailPageState extends State<AiCityRecommendDetailPage> {
                         elevation: 0.5,
                         child: InkWell(
                           customBorder: const CircleBorder(),
-                          onTap: () => Navigator.of(context).pop(_item),
+                          onTap: () => Navigator.of(context).pop(_resultItem),
                           child: const SizedBox(
                             width: 40,
                             height: 40,
@@ -181,12 +231,6 @@ class _AiCityRecommendDetailPageState extends State<AiCityRecommendDetailPage> {
                                 icon: Icons.schedule_rounded,
                                 value: '${p.minDays}-${p.maxDays} 天',
                                 desc: '建议深度体验的游玩时长',
-                              ),
-                              const SizedBox(height: 14),
-                              _OverviewRow(
-                                icon: Icons.account_balance_wallet_outlined,
-                                value: '¥${p.budgetMin} - ${p.budgetMax}',
-                                desc: '预估人均花费（不含大交通）',
                               ),
                             ],
                           ),
@@ -277,9 +321,15 @@ class _AiCityRecommendDetailPageState extends State<AiCityRecommendDetailPage> {
                 children: <Widget>[
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: _swap,
-                      icon: const Icon(Icons.refresh_rounded),
-                      label: const Text('换一个'),
+                      onPressed: _swapping ? null : _swap,
+                      icon: _swapping
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.refresh_rounded),
+                      label: Text(_swapping ? '更换中…' : '换一个'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AiCityRecommendDetailPage.primary,
                         side: const BorderSide(
@@ -296,7 +346,7 @@ class _AiCityRecommendDetailPageState extends State<AiCityRecommendDetailPage> {
                   Expanded(
                     flex: 2,
                     child: FilledButton.icon(
-                      onPressed: _saving ? null : _addToPlan,
+                      onPressed: (_saving || _added) ? null : _addToPlan,
                       icon: _saving
                           ? const SizedBox(
                               width: 18,
@@ -306,11 +356,25 @@ class _AiCityRecommendDetailPageState extends State<AiCityRecommendDetailPage> {
                                 color: Colors.white,
                               ),
                             )
-                          : const Icon(Icons.add_location_alt_outlined),
-                      label: Text(_saving ? '加入中…' : '加入计划'),
+                          : Icon(
+                              _added
+                                  ? Icons.check_rounded
+                                  : Icons.add_location_alt_outlined,
+                            ),
+                      label: Text(
+                        _saving
+                            ? '加入中…'
+                            : (_added ? '已添加' : '加入想去'),
+                      ),
                       style: FilledButton.styleFrom(
-                        backgroundColor: AiCityRecommendDetailPage.primary,
+                        backgroundColor: _added
+                            ? const Color(0xFF8A94A0)
+                            : AiCityRecommendDetailPage.primary,
+                        disabledBackgroundColor: _added
+                            ? const Color(0xFFB0B8C0)
+                            : null,
                         foregroundColor: Colors.white,
+                        disabledForegroundColor: Colors.white,
                         minimumSize: const Size.fromHeight(50),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(28),
@@ -324,6 +388,7 @@ class _AiCityRecommendDetailPageState extends State<AiCityRecommendDetailPage> {
           ),
         ],
       ),
+    ),
     );
   }
 

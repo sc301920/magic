@@ -68,7 +68,7 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
   /// 成就按累计点亮城市数计算（不受年份筛选影响）。
   int get _achievementCityCount {
     if (_isGuestPreview) {
-      return _sortedDemoCities().length;
+      return TravelCity.demoVisited.length;
     }
     return _overview?.cityCount ?? 0;
   }
@@ -78,7 +78,27 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
     super.initState();
     _scrollController.addListener(_onScroll);
     _auth.addListener(_onAuthChanged);
+    // 先用首页已缓存的足迹填一屏，避免进入时空白→转圈→内容的闪烁
+    _seedFromLocalCache();
     _reload(reset: true);
+  }
+
+  /// 首屏同步填充：登录用 LocationService 缓存，游客用演示数据。
+  void _seedFromLocalCache() {
+    final List<TravelCity> all = _sortedCities(
+      _isGuestPreview ? TravelCity.demoVisited : _locations.displayVisited,
+    );
+    if (all.isEmpty) {
+      return;
+    }
+    final List<TravelCity> filtered = _filterCities(all);
+    _overview = VisitedOverview.fromCities(all);
+    final int end = math.min(_pageSize, filtered.length);
+    _items
+      ..clear()
+      ..addAll(filtered.take(end));
+    _hasMore = end < filtered.length;
+    _page = 0;
   }
 
   @override
@@ -106,9 +126,8 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
     }
   }
 
-  List<TravelCity> _sortedDemoCities() {
-    final List<TravelCity> all =
-        List<TravelCity>.from(TravelCity.demoVisited);
+  List<TravelCity> _sortedCities(Iterable<TravelCity> source) {
+    final List<TravelCity> all = List<TravelCity>.from(source);
     all.sort((TravelCity a, TravelCity b) {
       final DateTime? da = a.visitStartDate;
       final DateTime? db = b.visitStartDate;
@@ -126,7 +145,7 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
     return all;
   }
 
-  List<TravelCity> _filterDemoCities(List<TravelCity> source) {
+  List<TravelCity> _filterCities(List<TravelCity> source) {
     return source.where((TravelCity city) {
       final DateTime? d = city.visitStartDate;
       if (_filterYear != null && (d == null || d.year != _filterYear)) {
@@ -147,24 +166,30 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
     if (_loading) {
       return;
     }
-    setState(() {
+    // 已有内容时不先清空，等新数据到位再一次性替换，避免闪白/闪转圈
+    final bool hadContent = _items.isNotEmpty || _overview != null;
+    if (hadContent) {
       _loading = true;
       _error = null;
       if (reset) {
         _page = 0;
-        _items.clear();
-        _hasMore = true;
-        // 年份/搜索切换时保留总览，避免上方卡片闪烁消失
-        if (refreshOverview) {
-          _overview = null;
-        }
       }
-    });
+    } else {
+      setState(() {
+        _loading = true;
+        _error = null;
+        if (reset) {
+          _page = 0;
+          _hasMore = true;
+        }
+      });
+    }
 
     try {
       if (_isGuestPreview) {
-        final List<TravelCity> allDemo = _sortedDemoCities();
-        final List<TravelCity> demo = _filterDemoCities(allDemo);
+        final List<TravelCity> allDemo =
+            _sortedCities(TravelCity.demoVisited);
+        final List<TravelCity> demo = _filterCities(allDemo);
         // 总览按全部足迹统计，不受当前筛选影响
         final VisitedOverview overview = VisitedOverview.fromCities(allDemo);
         final int end = math.min(_pageSize, demo.length);
@@ -173,9 +198,12 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
         }
         setState(() {
           _overview = overview;
-          _items.addAll(demo.take(end));
+          _items
+            ..clear()
+            ..addAll(demo.take(end));
           _hasMore = end < demo.length;
           _page = 0;
+          _loading = false;
         });
         return;
       }
@@ -195,9 +223,12 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
       }
       setState(() {
         _overview = overview;
-        _items.addAll(page.items);
+        _items
+          ..clear()
+          ..addAll(page.items);
         _hasMore = page.hasMore;
         _page = 0;
+        _loading = false;
       });
       await _hydrateTimelineDetails();
     } on LocationException catch (e) {
@@ -206,9 +237,10 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
       }
       setState(() {
         _error = e.message;
+        _loading = false;
       });
     } finally {
-      if (mounted) {
+      if (mounted && _loading) {
         setState(() {
           _loading = false;
         });
@@ -227,7 +259,8 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
     try {
       final int nextPage = _page + 1;
       if (_isGuestPreview) {
-        final List<TravelCity> demo = _filterDemoCities(_sortedDemoCities());
+        final List<TravelCity> demo =
+            _filterCities(_sortedCities(TravelCity.demoVisited));
         final int start = nextPage * _pageSize;
         if (start >= demo.length) {
           if (!mounted) {
@@ -1695,9 +1728,21 @@ class _FootprintPhotoThumb extends StatelessWidget {
       image = Image.network(
         ApiConfig.uri(photo!.url).toString(),
         fit: BoxFit.cover,
+        gaplessPlayback: true,
         headers: <String, String>{
           if (accessToken != null && accessToken!.isNotEmpty)
             'Authorization': 'Bearer $accessToken',
+        },
+        frameBuilder: (
+          BuildContext context,
+          Widget child,
+          int? frame,
+          bool wasSynchronouslyLoaded,
+        ) {
+          if (wasSynchronouslyLoaded || frame != null) {
+            return child;
+          }
+          return _placeholder();
         },
         errorBuilder: (_, __, ___) => _placeholder(),
       );

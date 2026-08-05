@@ -55,7 +55,7 @@ class _HomeMapPageState extends State<HomeMapPage>
     with SingleTickerProviderStateMixin {
   final HomeMapCameraController _mapCamera = HomeMapCameraController();
   late final AnimationController _routeAnimationController;
-  List<LatLng> _animatedRoutePoints = <LatLng>[];
+  List<List<LatLng>> _animatedRouteSegments = <List<LatLng>>[];
   static const Map<String, String> _provinceNamesByCodePrefix =
       <String, String>{
     '11': '北京市',
@@ -108,6 +108,8 @@ class _HomeMapPageState extends State<HomeMapPage>
   bool _autoLightChecked = false;
   bool _autoLightInFlight = false;
   bool _wishlistSheetOpen = false;
+  /// 专注模式：隐藏底部旅行总览 + AI 推荐，只留导航栏。
+  bool _focusMode = false;
   /// 首页首次进入的骨架屏（地理数据 + 地点同步就绪后淡出）。
   bool _showHomeSkeleton = true;
   bool _homeSkeletonMounted = true;
@@ -309,7 +311,7 @@ class _HomeMapPageState extends State<HomeMapPage>
     }
   }
 
-  /// 轨迹线排序：visitStartDate 升序；无日期排最后，按城市名。
+  /// 轨迹线排序：有日期按 visitStartDate 升序；无日期排最后，按城市名。
   List<TravelCity> _citiesSortedForRoute(List<TravelCity> cities) {
     final List<TravelCity> withDate = cities
         .where((TravelCity c) => c.visitStartDate != null)
@@ -325,13 +327,18 @@ class _HomeMapPageState extends State<HomeMapPage>
 
   void _refreshRoutePoints() {
     final List<TravelCity> ordered = _citiesSortedForRoute(_visitedCities);
-    _animatedRoutePoints = buildCurvedRoute(
-        ordered.map((TravelCity e) => e.coordinate).toList());
+    final List<LatLng> points = buildCurvedRoute(
+      ordered.map((TravelCity e) => e.coordinate).toList(),
+    );
+    _animatedRouteSegments = points.length >= 2
+        ? <List<LatLng>>[points]
+        : <List<LatLng>>[];
     _replayRouteAnimation();
   }
 
   void _replayRouteAnimation() {
-    if (!_showRoute || _animatedRoutePoints.length < 2) {
+    if (!_showRoute ||
+        !_animatedRouteSegments.any((List<LatLng> s) => s.length >= 2)) {
       if (_routeAnimationController.value != 1) {
         _routeAnimationController.value = 1;
       }
@@ -387,7 +394,7 @@ class _HomeMapPageState extends State<HomeMapPage>
           Positioned.fill(
             child: TravelMapView(
               camera: _mapCamera,
-              routePoints: _animatedRoutePoints,
+              routeSegments: _animatedRouteSegments,
               routeAnimation: _routeAnimationController,
               showRoute: _showRoute,
               litAdcodes: litAdcodes,
@@ -430,7 +437,9 @@ class _HomeMapPageState extends State<HomeMapPage>
             child: Center(
               child: HomeMapToolsRail(
                 showRoute: _showRoute,
+                focusMode: _focusMode,
                 onToggleRoute: _toggleRouteVisibility,
+                onToggleFocus: () => setState(() => _focusMode = !_focusMode),
                 onResetView: _resetMapView,
                 onFocusMyLocation: _focusOnMyLocation,
                 onSimulateLightAtMapCenter: useAmapWebView
@@ -445,6 +454,7 @@ class _HomeMapPageState extends State<HomeMapPage>
             bottom: 0,
             child: _HomeBottomDock(
               visitedCities: displayVisitedCities,
+              showOverview: !_focusMode,
               onFeaturedCityTap: _openCityDetail,
               onAddTap: _showAddVisitedCityDialog,
               onFootprintTap: _openVisitedCitiesPage,
@@ -1159,6 +1169,11 @@ class _HomeMapPageState extends State<HomeMapPage>
   }
 
   void _handleMapTap(MapTapEvent event) {
+    if (_isTaiwanMapTap(event)) {
+      _showTaiwanUnsupportedTip();
+      return;
+    }
+
     if (useAmapWebView) {
       final String? cityName = _resolveWebCityTapName(event);
       if (cityName != null) {
@@ -1213,6 +1228,55 @@ class _HomeMapPageState extends State<HomeMapPage>
     if (region != null) {
       _selectRegionThenShowSheet(region);
     }
+  }
+
+  /// 台湾省在 GeoJSON 仅有省级面、无地级市，点击需单独提示。
+  bool _isTaiwanMapTap(MapTapEvent event) {
+    final List<String?> nameHints = <String?>[
+      event.hotspotName,
+      event.regeocodeCity,
+      event.regeocodeProvince,
+      event.regeocodeDistrict,
+    ];
+    for (final String? raw in nameHints) {
+      if (_isTaiwanPlaceName(raw)) {
+        return true;
+      }
+    }
+    return _isPointInTaiwanProvince(event.point);
+  }
+
+  bool _isTaiwanPlaceName(String? raw) {
+    final String name = raw?.trim() ?? '';
+    if (name.isEmpty) {
+      return false;
+    }
+    return name.contains('台湾') || name.contains('台灣');
+  }
+
+  bool _isTaiwanAdcode(String? adcode) {
+    return adcode != null && adcode.startsWith('71');
+  }
+
+  bool _isPointInTaiwanProvince(LatLng point) {
+    for (final ChinaGeoRegion region in _chinaGeoPolygons) {
+      if (!_isTaiwanAdcode(region.adcode) || region.points.length < 3) {
+        continue;
+      }
+      if (geoPointInRing(point, region.points)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void _showTaiwanUnsupportedTip() {
+    AppDialogs.alert(
+      context,
+      title: '暂不支持台湾地区',
+      message: '当前版本暂不支持在台湾地区点亮城市或添加游记。\n\n'
+          '台湾是中国不可分割的一部分。我们会持续完善全国足迹能力，敬请期待。',
+    );
   }
 
   String? _resolveWebCityTapName(MapTapEvent event) {
@@ -1446,6 +1510,10 @@ class _HomeMapPageState extends State<HomeMapPage>
   }
 
   void _selectRegionThenShowSheet(ChinaGeoRegion region) {
+    if (_isTaiwanAdcode(region.adcode) || _isTaiwanPlaceName(region.name)) {
+      _showTaiwanUnsupportedTip();
+      return;
+    }
     _toggleSelectedCity(region);
     _showCityBottomSheet(_toTravelCity(region), delayToNextFrame: true);
   }
@@ -1724,10 +1792,11 @@ class _HomeMapPageState extends State<HomeMapPage>
   }
 }
 
-/// 底部：旅行摘要卡 + AI 推荐入口 + 悬浮导航栏。
+/// 底部：旅行总览（含 AI 推荐）+ 悬浮导航栏。
 class _HomeBottomDock extends StatelessWidget {
   const _HomeBottomDock({
     required this.visitedCities,
+    required this.showOverview,
     required this.onFeaturedCityTap,
     required this.onAddTap,
     required this.onFootprintTap,
@@ -1737,6 +1806,7 @@ class _HomeBottomDock extends StatelessWidget {
   });
 
   final List<TravelCity> visitedCities;
+  final bool showOverview;
   final ValueChanged<TravelCity> onFeaturedCityTap;
   final VoidCallback onAddTap;
   final VoidCallback onFootprintTap;
@@ -1754,26 +1824,26 @@ class _HomeBottomDock extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: _HomeMemorySummaryCard(
-            featuredCity: featured,
-            overview: overview,
-            onOverviewTap: onFootprintTap,
-            onTap: featured == null
-                ? null
-                : () => onFeaturedCityTap(featured),
-          ),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.bottomCenter,
+          child: showOverview
+              ? Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                  child: _HomeOverviewPanel(
+                    featuredCity: featured,
+                    overview: overview,
+                    visitedCount: visitedCities.length,
+                    onOverviewTap: onFootprintTap,
+                    onFeaturedTap: featured == null
+                        ? null
+                        : () => onFeaturedCityTap(featured),
+                    onAiRecommendTap: onAiRecommendTap,
+                  ),
+                )
+              : const SizedBox(width: double.infinity),
         ),
-        const SizedBox(height: 10),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: _AiNextStopEntry(
-            visitedCount: visitedCities.length,
-            onTap: onAiRecommendTap,
-          ),
-        ),
-        const SizedBox(height: 10),
         _HomeBottomNavBar(
           wishlistExpanded: wishlistActive,
           onWishlistTap: onWishlistTap,
@@ -1781,108 +1851,6 @@ class _HomeBottomDock extends StatelessWidget {
           onFootprintTap: onFootprintTap,
         ),
       ],
-    );
-  }
-}
-
-class _AiNextStopEntry extends StatelessWidget {
-  const _AiNextStopEntry({
-    required this.visitedCount,
-    required this.onTap,
-  });
-
-  final int visitedCount;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(18),
-      elevation: 0,
-      shadowColor: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: const Color(0xFFE8ECF0)),
-            boxShadow: const <BoxShadow>[
-              BoxShadow(
-                color: Color(0x0A000000),
-                blurRadius: 12,
-                offset: Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Row(
-            children: <Widget>[
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE8F2FB),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(
-                  Icons.auto_awesome,
-                  color: Color(0xFF21638D),
-                  size: 22,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    const Text(
-                      'AI 猜你下一站',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF1A1C1E),
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      visitedCount <= 0
-                          ? '告诉小游你的偏好，发现下一段旅程'
-                          : '根据你的 $visitedCount 座城市足迹推荐',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: Color(0xFF8A94A0),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE8EEF4),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: const Text(
-                  '3 推荐',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF6C737A),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 4),
-              const Icon(
-                Icons.chevron_right_rounded,
-                color: Color(0xFF9AA3AD),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
@@ -1924,18 +1892,23 @@ LocationPhoto? _coverPhotoFor(TravelCity city) {
   return city.photoItems.isNotEmpty ? city.photoItems.first : null;
 }
 
-class _HomeMemorySummaryCard extends StatelessWidget {
-  const _HomeMemorySummaryCard({
+/// 合并后的旅行总览：统计 + 最近旅行 + AI 推荐。
+class _HomeOverviewPanel extends StatelessWidget {
+  const _HomeOverviewPanel({
     required this.featuredCity,
     required this.overview,
+    required this.visitedCount,
     required this.onOverviewTap,
-    this.onTap,
+    required this.onAiRecommendTap,
+    this.onFeaturedTap,
   });
 
   final TravelCity? featuredCity;
   final VisitedOverview overview;
+  final int visitedCount;
   final VoidCallback onOverviewTap;
-  final VoidCallback? onTap;
+  final VoidCallback onAiRecommendTap;
+  final VoidCallback? onFeaturedTap;
 
   @override
   Widget build(BuildContext context) {
@@ -1961,8 +1934,7 @@ class _HomeMemorySummaryCard extends StatelessWidget {
             child: InkWell(
               onTap: onOverviewTap,
               child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(vertical: 18, horizontal: 8),
+                padding: const EdgeInsets.fromLTRB(8, 16, 8, 14),
                 child: IntrinsicHeight(
                   child: Row(
                     children: <Widget>[
@@ -2003,8 +1975,68 @@ class _HomeMemorySummaryCard extends StatelessWidget {
               ? const _RecentTripEmptyRow()
               : _RecentTripRow(
                   city: featuredCity!,
-                  onTap: onTap,
+                  onTap: onFeaturedTap,
                 ),
+          const Divider(height: 1, color: Color(0xFFE8EAED)),
+          Material(
+            color: Colors.transparent,
+            borderRadius:
+                const BorderRadius.vertical(bottom: Radius.circular(24)),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onAiRecommendTap,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 12, 14),
+                child: Row(
+                  children: <Widget>[
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE8F2FB),
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                      child: const Icon(
+                        Icons.auto_awesome,
+                        color: Color(0xFF21638D),
+                        size: 18,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          const Text(
+                            'AI 推荐下一站',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF1A1C1E),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            visitedCount <= 0
+                                ? '告诉小游你的偏好，发现下一段旅程'
+                                : '根据你的 $visitedCount 座城市足迹推荐',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFF8A94A0),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      color: Color(0xFF9AA3AD),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -2289,7 +2321,7 @@ class _HomeBottomNavBar extends StatelessWidget {
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
                           height: 1.2,
-                          color: Color(0xFF3E7FC2),
+                          color: Color(0xFF21638D),
                         ),
                       ),
                     ),
@@ -2313,46 +2345,49 @@ class _HomeBottomNavBar extends StatelessWidget {
             right: 0,
             bottom: _barHeight + bottomInset - _fabOverlap,
             child: Center(
-              child: Container(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: _fabRing),
-                  boxShadow: const <BoxShadow>[
-                    BoxShadow(
-                      color: Color(0x6645A3E8),
-                      blurRadius: 14,
-                      offset: Offset(0, 5),
-                    ),
-                  ],
-                ),
-                child: Material(
-                  elevation: 0,
-                  shadowColor: Colors.transparent,
-                  shape: const CircleBorder(),
-                  clipBehavior: Clip.antiAlias,
-                  child: Ink(
-                    decoration: const BoxDecoration(
+              child: Material(
+                color: Colors.transparent,
+                shape: const CircleBorder(),
+                child: InkWell(
+                  onTap: onAddTap,
+                  customBorder: const CircleBorder(),
+                  child: Container(
+                    width: _fabOuter,
+                    height: _fabOuter,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: <Color>[
-                          Color(0xFF8FD4FA),
-                          Color(0xFF3E7FC2),
-                        ],
-                      ),
-                    ),
-                    child: InkWell(
-                      onTap: onAddTap,
-                      customBorder: const CircleBorder(),
-                      child: const SizedBox(
-                        width: _fabSize,
-                        height: _fabSize,
-                        child: Icon(
-                          Icons.add_rounded,
-                          size: 32,
-                          color: Colors.white,
+                      color: Colors.white,
+                      boxShadow: const <BoxShadow>[
+                        BoxShadow(
+                          color: Color(0x1A000000),
+                          blurRadius: 16,
+                          spreadRadius: 1,
+                          offset: Offset(0, 6),
                         ),
+                        BoxShadow(
+                          color: Color(0x0F000000),
+                          blurRadius: 4,
+                          offset: Offset(0, 1),
+                        ),
+                      ],
+                    ),
+                    child: Container(
+                      width: _fabSize,
+                      height: _fabSize,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.white,
+                        border: Border.all(
+                          color: const Color(0xFFF0F2F5),
+                          width: 1,
+                        ),
+                      ),
+                      child: const Icon(
+                        Icons.add_rounded,
+                        size: 30,
+                        color: Color(0xFF21638D),
                       ),
                     ),
                   ),

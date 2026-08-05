@@ -1,14 +1,17 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../data/city_icon_assets.dart';
 import '../models/travel_city.dart';
+import '../services/ai_city_recommend_api.dart';
 import '../services/city_recommend_service.dart';
 import '../services/location_service.dart';
 import '../utils/auth_gate.dart';
+import '../widgets/ai_recommend_loading.dart';
 import '../widgets/app_dialogs.dart';
 import 'ai_city_recommend_detail_page.dart';
 
-/// AI 猜你下一站：三推荐位列表。
+/// AI 推荐下一站：三推荐位列表（DeepSeek-V4-Flash）。
 class AiCityRecommendPage extends StatefulWidget {
   const AiCityRecommendPage({
     super.key,
@@ -34,16 +37,50 @@ class AiCityRecommendPage extends StatefulWidget {
 }
 
 class _AiCityRecommendPageState extends State<AiCityRecommendPage> {
-  static const CityRecommendService _service = CityRecommendService();
-  late List<CityRecommendation> _items;
+  List<CityRecommendation> _items = <CityRecommendation>[];
+  bool _loading = true;
+  bool _usedFallback = false;
 
   @override
   void initState() {
     super.initState();
-    _items = _service.recommend(
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _usedFallback = false;
+    });
+    final List<CityRecommendation> localFallback =
+        const CityRecommendService().recommend(
       visited: widget.visited,
       wishlist: widget.wishlist,
     );
+    try {
+      final AiRecommendResult result =
+          await AiCityRecommendApi.instance.recommend(
+        visited: widget.visited,
+        wishlist: widget.wishlist,
+      );
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _items = result.items;
+        _loading = false;
+        _usedFallback = !result.fromAi;
+      });
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _items = localFallback;
+        _loading = false;
+        _usedFallback = true;
+      });
+    }
   }
 
   Future<void> _openDetail(CityRecommendation item, int index) async {
@@ -119,79 +156,104 @@ class _AiCityRecommendPageState extends State<AiCityRecommendPage> {
           ),
         ),
         centerTitle: true,
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              const Icon(
-                Icons.auto_awesome,
-                color: AiCityRecommendPage.primary,
-                size: 22,
-              ),
-              const SizedBox(width: 8),
-              const Expanded(
-                child: Text(
-                  'AI 猜你下一站',
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF1A1C1E),
-                  ),
-                ),
-              ),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE8EEF4),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  '${_items.length} 推荐',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AiCityRecommendPage.muted,
-                  ),
-                ),
-              ),
-            ],
+        actions: <Widget>[
+          IconButton(
+            tooltip: '重新推荐',
+            onPressed: _loading ? null : _load,
+            icon: const Icon(Icons.refresh_rounded),
           ),
-          const SizedBox(height: 8),
-          Text(
-            widget.visited.isEmpty
-                ? '先从热门风格里挑一座，开启你的下一站。'
-                : '根据你的 ${widget.visited.length} 座城市足迹，为你发现下一段旅程。',
-            style: const TextStyle(
-              fontSize: 13,
-              color: AiCityRecommendPage.muted,
-              height: 1.4,
-            ),
-          ),
-          const SizedBox(height: 18),
-          if (_items.isEmpty)
-            const Padding(
-              padding: EdgeInsets.only(top: 48),
-              child: Center(
-                child: Text(
-                  '暂时没有可推荐的城市，去点亮更多足迹后再来看看吧。',
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            )
-          else
-            for (int i = 0; i < _items.length; i++) ...<Widget>[
-              if (i > 0) const SizedBox(height: 12),
-              _RecommendCard(
-                item: _items[i],
-                onTap: () => _openDetail(_items[i], i),
-                onAdd: () => _addToPlan(_items[i]),
-              ),
-            ],
         ],
       ),
+      body: _loading
+          ? const AiRecommendLoadingView(
+              primary: AiCityRecommendPage.primary,
+              navy: AiCityRecommendPage.navy,
+              muted: AiCityRecommendPage.muted,
+            )
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    const Icon(
+                      Icons.auto_awesome,
+                      color: AiCityRecommendPage.primary,
+                      size: 22,
+                    ),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        'AI 推荐下一站',
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF1A1C1E),
+                        ),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE8EEF4),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '${_items.length} 推荐',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AiCityRecommendPage.muted,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  widget.visited.isEmpty
+                      ? '先从热门风格里挑一座，开启你的下一站。'
+                      : '根据你的 ${widget.visited.length} 座城市足迹，由 AI 助手为你发现下一段旅程。',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: AiCityRecommendPage.muted,
+                    height: 1.4,
+                  ),
+                ),
+                if (kDebugMode && _usedFallback) ...<Widget>[
+                  const SizedBox(height: 12),
+                  const Text(
+                    'AI 暂不可用，已使用本地规则推荐。',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AiCityRecommendPage.muted,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 18),
+                if (_items.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 48),
+                    child: Center(
+                      child: Text(
+                        '暂时没有可推荐的城市，去点亮更多足迹后再来看看吧。',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  )
+                else
+                  for (int i = 0; i < _items.length; i++) ...<Widget>[
+                    if (i > 0) const SizedBox(height: 12),
+                    _RecommendCard(
+                      item: _items[i],
+                      onTap: () => _openDetail(_items[i], i),
+                      onAdd: () => _addToPlan(_items[i]),
+                    ),
+                  ],
+              ],
+            ),
     );
   }
 }

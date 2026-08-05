@@ -10,8 +10,8 @@ import 'package:speech_to_text/speech_to_text.dart';
 
 import '../models/travel_city.dart';
 import '../models/voice_trip_draft.dart';
+import '../services/ai_voice_trip_api.dart';
 import '../services/location_service.dart';
-import '../services/voice_trip_parser.dart';
 import '../widgets/app_dialogs.dart';
 import '../widgets/city_name_autocomplete_field.dart';
 import '../widgets/companion_picker_sheet.dart';
@@ -52,7 +52,6 @@ class AiVoiceAddCityPage extends StatefulWidget {
 class _AiVoiceAddCityPageState extends State<AiVoiceAddCityPage>
     with TickerProviderStateMixin {
   final SpeechToText _speech = SpeechToText();
-  final VoiceTripParser _parser = const VoiceTripParser();
   final TextEditingController _transcriptCtrl = TextEditingController();
   final ImagePicker _imagePicker = ImagePicker();
 
@@ -206,16 +205,21 @@ class _AiVoiceAddCityPageState extends State<AiVoiceAddCityPage>
   }
 
   Future<void> _runOrganizeAnimation(String text) async {
-    await Future<void>.delayed(const Duration(milliseconds: 700));
+    await Future<void>.delayed(const Duration(milliseconds: 500));
     if (!mounted || _stage != _VoiceStage.organizing) {
       return;
     }
     setState(() => _organizeStep = 1);
 
-    final VoiceTripDraft parsed = _parser.parse(
+    // DeepSeek 结构化整理；失败自动回退本地规则
+    final VoiceTripDraft parsed = await AiVoiceTripApi.instance.parse(
       text,
       cityCandidates: widget.cityNameOptions,
     );
+    if (!mounted || _stage != _VoiceStage.organizing) {
+      return;
+    }
+
     if (parsed.cityName != null) {
       final resolved = widget.resolveCity(parsed.cityName!);
       if (resolved != null) {
@@ -225,13 +229,9 @@ class _AiVoiceAddCityPageState extends State<AiVoiceAddCityPage>
       }
     }
 
-    await Future<void>.delayed(const Duration(milliseconds: 900));
-    if (!mounted || _stage != _VoiceStage.organizing) {
-      return;
-    }
     setState(() => _organizeStep = 2);
 
-    await Future<void>.delayed(const Duration(milliseconds: 700));
+    await Future<void>.delayed(const Duration(milliseconds: 450));
     if (!mounted || _stage != _VoiceStage.organizing) {
       return;
     }
@@ -249,6 +249,17 @@ class _AiVoiceAddCityPageState extends State<AiVoiceAddCityPage>
     if (!_draft.hasCity) {
       AppDialogs.tip(context, '请先填写城市');
       return;
+    }
+    if (_draft.needsExactDaySelection) {
+      final String hint = (_draft.fuzzyDateLabel != null &&
+              _draft.fuzzyDateLabel!.trim().isNotEmpty)
+          ? '当前仅识别到「${_draft.fuzzyDateLabel!.trim()}」，请选择具体到天的出行时间段'
+          : '请选择具体到天的出行时间段';
+      AppDialogs.tip(context, hint);
+      await _editDate();
+      if (!mounted || _draft.needsExactDaySelection) {
+        return;
+      }
     }
     LatLng? coordinate = _draft.cityCoordinate;
     String? adcode = _draft.adcodePrefix;
@@ -1191,7 +1202,18 @@ class _ConfirmView extends StatelessWidget {
                                   color: Color(0xFF1A1C1E),
                                 ),
                               ),
-                              if (draft.dateNeedsConfirm)
+                              if (draft.needsExactDaySelection)
+                                const Padding(
+                                  padding: EdgeInsets.only(top: 4),
+                                  child: Text(
+                                    '请选择具体到天的出行时间段后再提交',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: Color(0xFFB8860B),
+                                    ),
+                                  ),
+                                )
+                              else if (draft.dateNeedsConfirm)
                                 const Padding(
                                   padding: EdgeInsets.only(top: 4),
                                   child: Text(

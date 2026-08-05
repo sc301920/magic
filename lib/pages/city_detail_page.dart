@@ -170,6 +170,7 @@ class _CityDetailPageState extends State<CityDetailPage> {
     if (!await AuthGate.requireLogin(context)) {
       return false;
     }
+    final String submittedThought = _thought;
     setState(() {
       _saving = true;
     });
@@ -198,7 +199,12 @@ class _CityDetailPageState extends State<CityDetailPage> {
         }
       }
       if (mounted) {
-        if (showTip) {
+        _applyCityFields(_city);
+        final bool filtered = submittedThought.isNotEmpty &&
+            _thought != submittedThought;
+        if (filtered) {
+          AppDialogs.tip(context, '随感中的敏感词已自动过滤');
+        } else if (showTip) {
           AppDialogs.tip(
             context,
             _litDuringSession && _startedAsDraft
@@ -667,11 +673,51 @@ class _CityDetailPageState extends State<CityDetailPage> {
   }
 
   Future<void> _onMomentPhotoTap(LocationPhoto photo) async {
+    if (photo.isBlocked) {
+      await _appealBlockedPhoto(photo);
+      return;
+    }
+    if (photo.isPending) {
+      AppDialogs.tip(context, '照片审核中，通过后可查看');
+      return;
+    }
     if (!_momentsEditing) {
       await _openPhotoViewer(photo);
       return;
     }
     await _replacePhoto(photo);
+  }
+
+  Future<void> _appealBlockedPhoto(LocationPhoto photo) async {
+    final bool? confirm = await AppDialogs.confirm(
+      context,
+      title: '提交人工复审',
+      message: photo.moderationReason?.isNotEmpty == true
+          ? '${photo.moderationReason}\n\n是否申请人工复审？'
+          : '该照片未通过安全审核。是否申请人工复审？',
+      confirmLabel: '提交复审',
+    );
+    if (confirm != true || _city.id == null || !mounted) {
+      return;
+    }
+    try {
+      final TravelCity updated = await _locations.appealPhoto(
+        locationId: _city.id!,
+        photoId: photo.id,
+      );
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _city = updated;
+        _applyCityFields(_city);
+      });
+      AppDialogs.tip(context, '已提交人工复审，请耐心等待');
+    } on LocationException catch (e) {
+      if (mounted) {
+        AppDialogs.tip(context, e.message);
+      }
+    }
   }
 
   Future<void> _pickAndUploadPhoto() async {
@@ -708,6 +754,19 @@ class _CityDetailPageState extends State<CityDetailPage> {
         _city = updated;
         _applyCityFields(_city);
       });
+      final LocationPhoto? latest = updated.photoItems.isEmpty
+          ? null
+          : (List<LocationPhoto>.from(updated.photoItems)
+                ..sort((LocationPhoto a, LocationPhoto b) =>
+                    b.sortOrder.compareTo(a.sortOrder)))
+              .first;
+      if (latest != null) {
+        if (latest.isBlocked) {
+          AppDialogs.tip(context, '照片未通过审核，点击可申请人工复审');
+        } else if (latest.isPending) {
+          AppDialogs.tip(context, '照片审核中，通过后将自动展示');
+        }
+      }
     } on LocationException catch (e) {
       if (!mounted) {
         return;
@@ -775,23 +834,15 @@ class _CityDetailPageState extends State<CityDetailPage> {
             const SizedBox(height: 22),
             const Divider(height: 1, thickness: 1, color: _DetailTheme.outline),
             const SizedBox(height: 22),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Expanded(
-                  child: _DetailDateBlock(
-                    dateLabel: _dateRangeLabel,
-                    dayCount: _tripDayCount,
-                    onTap: _pickTripDatesQuick,
-                  ),
-                ),
-                Expanded(
-                  child: _DetailCompanionsBlock(
-                    names: _companions,
-                    onEdit: _editCompanions,
-                  ),
-                ),
-              ],
+            _DetailDateBlock(
+              dateLabel: _dateRangeLabel,
+              dayCount: _tripDayCount,
+              onTap: _pickTripDatesQuick,
+            ),
+            const SizedBox(height: 22),
+            _DetailCompanionsBlock(
+              names: _companions,
+              onEdit: _editCompanions,
             ),
             const SizedBox(height: 28),
             const _DetailSectionLabel(
@@ -1194,7 +1245,7 @@ class _DetailDateBlock extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Padding(
-        padding: const EdgeInsets.only(right: 8, top: 2, bottom: 2),
+        padding: const EdgeInsets.symmetric(vertical: 2),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
@@ -1244,10 +1295,10 @@ class _DetailCompanionsBlock extends StatelessWidget {
   final VoidCallback onEdit;
 
   static const List<Color> _avatarColors = <Color>[
-    Color(0xFFB6CDAF),
-    Color(0xFF93CDFC),
-    Color(0xFFEADDFF),
-    Color(0xFFFFE0B2),
+    Color(0xFFE8F0E6),
+    Color(0xFFE3F1FB),
+    Color(0xFFF3EDF8),
+    Color(0xFFFFF3E4),
   ];
 
   @override
@@ -1257,7 +1308,7 @@ class _DetailCompanionsBlock extends StatelessWidget {
       onTap: onEdit,
       borderRadius: BorderRadius.circular(12),
       child: Padding(
-        padding: const EdgeInsets.only(left: 4, top: 2, bottom: 2),
+        padding: const EdgeInsets.symmetric(vertical: 2),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
@@ -1312,38 +1363,23 @@ class _CompanionAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Tooltip(
-      message: name,
-      child: Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: color,
-          border: Border.all(color: Colors.white, width: 2),
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          _initial(name),
-          style: const TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-            color: _DetailTheme.onSurface,
-          ),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: Colors.white, width: 2),
+      ),
+      child: Text(
+        name,
+        style: const TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w700,
+          color: _DetailTheme.onSurface,
+          height: 1.2,
         ),
       ),
     );
-  }
-
-  static String _initial(String name) {
-    if (name.isEmpty) {
-      return '?';
-    }
-    final Iterator<int> it = name.runes.iterator;
-    if (!it.moveNext()) {
-      return '?';
-    }
-    return String.fromCharCode(it.current);
   }
 }
 
@@ -1610,6 +1646,7 @@ class _PhotoTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bool showImage = photo.isPass;
     final String url = ApiConfig.uri(photo.url).toString();
     return Material(
       color: Colors.transparent,
@@ -1621,20 +1658,61 @@ class _PhotoTile extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: <Widget>[
-              Image.network(
-                url,
-                fit: BoxFit.cover,
-                width: double.infinity,
-                height: double.infinity,
-                headers: <String, String>{
-                  if (accessToken != null && accessToken!.isNotEmpty)
-                    'Authorization': 'Bearer $accessToken',
-                },
-                errorBuilder: (_, __, ___) => const PolaroidPhotoCard(
-                  color: Color(0xFF7A9EB5),
-                  iconSize: 28,
+              if (showImage)
+                Image.network(
+                  url,
+                  fit: BoxFit.cover,
+                  width: double.infinity,
+                  height: double.infinity,
+                  headers: <String, String>{
+                    if (accessToken != null && accessToken!.isNotEmpty)
+                      'Authorization': 'Bearer $accessToken',
+                  },
+                  errorBuilder: (_, __, ___) => const PolaroidPhotoCard(
+                    color: Color(0xFF7A9EB5),
+                    iconSize: 28,
+                  ),
+                )
+              else
+                ColoredBox(
+                  color: const Color(0xFFE8EEF3),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: <Widget>[
+                      Icon(
+                        photo.isBlocked
+                            ? Icons.gpp_bad_outlined
+                            : Icons.hourglass_top_rounded,
+                        color: photo.isBlocked
+                            ? const Color(0xFFBA1A1A)
+                            : _DetailTheme.primary,
+                        size: 28,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        photo.isBlocked ? '未通过审核' : '审核中',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: photo.isBlocked
+                              ? const Color(0xFFBA1A1A)
+                              : _DetailTheme.sectionLabel,
+                        ),
+                      ),
+                      if (photo.isBlocked) ...<Widget>[
+                        const SizedBox(height: 4),
+                        const Text(
+                          '点击申请复审',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: _DetailTheme.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
-              ),
               if (onDelete != null)
                 Positioned(
                   top: 6,

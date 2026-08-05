@@ -42,15 +42,35 @@ app:
   google:
     client-id: ${GOOGLE_CLIENT_ID:}
   upload:
+    # local | oss（生产建议 oss + 私有 Bucket）
+    provider: ${UPLOAD_PROVIDER:local}
     photos-dir: ${UPLOAD_PHOTOS_DIR:uploads/photos}
+    avatars-dir: ${UPLOAD_AVATARS_DIR:uploads/avatars}
+    oss:
+      endpoint: ${OSS_ENDPOINT:}
+      bucket: ${OSS_BUCKET:}
+      access-key-id: ${OSS_ACCESS_KEY_ID:${ALIYUN_ACCESS_KEY_ID:}}
+      access-key-secret: ${OSS_ACCESS_KEY_SECRET:${ALIYUN_ACCESS_KEY_SECRET:}}
+      dir-prefix: ${OSS_PHOTOS_PREFIX:private/photos/}
   moderation:
+    # noop（本地敏感词过滤）| aliyun（图片审核增强版 + 文本审核）
     provider: ${MODERATION_PROVIDER:noop}
+    sensitive-words: ${MODERATION_SENSITIVE_WORDS:}
     aliyun:
       access-key-id: ${ALIYUN_ACCESS_KEY_ID:}
       access-key-secret: ${ALIYUN_ACCESS_KEY_SECRET:}
       region: ${ALIYUN_REGION:cn-shanghai}
+      endpoint: ${ALIYUN_GREEN_ENDPOINT:}
+      image-service: ${ALIYUN_IMAGE_SERVICE:baselineCheck}
+      text-service: ${ALIYUN_TEXT_SERVICE:comment_detection_pro}
+      timeout-ms: ${ALIYUN_MODERATION_TIMEOUT_MS:8000}
   map:
     approval-number: ${MAP_APPROVAL_NUMBER:GS(2024)0000号（示例，请替换为正式审图号）}
+  deepseek:
+    enabled: ${DEEPSEEK_ENABLED:true}
+    api-key: ${DEEPSEEK_API_KEY:}
+    base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
+    model: ${DEEPSEEK_MODEL:deepseek-v4-flash}
 
 springdoc:
   api-docs:

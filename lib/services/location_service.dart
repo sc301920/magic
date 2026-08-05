@@ -351,6 +351,29 @@ class LocationService extends ChangeNotifier {
     }
   }
 
+  /// 高风险拒绝后申请人工复审。
+  Future<TravelCity> appealPhoto({
+    required String locationId,
+    required String photoId,
+  }) async {
+    try {
+      await AuthService.instance.withFreshToken(
+        (String? token) => _api.post(
+          '/v1/locations/photos/$photoId/appeal',
+          accessToken: token,
+        ),
+      );
+      final TravelCity saved = await fetchDetail(locationId);
+      _upsertLocal(saved);
+      notifyListeners();
+      return saved;
+    } on ApiException catch (e) {
+      throw LocationException(e.message, code: e.code);
+    } on AuthException catch (e) {
+      throw LocationException(e.message);
+    }
+  }
+
   Future<void> delete(String id) async {
     try {
       await AuthService.instance.withFreshToken(

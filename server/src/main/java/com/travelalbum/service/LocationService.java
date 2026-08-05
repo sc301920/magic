@@ -302,11 +302,12 @@ public class LocationService {
             throw new ApiException("validation_error", "无法读取图片", HttpStatus.BAD_REQUEST);
         }
 
+        // 1) 先入私有存储（本地或 OSS）
         PhotoStorageService.StoredFile stored =
                 photoStorageService.store(userId, locationId, file);
 
-        ModerationResult moderation =
-                contentModerationService.moderateImage(bytes);
+        // 2) 阿里云图片审核增强版（OSS 对象优先；失败/超时 → PENDING）
+        ModerationResult moderation = moderateStoredImage(stored, bytes);
 
         if (Boolean.TRUE.equals(isCover)) {
             photoRepository.findActiveByLocationId(locationId)
@@ -316,6 +317,7 @@ public class LocationService {
         LocationPhoto photo = new LocationPhoto();
         photo.setLocation(location);
         photo.setUser(user);
+        photo.setStorageBucket(stored.storageBucket());
         photo.setStoragePath(stored.storagePath());
         photo.setMimeType(stored.mimeType());
         photo.setFileSizeBytes(stored.fileSizeBytes());
@@ -323,9 +325,61 @@ public class LocationService {
         photo.setCover(Boolean.TRUE.equals(isCover));
         photo.setModerationStatus(moderation.status().name());
         photo.setModerationReason(moderation.reason());
+        photo.setModerationRiskLevel(moderation.riskLevel());
 
         photoRepository.save(photo);
         return toPhotoResponse(photo);
+    }
+
+    /**
+     * high 拒绝后，用户可申请人工复审：BLOCK → PENDING。
+     */
+    @Transactional
+    public LocationPhotoResponse requestPhotoManualReview(UUID userId, UUID photoId) {
+        LocationPhoto photo = photoRepository.findByIdAndUser_IdAndDeletedAtIsNull(photoId, userId)
+                .orElseThrow(() -> new ApiException("not_found", "照片不存在", HttpStatus.NOT_FOUND));
+        if (!"BLOCK".equals(photo.getModerationStatus())) {
+            throw new ApiException(
+                    "validation_error",
+                    "仅被拒绝的照片可提交人工复审",
+                    HttpStatus.BAD_REQUEST);
+        }
+        photo.setModerationStatus("PENDING");
+        photo.setModerationReason("用户申请人工复审");
+        return toPhotoResponse(photo);
+    }
+
+    private ModerationResult moderateStoredImage(
+            PhotoStorageService.StoredFile stored,
+            byte[] bytes) {
+        try {
+            if (stored.oss()) {
+                String regionId = resolveOssRegionId();
+                return contentModerationService.moderateImageOss(
+                        stored.storageBucket(),
+                        stored.storagePath(),
+                        regionId);
+            }
+            return contentModerationService.moderateImage(bytes);
+        } catch (Exception e) {
+            return ModerationResult.pending("审核服务暂时不可用，保持审核中");
+        }
+    }
+
+    private String resolveOssRegionId() {
+        if (photoStorageService instanceof OssPhotoStorageService oss) {
+            String endpoint = oss.endpoint();
+            // https://oss-cn-shanghai.aliyuncs.com → cn-shanghai
+            int idx = endpoint.indexOf("oss-");
+            if (idx >= 0) {
+                String rest = endpoint.substring(idx + 4);
+                int dot = rest.indexOf('.');
+                if (dot > 0) {
+                    return rest.substring(0, dot);
+                }
+            }
+        }
+        return null;
     }
 
     @Transactional
@@ -348,6 +402,19 @@ public class LocationService {
             String name = raw.trim();
             if (name.length() > 50) {
                 throw new ApiException("validation_error", "同行人姓名最多 50 字", HttpStatus.BAD_REQUEST);
+            }
+            ModerationResult nameResult = contentModerationService.moderateText(name);
+            if (nameResult.status() == ModerationStatus.BLOCK) {
+                throw new ApiException(
+                        "content_blocked",
+                        "同行人昵称包含不适宜信息，请修改后重试",
+                        HttpStatus.UNPROCESSABLE_ENTITY);
+            }
+            if (nameResult.filteredText() != null) {
+                name = nameResult.filteredText().trim();
+            }
+            if (name.isEmpty()) {
+                continue;
             }
             LocationCompanion companion = new LocationCompanion();
             companion.setLocation(location);
@@ -593,7 +660,10 @@ public class LocationService {
                 photo.getHeight(),
                 photo.getSortOrder(),
                 photo.isCover(),
-                photo.getCreatedAt()
+                photo.getCreatedAt(),
+                photo.getModerationStatus(),
+                photo.getModerationReason(),
+                photo.getModerationRiskLevel()
         );
     }
 
@@ -616,36 +686,32 @@ public class LocationService {
     }
 
     private void moderateLocationText(Location location, String thought, List<String> companions) {
-        StringBuilder text = new StringBuilder();
         if (thought != null && !thought.isBlank()) {
-            text.append(thought.trim());
-        }
-        if (companions != null) {
-            for (String name : companions) {
-                if (name == null || name.isBlank()) {
-                    continue;
-                }
-                if (!text.isEmpty()) {
-                    text.append('\n');
-                }
-                text.append(name.trim());
+            ModerationResult thoughtResult = contentModerationService.moderateText(thought.trim());
+            if (thoughtResult.status() == ModerationStatus.BLOCK) {
+                throw new ApiException(
+                        "content_blocked",
+                        thoughtResult.reason() != null
+                                ? thoughtResult.reason()
+                                : "内容包含不适宜信息，请修改后重试",
+                        HttpStatus.UNPROCESSABLE_ENTITY);
             }
-        }
-        if (text.isEmpty()) {
-            location.setModerationStatus("PASS");
-            location.setModerationReason(null);
+            String filteredThought = thoughtResult.filteredText() != null
+                    ? thoughtResult.filteredText()
+                    : thought.trim();
+            location.setThought(filteredThought);
+            location.setModerationStatus(thoughtResult.status().name());
+            location.setModerationReason(thoughtResult.reason());
             return;
         }
-        ModerationResult result =
-                contentModerationService.moderateText(text.toString());
-        if (result.status() == ModerationStatus.BLOCK) {
-            throw new ApiException(
-                    "content_blocked",
-                    result.reason() != null ? result.reason() : "内容包含不适宜信息，请修改后重试",
-                    HttpStatus.UNPROCESSABLE_ENTITY);
+        if (thought != null) {
+            location.setThought(thought);
         }
-        location.setModerationStatus(result.status().name());
-        location.setModerationReason(result.reason());
+        if ((thought == null || thought.isBlank())
+                && (companions == null || companions.isEmpty())) {
+            location.setModerationStatus("PASS");
+            location.setModerationReason(null);
+        }
     }
 
     private static Integer computeVisitDays(LocalDate start, LocalDate end) {

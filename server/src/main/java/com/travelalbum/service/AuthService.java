@@ -56,6 +56,7 @@ public class AuthService {
     private final AppProperties props;
     private final AccountDeletionService accountDeletionService;
     private final Environment environment;
+    private final AvatarStorageService avatarStorageService;
     private final SecureRandom random = new SecureRandom();
 
     public AuthService(
@@ -71,7 +72,8 @@ public class AuthService {
             JwtService jwtService,
             AppProperties props,
             AccountDeletionService accountDeletionService,
-            Environment environment) {
+            Environment environment,
+            AvatarStorageService avatarStorageService) {
         this.profileRepository = profileRepository;
         this.otpRepository = otpRepository;
         this.sessionRepository = sessionRepository;
@@ -85,6 +87,7 @@ public class AuthService {
         this.props = props;
         this.accountDeletionService = accountDeletionService;
         this.environment = environment;
+        this.avatarStorageService = avatarStorageService;
     }
 
     @Transactional
@@ -176,8 +179,9 @@ public class AuthService {
         }
 
         profile.setDisplayName(req.displayName().trim());
-        if (profile.getAvatarUrl() == null) {
-            profile.setAvatarUrl("preset:sunset");
+        // 无自定义头像时保持 null，客户端展示默认插画
+        if (profile.getAvatarUrl() != null && profile.getAvatarUrl().startsWith("preset:")) {
+            profile.setAvatarUrl(null);
         }
         profile.setRegistrationCompleted(true);
         profile.setPhoneVerifiedAt(profile.getPhoneVerifiedAt() != null
@@ -258,6 +262,42 @@ public class AuthService {
         Profile profile = profileRepository.findById(userId)
                 .orElseThrow(() -> new ApiException("not_found", "用户不存在", HttpStatus.NOT_FOUND));
         return profileMapper.toResponse(profile);
+    }
+
+    @Transactional
+    public UserProfileResponse updateDisplayName(UUID userId, UpdateProfileRequest req) {
+        Profile profile = profileRepository.findById(userId)
+                .orElseThrow(() -> new ApiException("not_found", "用户不存在", HttpStatus.NOT_FOUND));
+        if (req.displayName() == null || req.displayName().isBlank()) {
+            throw new ApiException("validation_error", "请输入昵称", HttpStatus.BAD_REQUEST);
+        }
+        String name = req.displayName().trim();
+        if (name.length() > 100) {
+            throw new ApiException("validation_error", "昵称过长", HttpStatus.BAD_REQUEST);
+        }
+        profile.setDisplayName(name);
+        profileRepository.save(profile);
+        return profileMapper.toResponse(profile);
+    }
+
+    @Transactional
+    public UserProfileResponse uploadAvatar(UUID userId, org.springframework.web.multipart.MultipartFile file) {
+        Profile profile = profileRepository.findById(userId)
+                .orElseThrow(() -> new ApiException("not_found", "用户不存在", HttpStatus.NOT_FOUND));
+        AvatarStorageService.StoredFile stored = avatarStorageService.store(userId, file);
+        profile.setAvatarUrl("/v1/files/avatars/me?v=" + Instant.now().toEpochMilli());
+        profileRepository.save(profile);
+        return profileMapper.toResponse(profile);
+    }
+
+    public java.nio.file.Path resolveAvatarFile(UUID userId) {
+        Profile profile = profileRepository.findById(userId)
+                .orElseThrow(() -> new ApiException("not_found", "用户不存在", HttpStatus.NOT_FOUND));
+        String url = profile.getAvatarUrl();
+        if (url == null || url.isBlank() || url.startsWith("preset:")) {
+            throw new ApiException("not_found", "头像不存在", HttpStatus.NOT_FOUND);
+        }
+        return avatarStorageService.resolveUserAvatar(userId);
     }
 
     @Transactional

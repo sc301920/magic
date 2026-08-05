@@ -42,8 +42,8 @@ class SubscriptionConfirmSheet extends StatelessWidget {
       context,
       title: '订阅确认',
       icon: Icons.workspace_premium_outlined,
-      iconColor: AppTheme.accent,
-      iconBg: const Color(0xFFFFF8E8),
+      iconColor: AppTheme.primary,
+      iconBg: AppTheme.primarySoft,
       child: SubscriptionConfirmSheet(
         plan: plan,
         cycle: cycle,
@@ -54,9 +54,9 @@ class SubscriptionConfirmSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const Color brown = Color(0xFF8B6914);
-    const Color titleColor = Color(0xFF1A1C1E);
-    const Color subColor = Color(0xFF6C737A);
+    const Color accent = AppTheme.primary;
+    const Color titleColor = AppTheme.title;
+    const Color subColor = AppTheme.subtitle;
 
     final DateTime today = DateTime.now();
     final DateTime trialEnd = today.add(Duration(days: plan.trialDays));
@@ -96,10 +96,13 @@ class SubscriptionConfirmSheet extends StatelessWidget {
                   width: 44,
                   height: 44,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFFF8E8),
+                    color: AppTheme.primarySoft,
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: const Icon(Icons.workspace_premium_outlined, color: brown),
+                  child: const Icon(
+                    Icons.workspace_premium_outlined,
+                    color: accent,
+                  ),
                 ),
                 const SizedBox(width: 12),
                 const Expanded(
@@ -119,7 +122,7 @@ class SubscriptionConfirmSheet extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: const Color(0xFFF8F6F1),
+              color: AppTheme.primarySoft,
               borderRadius: BorderRadius.circular(14),
             ),
             child: Row(
@@ -128,10 +131,10 @@ class SubscriptionConfirmSheet extends StatelessWidget {
                   width: 48,
                   height: 48,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFFF3D6),
+                    color: Colors.white,
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: const Icon(Icons.auto_awesome, color: brown, size: 26),
+                  child: const Icon(Icons.auto_awesome, color: accent, size: 26),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -171,7 +174,7 @@ class SubscriptionConfirmSheet extends StatelessWidget {
             const _TimelineConnector(),
             _TimelineRow(
               icon: Icons.payment_outlined,
-              iconColor: brown,
+              iconColor: accent,
               title: '试用结束，扣费 $priceText',
               subtitle: fmt(trialEnd),
               isFirst: false,
@@ -252,7 +255,7 @@ class SubscriptionConfirmSheet extends StatelessWidget {
                   : '确认开通 · $priceText',
             ),
             style: FilledButton.styleFrom(
-              backgroundColor: brown,
+              backgroundColor: accent,
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 16),
               shape: RoundedRectangleBorder(

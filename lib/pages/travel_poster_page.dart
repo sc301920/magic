@@ -11,8 +11,10 @@ import '../analytics/analytics_events.dart';
 import '../analytics/analytics_service.dart';
 import '../config/api_config.dart';
 import '../map/china_geo.dart';
+import '../models/city_achievement.dart';
 import '../models/travel_city.dart';
 import '../services/auth_service.dart';
+import '../services/location_service.dart';
 import '../utils/poster_export.dart';
 import '../widgets/app_dialogs.dart';
 import '../widgets/magazine_travel_poster.dart';
@@ -83,6 +85,20 @@ class _TravelPosterPageState extends State<TravelPosterPage> {
     final String userId = AuthService.instance.user?.id ?? 'guest';
     return 'https://travel-album.example.com/share?ref=$userId&from=poster'
         '&city=${Uri.encodeComponent(widget.cityName)}';
+  }
+
+  CityAchievementProgress get _achievement {
+    final int count = LocationService.instance.displayVisited.length;
+    return resolveCityAchievement(count);
+  }
+
+  String get _displayName {
+    final user = AuthService.instance.user;
+    if (user == null) {
+      return '旅人';
+    }
+    final String name = user.displayName.trim();
+    return name.isEmpty ? '旅人' : name;
   }
 
   Future<void> _savePoster() async {
@@ -240,7 +256,11 @@ class _TravelPosterPageState extends State<TravelPosterPage> {
                             companions: widget.companions,
                             visitDate: widget.visitDate,
                             imageHeaders: _imageHeaders,
-                            shareUrl: _shareUrl,
+                            displayName: _displayName,
+                            avatarUrl: AuthService.instance.user?.avatarUrl,
+                            avatarBytes: AuthService.instance.avatarBytes,
+                            achievementTitle: _achievement.shareTitle,
+                            achievementEyebrow: _achievement.shareEyebrow,
                           )
                         : _CorkboardPosterBody(
                             cityName: widget.cityName,

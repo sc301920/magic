@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 
-/// 全局弹窗 / 底栏主题色（地图蓝 + 暖色点缀）。
+/// 全局弹窗 / 底栏主题色（地图蓝）。
 abstract final class AppTheme {
   static const Color primary = Color(0xFF21638D);
+  static const Color navy = Color(0xFF1B3A5C);
   static const Color accent = Color(0xFF8B6914);
   static const Color title = Color(0xFF1A1C1E);
   static const Color subtitle = Color(0xFF6C737A);
+  static const Color muted = Color(0xFF8A94A0);
   static const Color border = Color(0xFFE8EAED);
-  static const Color surfaceMuted = Color(0xFFF2F3F5);
+  static const Color surfaceMuted = Color(0xFFF5F7FA);
+  static const Color primarySoft = Color(0xFFE8F2FB);
+  static const Color primarySoftBorder = Color(0xFFD6E4F3);
   static const Color destructive = Color(0xFFBA1A1A);
   static const double dialogRadius = 18;
   static const double sheetRadius = 20;

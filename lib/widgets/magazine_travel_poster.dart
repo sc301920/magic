@@ -1,10 +1,12 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 
 import '../config/api_config.dart';
 import '../data/city_name_utils.dart';
 import '../models/travel_city.dart';
+import 'profile_avatar.dart';
 
 /// 杂志风旅行分享海报（按照片数切换布局，默认推荐 5 张：主图 + 四宫格）。
 class MagazineTravelPoster extends StatelessWidget {
@@ -18,7 +20,11 @@ class MagazineTravelPoster extends StatelessWidget {
     required this.imageHeaders,
     this.companions = const <String>[],
     this.visitDate,
-    this.shareUrl,
+    this.displayName = '旅人',
+    this.avatarUrl,
+    this.avatarBytes,
+    this.achievementTitle = '准备出发',
+    this.achievementEyebrow = 'Lv.0',
   });
 
   final String cityName;
@@ -29,7 +35,11 @@ class MagazineTravelPoster extends StatelessWidget {
   final Map<String, String> imageHeaders;
   final List<String> companions;
   final DateTime? visitDate;
-  final String? shareUrl;
+  final String displayName;
+  final String? avatarUrl;
+  final Uint8List? avatarBytes;
+  final String achievementTitle;
+  final String achievementEyebrow;
 
   static const Color _navy = Color(0xFF1B3A5C);
   static const Color _ink = Color(0xFF1A1C1E);
@@ -66,8 +76,6 @@ class MagazineTravelPoster extends StatelessWidget {
     final String quote = thought.trim().isEmpty
         ? '世界很大，我还在继续出发。'
         : thought.trim();
-    final String qrData = shareUrl ??
-        'https://travel-album.example.com/share?city=${Uri.encodeComponent(cityName)}';
 
     return ColoredBox(
       color: Colors.white,
@@ -182,7 +190,13 @@ class MagazineTravelPoster extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    _QrBlock(data: qrData),
+                    _AuthorBlock(
+                      displayName: displayName,
+                      avatarUrl: avatarUrl,
+                      avatarBytes: avatarBytes,
+                      achievementTitle: achievementTitle,
+                      achievementEyebrow: achievementEyebrow,
+                    ),
                   ],
                 ),
                 const SizedBox(height: 8),
@@ -305,57 +319,73 @@ class _QuoteBox extends StatelessWidget {
   }
 }
 
-class _QrBlock extends StatelessWidget {
-  const _QrBlock({required this.data});
+class _AuthorBlock extends StatelessWidget {
+  const _AuthorBlock({
+    required this.displayName,
+    required this.achievementTitle,
+    required this.achievementEyebrow,
+    this.avatarUrl,
+    this.avatarBytes,
+  });
 
-  final String data;
+  final String displayName;
+  final String? avatarUrl;
+  final Uint8List? avatarBytes;
+  final String achievementTitle;
+  final String achievementEyebrow;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: <Widget>[
-        Container(
-          width: 78,
-          height: 78,
-          padding: const EdgeInsets.all(5),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFFDCE6F0)),
-            boxShadow: const <BoxShadow>[
-              BoxShadow(
-                color: Color(0x0A000000),
-                blurRadius: 6,
-                offset: Offset(0, 2),
-              ),
-            ],
+    return SizedBox(
+      width: 118,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          ProfileAvatar(
+            avatarUrl: avatarUrl,
+            displayName: displayName,
+            radius: 28,
+            imageBytes: avatarBytes,
           ),
-          child: QrImageView(
-            data: data,
-            version: QrVersions.auto,
-            eyeStyle: const QrEyeStyle(
-              eyeShape: QrEyeShape.square,
+          const SizedBox(height: 8),
+          Text(
+            displayName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+              color: MagazineTravelPoster._ink,
+              height: 1.2,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            achievementEyebrow,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.6,
               color: MagazineTravelPoster._navy,
             ),
-            dataModuleStyle: const QrDataModuleStyle(
-              dataModuleShape: QrDataModuleShape.square,
-              color: MagazineTravelPoster._navy,
+          ),
+          const SizedBox(height: 2),
+          Text(
+            achievementTitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: MagazineTravelPoster._muted,
+              height: 1.2,
             ),
-            backgroundColor: Colors.white,
-            padding: EdgeInsets.zero,
           ),
-        ),
-        const SizedBox(height: 6),
-        const Text(
-          'SCAN TO VIEW',
-          style: TextStyle(
-            fontSize: 9,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.8,
-            color: MagazineTravelPoster._muted,
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

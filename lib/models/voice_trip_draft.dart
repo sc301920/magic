@@ -33,7 +33,27 @@ class VoiceTripDraft {
 
   bool get hasCity => cityName != null && cityName!.trim().isNotEmpty;
 
+  /// 仅识别到模糊时间（如「2026年3月」）或尚未填写日期，提交前需选具体到天。
+  bool get needsExactDaySelection {
+    final String? label = fuzzyDateLabel?.trim();
+    if (label != null && label.isNotEmpty) {
+      if (RegExp(r'\d{4}\s*年\s*\d{1,2}\s*月').hasMatch(label)) {
+        return true;
+      }
+      if (RegExp(r'[春夏秋冬]').hasMatch(label) || label.contains('季')) {
+        return true;
+      }
+    }
+    return startDate == null;
+  }
+
   String get dateDisplayLabel {
+    // 模糊年月/季节优先展示标签，不展示推测出的「假」具体日
+    if (needsExactDaySelection &&
+        fuzzyDateLabel != null &&
+        fuzzyDateLabel!.trim().isNotEmpty) {
+      return fuzzyDateLabel!.trim();
+    }
     if (startDate != null && endDate != null) {
       return '${_fmt(startDate!)} — ${_fmt(endDate!)}';
     }

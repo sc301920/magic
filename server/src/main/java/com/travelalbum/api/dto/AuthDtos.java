@@ -83,4 +83,8 @@ public final class AuthDtos {
             boolean registrationCompleted,
             Instant createdAt
     ) {}
+
+    public record UpdateProfileRequest(
+            @Size(max = 100) String displayName
+    ) {}
 }

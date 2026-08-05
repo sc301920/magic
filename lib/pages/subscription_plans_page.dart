@@ -16,9 +16,9 @@ class SubscriptionPlansPage extends StatefulWidget {
 }
 
 class _SubscriptionPlansPageState extends State<SubscriptionPlansPage> {
-  static const Color _pageBg = Color(0xFFF2F3F5);
-  static const Color _titleColor = Color(0xFF1A1C1E);
-  static const Color _subColor = Color(0xFF6C737A);
+  static const Color _pageBg = AppTheme.surfaceMuted;
+  static const Color _titleColor = AppTheme.title;
+  static const Color _subColor = AppTheme.subtitle;
 
   final SubscriptionService _service = SubscriptionService.instance;
   BillingCycle _cycle = BillingCycle.yearly;
@@ -214,8 +214,7 @@ class _PlansBottomBar extends StatelessWidget {
   final VoidCallback onCompare;
   final VoidCallback onSubscribe;
 
-  static const Color _brown = Color(0xFF8B6914);
-  static const Color _titleColor = Color(0xFF1A1C1E);
+  static const Color _titleColor = AppTheme.title;
 
   @override
   Widget build(BuildContext context) {
@@ -270,7 +269,7 @@ class _PlansBottomBar extends StatelessWidget {
             FilledButton(
               onPressed: onSubscribe,
               style: FilledButton.styleFrom(
-                backgroundColor: _brown,
+                backgroundColor: AppTheme.primary,
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 shape: RoundedRectangleBorder(
@@ -321,7 +320,7 @@ class _BillingToggle extends StatelessWidget {
           const SizedBox(width: 10),
           Switch.adaptive(
             value: yearly,
-            activeTrackColor: const Color(0xFF8B6914),
+            activeTrackColor: AppTheme.primary,
             onChanged: (bool v) =>
                 onChanged(v ? BillingCycle.yearly : BillingCycle.monthly),
           ),
@@ -331,14 +330,14 @@ class _BillingToggle extends StatelessWidget {
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF1A1C1E),
+              color: AppTheme.title,
             ),
           ),
           const Spacer(),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             decoration: BoxDecoration(
-              color: const Color(0xFFFFF3E0),
+              color: AppTheme.primarySoft,
               borderRadius: BorderRadius.circular(6),
             ),
             child: const Text(
@@ -346,7 +345,7 @@ class _BillingToggle extends StatelessWidget {
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
-                color: Color(0xFFE65100),
+                color: AppTheme.primary,
               ),
             ),
           ),
@@ -373,24 +372,23 @@ class _PlanCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const Color titleColor = Color(0xFF1A1C1E);
-    const Color subColor = Color(0xFF6C737A);
-    const Color brown = Color(0xFF8B6914);
-    const Color goldBadge = Color(0xFF9A7B4F);
+    const Color titleColor = AppTheme.title;
+    const Color subColor = AppTheme.subtitle;
+    const Color accent = AppTheme.primary;
 
     final bool isFree = plan.tier == SubscriptionTier.free;
     final bool isPaid = !isFree;
 
-    Color borderColor = const Color(0xFFE8EAED);
+    Color borderColor = AppTheme.border;
     double borderWidth = 1;
     if (isSelected) {
-      borderColor = brown;
+      borderColor = accent;
       borderWidth = 2;
     } else if (plan.isMostPopular) {
-      borderColor = brown.withOpacity(0.45);
+      borderColor = accent.withValues(alpha: 0.45);
       borderWidth = 1.5;
     } else if (isCurrent) {
-      borderColor = goldBadge;
+      borderColor = AppTheme.primarySoftBorder;
       borderWidth = 1.5;
     }
 
@@ -404,7 +402,7 @@ class _PlanCard extends StatelessWidget {
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
-            color: isSelected ? const Color(0xFFFFFBF3) : Colors.white,
+            color: isSelected ? AppTheme.primarySoft : Colors.white,
             border: Border.all(color: borderColor, width: borderWidth),
           ),
           child: Column(
@@ -426,7 +424,7 @@ class _PlanCard extends StatelessWidget {
                               style: TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.w800,
-                                color: isPaid ? brown : titleColor,
+                                color: isPaid ? accent : titleColor,
                               ),
                             ),
                             if (plan.badgeLabel != null) ...<Widget>[
@@ -437,7 +435,7 @@ class _PlanCard extends StatelessWidget {
                                   vertical: 3,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFFFF8E8),
+                                  color: AppTheme.primarySoft,
                                   borderRadius: BorderRadius.circular(6),
                                 ),
                                 child: Text(
@@ -445,7 +443,7 @@ class _PlanCard extends StatelessWidget {
                                   style: const TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w700,
-                                    color: goldBadge,
+                                    color: AppTheme.primary,
                                   ),
                                 ),
                               ),
@@ -490,7 +488,7 @@ class _PlanCard extends StatelessWidget {
                           style: const TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w800,
-                            color: brown,
+                            color: accent,
                           ),
                         ),
                         if (plan.originalYearlyPriceYuan != null &&
@@ -527,7 +525,7 @@ class _PlanCard extends StatelessWidget {
                         Icon(
                           Icons.check,
                           size: 16,
-                          color: isPaid ? brown : const Color(0xFF2E7D32),
+                          color: isPaid ? accent : const Color(0xFF2E7D32),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
@@ -585,9 +583,9 @@ class _SelectionIndicator extends StatelessWidget {
         height: 22,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: selected ? const Color(0xFF8B6914) : Colors.transparent,
+          color: selected ? AppTheme.primary : Colors.transparent,
           border: Border.all(
-            color: selected ? const Color(0xFF8B6914) : const Color(0xFFC9CDD3),
+            color: selected ? AppTheme.primary : const Color(0xFFC9CDD3),
             width: 2,
           ),
         ),

@@ -47,10 +47,10 @@ class SubscriptionComparePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const Color pageBg = Color(0xFFF2F3F5);
-    const Color titleColor = Color(0xFF1A1C1E);
-    const Color subColor = Color(0xFF6C737A);
-    const Color brown = Color(0xFF8B6914);
+    const Color pageBg = AppTheme.surfaceMuted;
+    const Color titleColor = AppTheme.title;
+    const Color subColor = AppTheme.subtitle;
+    const Color accent = AppTheme.primary;
 
     return Scaffold(
       backgroundColor: pageBg,
@@ -120,7 +120,7 @@ class SubscriptionComparePage extends StatelessWidget {
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w700,
-                                    color: brown,
+                                    color: accent,
                                   ),
                                 ),
                               ),
@@ -194,8 +194,8 @@ class SubscriptionComparePage extends StatelessWidget {
                         return OutlinedButton(
                           onPressed: () => _subscribePro(context),
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: brown,
-                            side: const BorderSide(color: Color(0xFFE8D4A8)),
+                            foregroundColor: AppTheme.primary,
+                            side: const BorderSide(color: AppTheme.primarySoftBorder),
                             padding: const EdgeInsets.symmetric(vertical: 14),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
@@ -212,7 +212,7 @@ class SubscriptionComparePage extends StatelessWidget {
                     FilledButton(
                       onPressed: () => _subscribeMax(context),
                       style: FilledButton.styleFrom(
-                        backgroundColor: brown,
+                        backgroundColor: AppTheme.primary,
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(vertical: 16),
                         shape: RoundedRectangleBorder(
@@ -296,7 +296,7 @@ class _Cell extends StatelessWidget {
         style: TextStyle(
           fontSize: 12,
           fontWeight: highlight ? FontWeight.w700 : FontWeight.w500,
-          color: highlight ? const Color(0xFF8B6914) : const Color(0xFF1A1C1E),
+          color: highlight ? AppTheme.primary : AppTheme.title,
         ),
       );
     }
@@ -307,7 +307,7 @@ class _Cell extends StatelessWidget {
             : Icons.close,
         size: 18,
         color: enabled
-            ? (highlight ? const Color(0xFF8B6914) : const Color(0xFF2E7D32))
+            ? (highlight ? AppTheme.primary : const Color(0xFF2E7D32))
             : Colors.grey.shade300,
       ),
     );

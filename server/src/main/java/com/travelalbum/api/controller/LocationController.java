@@ -92,4 +92,10 @@ public class LocationController {
             @PathVariable UUID photoId) {
         locationService.deletePhoto(CurrentUser.requireUserId(), photoId);
     }
+
+    /** 高风险拒绝后申请人工复审。 */
+    @PostMapping("/photos/{photoId}/appeal")
+    public LocationPhotoResponse appealPhoto(@PathVariable UUID photoId) {
+        return locationService.requestPhotoManualReview(CurrentUser.requireUserId(), photoId);
+    }
 }

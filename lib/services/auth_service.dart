@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 
@@ -26,9 +27,13 @@ class AuthService extends ChangeNotifier {
   String? _passwordResetToken;
   bool lastLoginDeletionCancelled = false;
   bool _sessionReady = false;
+  Uint8List? _avatarBytes;
+  String? _avatarBytesKey;
 
   AuthUser? get user => _user;
   String? get accessToken => _accessToken;
+  /// 已下载的自定义头像字节（有自定义头像时用于展示）。
+  Uint8List? get avatarBytes => _avatarBytes;
   bool get isLoggedIn => _user != null && _accessToken != null;
   /// 本地会话恢复是否已结束（含无 Token / 恢复失败）。
   /// 已登录也视为 ready，避免热重载后 `_sessionReady` 被重置卡住。
@@ -349,6 +354,18 @@ class AuthService extends ChangeNotifier {
     }
   }
 
+  /// 是否有自定义上传头像（非默认插画 / 旧 preset）。
+  bool get hasCustomAvatar {
+    final String? url = _user?.avatarUrl;
+    if (url == null || url.trim().isEmpty) {
+      return false;
+    }
+    if (url.startsWith('preset:')) {
+      return false;
+    }
+    return true;
+  }
+
   /// 资料修改暂未提供 PATCH API，仅更新本地展示。
   Future<void> updateProfile({
     required String displayName,
@@ -364,10 +381,91 @@ class AuthService extends ChangeNotifier {
     if (name.length > 20) {
       throw AuthException('昵称最多 20 字');
     }
-    final String? avatarUrl =
-        avatarKey == null ? _user!.avatarUrl : 'preset:$avatarKey';
-    _user = _user!.copyWith(displayName: name, avatarUrl: avatarUrl);
-    notifyListeners();
+    try {
+      final Map<String, dynamic> res = await withFreshToken(
+        (String? token) => _api.patch(
+          '/v1/me',
+          accessToken: token,
+          body: <String, dynamic>{'displayName': name},
+        ),
+      );
+      _user = _userFromJson(
+        res,
+        phoneE164: _user!.phoneE164,
+      );
+      notifyListeners();
+    } on ApiException catch (e) {
+      // 后端暂不可用时仍更新本地，避免阻断编辑
+      if (e.statusCode == 404 || e.statusCode == 405) {
+        _user = _user!.copyWith(displayName: name);
+        notifyListeners();
+        return;
+      }
+      throw AuthException(e.message);
+    }
+  }
+
+  /// 从相册上传头像并立即生效。
+  Future<void> uploadAvatar({
+    required List<int> bytes,
+    required String filename,
+    String? mimeType,
+  }) async {
+    if (_user == null) {
+      throw AuthException('请先登录');
+    }
+    if (bytes.isEmpty) {
+      throw AuthException('请选择图片');
+    }
+    try {
+      final Map<String, dynamic> res = await withFreshToken(
+        (String? token) => _api.postMultipart(
+          '/v1/me/avatar',
+          fieldName: 'file',
+          filename: filename,
+          bytes: bytes,
+          mimeType: mimeType ?? 'image/jpeg',
+          accessToken: token,
+        ),
+      );
+      _user = _userFromJson(
+        res,
+        phoneE164: _user!.phoneE164,
+      );
+      _avatarBytes = Uint8List.fromList(bytes);
+      _avatarBytesKey = _user?.avatarUrl;
+      notifyListeners();
+    } on ApiException catch (e) {
+      throw AuthException(e.message);
+    }
+  }
+
+  /// 拉取自定义头像到内存（失败则保留默认插画）。
+  Future<void> ensureAvatarBytesLoaded() async {
+    if (!hasCustomAvatar) {
+      _avatarBytes = null;
+      _avatarBytesKey = null;
+      return;
+    }
+    final String key = _user!.avatarUrl!;
+    if (_avatarBytes != null && _avatarBytesKey == key) {
+      return;
+    }
+    try {
+      final List<int> bytes = await withFreshToken(
+        (String? token) => _api.getBytes(
+          '/v1/files/avatars/me',
+          accessToken: token,
+        ),
+      );
+      _avatarBytes = Uint8List.fromList(bytes);
+      _avatarBytesKey = key;
+      notifyListeners();
+    } catch (_) {
+      // 拉取失败时显示默认头像
+      _avatarBytes = null;
+      _avatarBytesKey = null;
+    }
   }
 
   Future<void> setPassword({
@@ -482,6 +580,7 @@ class AuthService extends ChangeNotifier {
         _pendingPhoneE164 ?? _user?.phoneE164 ?? '+86';
     _user = _userFromJson(profile, phoneE164: phoneE164);
     notifyListeners();
+    unawaited(ensureAvatarBytesLoaded());
     await _refreshLocationsQuietly();
     unawaited(SubscriptionService.instance.refreshFromServer());
   }
@@ -565,6 +664,8 @@ class AuthService extends ChangeNotifier {
     _refreshToken = null;
     _pendingPhoneE164 = null;
     _pendingPhoneLocal = null;
+    _avatarBytes = null;
+    _avatarBytesKey = null;
     _pendingOtpPurpose = null;
     _passwordResetToken = null;
     await TokenStorage.clear();

@@ -10,6 +10,7 @@ import '../widgets/captcha_gate.dart';
 import 'home_map_page.dart';
 import 'otp_verify_page.dart';
 import 'password_reset_page.dart';
+import '../legal/legal_documents.dart';
 import 'privacy_consent_dialog.dart';
 import 'register_complete_page.dart';
 import 'register_page.dart';
@@ -183,50 +184,11 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   void _showPrivacyPolicy() {
-    showDialog<void>(
-      context: context,
-      builder: (BuildContext ctx) {
-        return AlertDialog(
-          title: const Text('隐私政策'),
-          content: const SingleChildScrollView(
-            child: Text(
-              '旅行数据与照片默认仅保存在本机（v1.0），不会上传至第三方服务器。'
-              '若您开启云同步，将通过 HTTPS 加密传输；我们承诺不会将您的照片用于模型训练等用途。'
-              '您可随时在设置中关闭同步或清除本地缓存。',
-              style: TextStyle(fontSize: 15, height: 1.65),
-            ),
-          ),
-          actions: <Widget>[
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('我知道了'),
-            ),
-          ],
-        );
-      },
-    );
+    openLegalDocument(context, LegalDocumentKind.privacyPolicy);
   }
 
   void _showUserAgreement() {
-    showDialog<void>(
-      context: context,
-      builder: (BuildContext ctx) {
-        return AlertDialog(
-          title: const Text('用户协议'),
-          content: const Text(
-            '欢迎使用自游记。请遵守当地法律法规，尊重他人肖像与版权；'
-            '您对自己上传或记录的内容负责。本协议为示例文案，可替换为正式法务文本。',
-            style: TextStyle(fontSize: 15, height: 1.65),
-          ),
-          actions: <Widget>[
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('我知道了'),
-            ),
-          ],
-        );
-      },
-    );
+    openLegalDocument(context, LegalDocumentKind.userAgreement);
   }
 
   void _showError(String message) {

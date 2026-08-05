@@ -130,31 +130,36 @@ class VoiceTripParser {
       );
     }
 
-    // 年月：2025年5月 / 今年5月 / 去年10月
+    // 年月：2025年5月 / 今年5月 / 去年10月（不推断具体日）
     final Match? yearMonth = RegExp(
-      r'(今年|去年|前年)?(\d{4})?年?(\d{1,2})月',
+      r'(今年|去年|前年)?(\d{4})?年?(\d{1,2})月(?!\s*\d{1,2}\s*日)',
     ).firstMatch(text);
     if (yearMonth != null && yearMonth.group(3) != null) {
       final int month = int.parse(yearMonth.group(3)!);
-      int year = now.year;
-      final String? rel = yearMonth.group(1);
-      final String? yStr = yearMonth.group(2);
-      if (yStr != null) {
-        year = int.parse(yStr);
-      } else if (rel == '去年') {
-        year = now.year - 1;
-      } else if (rel == '前年') {
-        year = now.year - 2;
+      if (month >= 1 && month <= 12) {
+        int year = now.year;
+        final String? rel = yearMonth.group(1);
+        final String? yStr = yearMonth.group(2);
+        if (yStr != null) {
+          year = int.parse(yStr);
+        } else if (rel == '去年') {
+          year = now.year - 1;
+        } else if (rel == '前年') {
+          year = now.year - 2;
+        }
+        final int? days = _extractDurationDays(text);
+        // 保留月初作日期弹层初始定位，但不视为已确认的具体日期
+        final DateTime monthStart = DateTime(year, month, 1);
+        return _DateParseResult(
+          start: monthStart,
+          end: days != null && days > 1
+              ? monthStart.add(Duration(days: days - 1))
+              : monthStart,
+          durationDays: days,
+          needsConfirm: true,
+          fuzzyLabel: '$year年$month月',
+        );
       }
-      final int days = _extractDurationDays(text) ?? 3;
-      final DateTime start = DateTime(year, month, 1);
-      return _DateParseResult(
-        start: start,
-        end: start.add(Duration(days: days - 1)),
-        durationDays: days,
-        needsConfirm: true,
-        fuzzyLabel: '$year年$month月',
-      );
     }
 
     // 去年国庆 / 今年春节 等

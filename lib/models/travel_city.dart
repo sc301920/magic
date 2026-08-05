@@ -228,6 +228,9 @@ class LocationPhoto {
     this.height,
     this.sortOrder = 0,
     this.isCover = false,
+    this.moderationStatus = 'PASS',
+    this.moderationReason,
+    this.moderationRiskLevel,
   });
 
   final String id;
@@ -238,6 +241,15 @@ class LocationPhoto {
   final int? height;
   final int sortOrder;
   final bool isCover;
+  /// PASS | PENDING | BLOCK
+  final String moderationStatus;
+  final String? moderationReason;
+  /// none | low | medium | high
+  final String? moderationRiskLevel;
+
+  bool get isPass => moderationStatus == 'PASS';
+  bool get isPending => moderationStatus == 'PENDING';
+  bool get isBlocked => moderationStatus == 'BLOCK';
 
   factory LocationPhoto.fromJson(Map<String, dynamic> json) {
     return LocationPhoto(
@@ -249,6 +261,9 @@ class LocationPhoto {
       height: json['height'] as int?,
       sortOrder: json['sortOrder'] as int? ?? 0,
       isCover: json['isCover'] == true,
+      moderationStatus: json['moderationStatus']?.toString() ?? 'PASS',
+      moderationReason: json['moderationReason']?.toString(),
+      moderationRiskLevel: json['moderationRiskLevel']?.toString(),
     );
   }
 }

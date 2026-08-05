@@ -6,35 +6,53 @@ import 'city_fill.dart';
 import 'china_geo.dart';
 import 'geo_coord.dart';
 
+/// 首页旅行路线配色：细线、低对比，不抢城市标注。
+class TravelRouteStyle {
+  TravelRouteStyle._();
+
+  static const Color line = Color(0xB33D7AA8);
+  static const Color glow = Color(0x183D7AA8);
+  static const double lineWidth = 2.4;
+  static const double glowWidth = 4.6;
+  static const String hexLine = '#3D7AA8';
+  static const double webLineOpacity = 0.78;
+  static const double webGlowOpacity = 0.14;
+}
+
 /// 旅行路线 + 按 adcode 点亮城市多边形。
 class TravelMapRouteOverlayBuilder {
   const TravelMapRouteOverlayBuilder({
-    required this.routePoints,
+    required this.routeSegments,
     required this.showRoute,
     this.litPolygons = const <ChinaGeoRegion>[],
   });
 
-  final List<LatLng> routePoints;
+  final List<List<LatLng>> routeSegments;
   final bool showRoute;
   final List<ChinaGeoRegion> litPolygons;
 
   TravelMapOverlayBundle build() {
     final Set<Polyline> polylines = <Polyline>{};
-    if (showRoute && routePoints.length >= 2) {
-      polylines.add(
-        Polyline(
-          points: GeoCoord.toAmapList(routePoints),
-          width: 7,
-          color: const Color(0x332196F3),
-        ),
-      );
-      polylines.add(
-        Polyline(
-          points: GeoCoord.toAmapList(routePoints),
-          width: 4,
-          color: const Color(0xFF1E88E5),
-        ),
-      );
+    if (showRoute) {
+      for (final List<LatLng> routePoints in routeSegments) {
+        if (routePoints.length < 2) {
+          continue;
+        }
+        polylines.add(
+          Polyline(
+            points: GeoCoord.toAmapList(routePoints),
+            width: TravelRouteStyle.glowWidth,
+            color: TravelRouteStyle.glow,
+          ),
+        );
+        polylines.add(
+          Polyline(
+            points: GeoCoord.toAmapList(routePoints),
+            width: TravelRouteStyle.lineWidth,
+            color: TravelRouteStyle.line,
+          ),
+        );
+      }
     }
 
     final Set<Polygon> polygons = <Polygon>{};
@@ -63,6 +81,20 @@ class TravelMapRouteOverlayBuilder {
       polygons: polygons,
       markerTapHandlers: const <String, VoidCallback>{},
     );
+  }
+
+  static List<List<LatLng>> visibleRouteSegments(
+    List<List<LatLng>> segments,
+    double animationValue,
+  ) {
+    final double t = animationValue.clamp(0.0, 1.0);
+    if (t >= 1) {
+      return segments;
+    }
+    return segments
+        .map((List<LatLng> s) => visibleRoutePoints(s, t))
+        .where((List<LatLng> s) => s.length >= 2)
+        .toList(growable: false);
   }
 
   static List<LatLng> visibleRoutePoints(

@@ -151,13 +151,13 @@ class AnimatedRouteLayer extends StatelessWidget {
           polylines: <Polyline>[
             Polyline(
               points: visiblePoints,
-              strokeWidth: 7.2,
-              color: const Color(0x332196F3),
+              strokeWidth: TravelRouteStyle.glowWidth,
+              color: TravelRouteStyle.glow,
             ),
             Polyline(
               points: visiblePoints,
-              strokeWidth: 4.2,
-              color: const Color(0xFF1E88E5),
+              strokeWidth: TravelRouteStyle.lineWidth,
+              color: TravelRouteStyle.line,
             ),
           ],
         );

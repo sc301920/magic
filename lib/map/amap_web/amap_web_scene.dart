@@ -3,17 +3,18 @@ import 'package:latlong2/latlong.dart';
 
 import '../city_fill.dart';
 import '../china_geo.dart';
+import '../travel_map_overlays.dart';
 
 /// WebView 场景：清晰底图 + 已点亮城市多边形 + 旅行路线。
 class AmapWebLightSceneBuilder {
   const AmapWebLightSceneBuilder({
-    required this.routePoints,
+    required this.routeSegments,
     required this.showRoute,
     required this.litAdcodes,
     this.litPolygons = const <ChinaGeoRegion>[],
   });
 
-  final List<LatLng> routePoints;
+  final List<List<LatLng>> routeSegments;
   final bool showRoute;
   final Set<String> litAdcodes;
   final List<ChinaGeoRegion> litPolygons;
@@ -21,26 +22,30 @@ class AmapWebLightSceneBuilder {
   AmapWebScene build() {
     final List<String> adcodes = litAdcodes.toList()..sort();
     final List<Map<String, dynamic>> polylines = <Map<String, dynamic>>[];
-    if (showRoute && routePoints.length >= 2) {
-      final List<List<double>> path = routePoints
-          .map((LatLng p) => <double>[p.longitude, p.latitude])
-          .toList(growable: false);
-      // 高德 JS 仅支持 #RRGGBB，透明度用 strokeOpacity
-      polylines.add(<String, dynamic>{
-        'path': path,
-        'strokeColor': '#1E88E5',
-        'strokeWeight': 7,
-        'strokeOpacity': 0.22,
-        'zIndex': 110,
-      });
-      polylines.add(<String, dynamic>{
-        'path': path,
-        'strokeColor': '#1E88E5',
-        'strokeWeight': 4,
-        'strokeOpacity': 1,
-        'showDir': true,
-        'zIndex': 120,
-      });
+    if (showRoute) {
+      for (final List<LatLng> routePoints in routeSegments) {
+        if (routePoints.length < 2) {
+          continue;
+        }
+        final List<List<double>> path = routePoints
+            .map((LatLng p) => <double>[p.longitude, p.latitude])
+            .toList(growable: false);
+        polylines.add(<String, dynamic>{
+          'path': path,
+          'strokeColor': TravelRouteStyle.hexLine,
+          'strokeWeight': TravelRouteStyle.glowWidth,
+          'strokeOpacity': TravelRouteStyle.webGlowOpacity,
+          'zIndex': 110,
+        });
+        polylines.add(<String, dynamic>{
+          'path': path,
+          'strokeColor': TravelRouteStyle.hexLine,
+          'strokeWeight': TravelRouteStyle.lineWidth,
+          'strokeOpacity': TravelRouteStyle.webLineOpacity,
+          'showDir': false,
+          'zIndex': 120,
+        });
+      }
     }
 
     final List<Map<String, dynamic>> polygons = litPolygons

@@ -1,11 +1,14 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
+import '../services/auth_service.dart';
 import 'app_dialogs.dart';
 
 /// 默认用户头像资源（无自定义头像时使用）。
 const String kDefaultAvatarAsset = 'assets/avatars/default_avatar.png';
 
-/// 预设头像（演示；生产环境 avatar_url 可换为 Storage URL）。
+/// 预设头像（兼容旧数据；新流程以相册自定义头像为主）。
 class AvatarPresets {
   const AvatarPresets._();
 
@@ -29,7 +32,7 @@ class AvatarPresets {
   static AvatarOption get defaultOption => options.first;
 
   static AvatarOption resolve(String? key) {
-    if (key == null || key.isEmpty) {
+    if (key == null || key.isEmpty || key == defaultKey) {
       return defaultOption;
     }
     return options.firstWhere(
@@ -64,28 +67,33 @@ class ProfileAvatar extends StatelessWidget {
     required this.displayName,
     this.radius = 28,
     this.onTap,
+    this.imageBytes,
   });
 
   final String? avatarUrl;
   final String displayName;
   final double radius;
   final VoidCallback? onTap;
+  /// 自定义头像字节；为空时展示默认插画。
+  final Uint8List? imageBytes;
 
   @override
   Widget build(BuildContext context) {
-    final String? presetKey = _presetKeyFromUrl(avatarUrl);
-    final AvatarOption option = AvatarPresets.resolve(presetKey);
+    final Uint8List? bytes = imageBytes ?? AuthService.instance.avatarBytes;
+    final bool useCustom = bytes != null &&
+        bytes.isNotEmpty &&
+        _isCustomAvatarUrl(avatarUrl ?? AuthService.instance.user?.avatarUrl);
 
-    final Widget avatar = option.hasAsset
+    final Widget avatar = useCustom
         ? CircleAvatar(
             radius: radius,
             backgroundColor: Colors.white,
-            backgroundImage: AssetImage(option.assetPath!),
+            backgroundImage: MemoryImage(bytes!),
           )
         : CircleAvatar(
             radius: radius,
-            backgroundColor: option.color,
-            child: Icon(option.icon, color: Colors.white, size: radius),
+            backgroundColor: Colors.white,
+            backgroundImage: const AssetImage(kDefaultAvatarAsset),
           );
 
     if (onTap == null) {
@@ -98,11 +106,14 @@ class ProfileAvatar extends StatelessWidget {
     );
   }
 
-  static String? _presetKeyFromUrl(String? avatarUrl) {
-    if (avatarUrl == null || !avatarUrl.startsWith('preset:')) {
-      return null;
+  static bool _isCustomAvatarUrl(String? avatarUrl) {
+    if (avatarUrl == null || avatarUrl.trim().isEmpty) {
+      return false;
     }
-    return avatarUrl.substring('preset:'.length);
+    if (avatarUrl.startsWith('preset:')) {
+      return false;
+    }
+    return true;
   }
 }
 
@@ -128,7 +139,7 @@ Future<String?> showAvatarPickerSheet(BuildContext context, {String? currentKey}
                   shape: BoxShape.circle,
                   border: Border.all(
                     color: selected
-                        ? AppTheme.accent
+                        ? AppTheme.primary
                         : Colors.transparent,
                     width: 2,
                   ),

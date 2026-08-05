@@ -1,18 +1,22 @@
 import 'package:flutter/material.dart';
 
-/// 地图右侧工具：复位 / 路线 / 定位。
+/// 地图右侧工具：复位 / 专注 / 路线 / 定位。
 class HomeMapToolsRail extends StatelessWidget {
   const HomeMapToolsRail({
     super.key,
     required this.showRoute,
+    required this.focusMode,
     required this.onToggleRoute,
+    required this.onToggleFocus,
     required this.onResetView,
     required this.onFocusMyLocation,
     this.onSimulateLightAtMapCenter,
   });
 
   final bool showRoute;
+  final bool focusMode;
   final VoidCallback onToggleRoute;
+  final VoidCallback onToggleFocus;
   final VoidCallback onResetView;
   final VoidCallback onFocusMyLocation;
 
@@ -20,7 +24,7 @@ class HomeMapToolsRail extends StatelessWidget {
   final VoidCallback? onSimulateLightAtMapCenter;
 
   static const Color _iconColor = Color(0xFF355470);
-  static const Color _routeActiveColor = Color(0xFF21638D);
+  static const Color _activeColor = Color(0xFF21638D);
 
   @override
   Widget build(BuildContext context) {
@@ -34,9 +38,18 @@ class HomeMapToolsRail extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         _MapToolCircleButton(
+          tooltip: focusMode ? '退出专注' : '专注看地图',
+          icon: focusMode
+              ? Icons.center_focus_strong_rounded
+              : Icons.center_focus_weak_rounded,
+          iconColor: focusMode ? _activeColor : _iconColor,
+          onPressed: onToggleFocus,
+        ),
+        const SizedBox(height: 12),
+        _MapToolCircleButton(
           tooltip: showRoute ? '隐藏路线' : '显示路线',
           icon: showRoute ? Icons.route_rounded : Icons.route_outlined,
-          iconColor: showRoute ? _routeActiveColor : _iconColor,
+          iconColor: showRoute ? _activeColor : _iconColor,
           onPressed: onToggleRoute,
         ),
         const SizedBox(height: 12),
@@ -78,13 +91,13 @@ class _MapToolCircleButton extends StatelessWidget {
         shadowColor: const Color(0x1A000000),
         shape: const CircleBorder(),
         child: InkWell(
+          customBorder: const CircleBorder(),
           onTap: onPressed,
           onLongPress: onLongPress,
-          customBorder: const CircleBorder(),
           child: SizedBox(
             width: 44,
             height: 44,
-            child: Icon(icon, size: 22, color: iconColor),
+            child: Icon(icon, color: iconColor, size: 22),
           ),
         ),
       ),

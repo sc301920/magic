@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../services/auth_service.dart';
 import '../widgets/app_dialogs.dart';
@@ -13,22 +14,22 @@ class ProfileDetailPage extends StatefulWidget {
 }
 
 class _ProfileDetailPageState extends State<ProfileDetailPage> {
-  static const Color _brown = Color(0xFF8B6914);
-  static const Color _title = Color(0xFF1A1C1E);
-  static const Color _sub = Color(0xFF6C737A);
+  static const Color _title = AppTheme.title;
+  static const Color _sub = AppTheme.subtitle;
 
   final AuthService _auth = AuthService.instance;
+  final ImagePicker _imagePicker = ImagePicker();
   late final TextEditingController _nicknameCtrl;
   final TextEditingController _oldPasswordCtrl = TextEditingController();
   final TextEditingController _newPasswordCtrl = TextEditingController();
   final TextEditingController _confirmPasswordCtrl = TextEditingController();
 
-  String? _avatarKey;
   bool _obscureOld = true;
   bool _obscureNew = true;
   bool _obscureConfirm = true;
   bool _savingProfile = false;
   bool _savingPassword = false;
+  bool _uploadingAvatar = false;
   bool _passwordExpanded = false;
 
   @override
@@ -36,8 +37,8 @@ class _ProfileDetailPageState extends State<ProfileDetailPage> {
     super.initState();
     final user = _auth.user!;
     _nicknameCtrl = TextEditingController(text: user.displayName);
-    _avatarKey = avatarKeyFromUrl(user.avatarUrl) ?? AvatarPresets.defaultKey;
     _auth.addListener(_syncFromAuth);
+    _auth.ensureAvatarBytesLoaded();
   }
 
   @override
@@ -51,23 +52,62 @@ class _ProfileDetailPageState extends State<ProfileDetailPage> {
   }
 
   void _syncFromAuth() {
-    final user = _auth.user;
-    if (user == null || !mounted) {
+    if (_auth.user == null || !mounted) {
       return;
     }
-    _nicknameCtrl.text = user.displayName;
-    _avatarKey = avatarKeyFromUrl(user.avatarUrl) ?? _avatarKey;
     setState(() {});
   }
 
   Future<void> _pickAvatar() async {
-    final String? key = await showAvatarPickerSheet(
-      context,
-      currentKey: _avatarKey,
-    );
-    if (key != null) {
-      setState(() => _avatarKey = key);
+    if (_uploadingAvatar) {
+      return;
     }
+    final XFile? file = await _imagePicker.pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1024,
+      maxHeight: 1024,
+      imageQuality: 88,
+    );
+    if (file == null || !mounted) {
+      return;
+    }
+    setState(() => _uploadingAvatar = true);
+    try {
+      final List<int> bytes = await file.readAsBytes();
+      final String name = file.name.trim().isEmpty ? 'avatar.jpg' : file.name;
+      final String mime = file.mimeType ?? _guessMime(name);
+      await _auth.uploadAvatar(
+        bytes: bytes,
+        filename: name,
+        mimeType: mime,
+      );
+      if (mounted) {
+        AppDialogs.tip(context, '头像已更新');
+      }
+    } on AuthException catch (e) {
+      if (mounted) {
+        AppDialogs.tip(context, e.message);
+      }
+    } catch (e) {
+      if (mounted) {
+        AppDialogs.tip(context, '头像上传失败：$e');
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _uploadingAvatar = false);
+      }
+    }
+  }
+
+  String _guessMime(String filename) {
+    final String lower = filename.toLowerCase();
+    if (lower.endsWith('.png')) {
+      return 'image/png';
+    }
+    if (lower.endsWith('.webp')) {
+      return 'image/webp';
+    }
+    return 'image/jpeg';
   }
 
   Future<void> _saveProfile() async {
@@ -75,10 +115,9 @@ class _ProfileDetailPageState extends State<ProfileDetailPage> {
     try {
       await _auth.updateProfile(
         displayName: _nicknameCtrl.text,
-        avatarKey: _avatarKey,
       );
       if (mounted) {
-        AppDialogs.tip(context, '资料已保存');
+        AppDialogs.tip(context, '昵称已保存');
       }
     } on AuthException catch (e) {
       if (mounted) {
@@ -136,7 +175,7 @@ class _ProfileDetailPageState extends State<ProfileDetailPage> {
         _newPasswordCtrl.text == _confirmPasswordCtrl.text;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF2F3F5),
+      backgroundColor: AppTheme.surfaceMuted,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -151,12 +190,12 @@ class _ProfileDetailPageState extends State<ProfileDetailPage> {
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFE8EAED)),
+              border: Border.all(color: AppTheme.border),
             ),
             child: Column(
               children: <Widget>[
                 InkWell(
-                  onTap: _pickAvatar,
+                  onTap: _uploadingAvatar ? null : _pickAvatar,
                   customBorder: const CircleBorder(),
                   child: Padding(
                     padding: const EdgeInsets.only(right: 4, bottom: 4),
@@ -165,16 +204,30 @@ class _ProfileDetailPageState extends State<ProfileDetailPage> {
                       alignment: Alignment.bottomRight,
                       children: <Widget>[
                         ProfileAvatar(
-                          avatarUrl: _avatarKey == null ? null : 'preset:$_avatarKey',
+                          avatarUrl: user.avatarUrl,
                           displayName: _nicknameCtrl.text,
                           radius: 40,
+                          imageBytes: _auth.avatarBytes,
                         ),
                         Material(
-                          color: _brown,
+                          color: AppTheme.primary,
                           shape: const CircleBorder(),
-                          child: const Padding(
-                            padding: EdgeInsets.all(6),
-                            child: Icon(Icons.edit, size: 16, color: Colors.white),
+                          child: Padding(
+                            padding: const EdgeInsets.all(6),
+                            child: _uploadingAvatar
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Icon(
+                                    Icons.edit,
+                                    size: 16,
+                                    color: Colors.white,
+                                  ),
                           ),
                         ),
                       ],
@@ -183,7 +236,7 @@ class _ProfileDetailPageState extends State<ProfileDetailPage> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  '点击头像更换',
+                  _uploadingAvatar ? '正在上传头像…' : '点击头像从相册更换',
                   style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
                 ),
                 const SizedBox(height: 8),
@@ -218,7 +271,7 @@ class _ProfileDetailPageState extends State<ProfileDetailPage> {
                 FilledButton(
                   onPressed: _savingProfile ? null : _saveProfile,
                   style: FilledButton.styleFrom(
-                    backgroundColor: _brown,
+                    backgroundColor: AppTheme.primary,
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(
@@ -314,7 +367,7 @@ class _ProfileDetailPageState extends State<ProfileDetailPage> {
                         child: FilledButton(
                           onPressed: _savingPassword ? null : _savePassword,
                           style: FilledButton.styleFrom(
-                            backgroundColor: _brown,
+                            backgroundColor: AppTheme.primary,
                             foregroundColor: Colors.white,
                           ),
                           child: Text(_savingPassword ? '保存中…' : '确认'),

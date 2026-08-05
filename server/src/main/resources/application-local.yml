@@ -17,9 +17,14 @@ spring:
 app:
   upload:
     photos-dir: ./data/uploads/photos
+    avatars-dir: ./data/uploads/avatars
   captcha:
     # 仅本地/开发环境允许 Flutter 演示滑块 token
     dev-bypass-prefix: dev-captcha-
   sms:
     dev-log-plaintext: true
     daily-limit: 10
+  deepseek:
+    # 本地可在此填写，或设置环境变量 DEEPSEEK_API_KEY
+    api-key: sk-9c1ffc16f68a4bb185c4ac1c21a3d0c1
+    model: deepseek-v4-flash

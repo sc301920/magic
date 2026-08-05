@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../legal/legal_documents.dart';
 import '../models/subscription_plan.dart';
 import '../services/auth_service.dart';
 import '../services/subscription_service.dart';
@@ -9,6 +10,7 @@ import '../widgets/app_dialogs.dart';
 import '../widgets/membership_badge.dart';
 import '../widgets/profile_avatar.dart';
 import 'account_deletion_page.dart';
+import 'help_feedback_page.dart';
 import 'login_page.dart';
 import 'profile_detail_page.dart';
 import 'register_complete_page.dart';
@@ -105,47 +107,11 @@ class _MyProfilePageState extends State<MyProfilePage> {
   }
 
   void _showPrivacyPolicy() {
-    AppDialogs.sheet<void>(
-      context,
-      title: '隐私政策',
-      subtitle: '更新于 2026-01-01',
-      icon: Icons.shield_outlined,
-      iconColor: const Color(0xFF2E7D32),
-      iconBg: const Color(0xFFE8F5E9),
-      child: SingleChildScrollView(
-        child: Text(
-          '旅行数据与照片默认仅保存在本机（v1.0），不会上传至第三方服务器。'
-          '若您开启云同步，将通过 HTTPS 加密传输；我们承诺不会将您的照片用于模型训练等用途。'
-          '您可随时在设置中关闭同步或清除本地缓存。',
-          style: TextStyle(
-            fontSize: 15,
-            height: 1.65,
-            color: Colors.grey.shade800,
-          ),
-        ),
-      ),
-      footer: FilledButton(
-        onPressed: () => Navigator.pop(context),
-        style: FilledButton.styleFrom(
-          backgroundColor: AppTheme.primary,
-          foregroundColor: Colors.white,
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
-        child: const Text('我知道了'),
-      ),
-    );
+    openLegalDocument(context, LegalDocumentKind.privacyPolicy);
   }
 
   void _showUserAgreement() {
-    AppDialogs.alert(
-      context,
-      title: '用户协议',
-      message: '欢迎使用自游记。请遵守当地法律法规，尊重他人肖像与版权；'
-          '您对自己上传或记录的内容负责。本协议为示例文案，可替换为正式法务文本。',
-    );
+    openLegalDocument(context, LegalDocumentKind.userAgreement);
   }
 
   void _showAbout() {
@@ -158,11 +124,11 @@ class _MyProfilePageState extends State<MyProfilePage> {
 
   @override
   Widget build(BuildContext context) {
-    const Color pageBg = Color(0xFFF2F3F5);
-    const Color titleColor = Color(0xFF1A1C1E);
-    const Color subColor = Color(0xFF6C737A);
-    const Color linkColor = Color(0xFFB86C2C);
-    const Color dividerColor = Color(0xFFE8EAED);
+    const Color pageBg = AppTheme.surfaceMuted;
+    const Color titleColor = AppTheme.title;
+    const Color subColor = AppTheme.subtitle;
+    const Color linkColor = AppTheme.primary;
+    const Color dividerColor = AppTheme.border;
 
     return Scaffold(
       backgroundColor: pageBg,
@@ -264,8 +230,8 @@ class _MyProfilePageState extends State<MyProfilePage> {
                           ),
                         ),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: titleColor,
-                          side: const BorderSide(color: Color(0xFFD0D4DA)),
+                          foregroundColor: AppTheme.primary,
+                          side: const BorderSide(color: AppTheme.primarySoftBorder),
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
@@ -349,28 +315,13 @@ class _MyProfilePageState extends State<MyProfilePage> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: <Widget>[
-                                      Row(
-                                        children: <Widget>[
-                                          Flexible(
-                                            child: Text(
-                                              _auth.user?.displayName ?? '旅行者',
-                                              style: const TextStyle(
-                                                fontSize: 18,
-                                                fontWeight: FontWeight.w700,
-                                                color: titleColor,
-                                              ),
-                                            ),
-                                          ),
-                                          if (MembershipBadge.shouldShow(
-                                            _subscription.currentTier,
-                                          )) ...<Widget>[
-                                            const SizedBox(width: 8),
-                                            MembershipBadge(
-                                              tier: _subscription.currentTier,
-                                              size: MembershipBadgeSize.medium,
-                                            ),
-                                          ],
-                                        ],
+                                      Text(
+                                        _auth.user?.displayName ?? '旅行者',
+                                        style: const TextStyle(
+                                          fontSize: 18,
+                                          fontWeight: FontWeight.w700,
+                                          color: titleColor,
+                                        ),
                                       ),
                                       const SizedBox(height: 4),
                                       Text(
@@ -394,7 +345,6 @@ class _MyProfilePageState extends State<MyProfilePage> {
                       _SubscriptionStatusCard(
                         statusLabel: _subscription.statusLabel(),
                         isPaid: _subscription.isPaid,
-                        tier: _subscription.currentTier,
                         onUpgrade: _openSubscriptionPlans,
                       ),
                     ],
@@ -402,6 +352,20 @@ class _MyProfilePageState extends State<MyProfilePage> {
                       padding: EdgeInsets.symmetric(vertical: 18),
                       child: Divider(height: 1, color: dividerColor),
                     ),
+                    _MenuRow(
+                      icon: Icons.help_outline_rounded,
+                      iconBg: AppTheme.primarySoft,
+                      iconColor: AppTheme.primary,
+                      title: '帮助与反馈',
+                      onTap: () {
+                        Navigator.of(context).push<void>(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const HelpFeedbackPage(),
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 8),
                     _MenuRow(
                       icon: Icons.article_outlined,
                       iconBg: const Color(0xFFFFF3E6),
@@ -484,22 +448,17 @@ class _SubscriptionStatusCard extends StatelessWidget {
   const _SubscriptionStatusCard({
     required this.statusLabel,
     required this.isPaid,
-    required this.tier,
     required this.onUpgrade,
   });
 
   final String statusLabel;
   final bool isPaid;
-  final SubscriptionTier tier;
   final VoidCallback onUpgrade;
 
   @override
   Widget build(BuildContext context) {
-    const Color goldAccent = Color(0xFF9A7B4F);
-    const Color brown = Color(0xFF8B6914);
-
     return Material(
-      color: const Color(0xFFFFF8E8),
+      color: AppTheme.primarySoft,
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         onTap: onUpgrade,
@@ -508,7 +467,7 @@ class _SubscriptionStatusCard extends StatelessWidget {
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0xFFF2D8AA)),
+            border: Border.all(color: AppTheme.primarySoftBorder),
           ),
           child: Row(
             children: <Widget>[
@@ -523,7 +482,7 @@ class _SubscriptionStatusCard extends StatelessWidget {
                   isPaid
                       ? Icons.verified_outlined
                       : Icons.workspace_premium_outlined,
-                  color: brown,
+                  color: AppTheme.primary,
                 ),
               ),
               const SizedBox(width: 12),
@@ -531,28 +490,15 @@ class _SubscriptionStatusCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        Flexible(
-                          child: Text(
-                            isPaid
-                                ? '自游记 ${SubscriptionService.instance.currentPlan.name}'
-                                : '升级 Pro',
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF1A1C1E),
-                            ),
-                          ),
-                        ),
-                        if (MembershipBadge.shouldShow(tier)) ...<Widget>[
-                          const SizedBox(width: 8),
-                          MembershipBadge(
-                            tier: tier,
-                            size: MembershipBadgeSize.medium,
-                          ),
-                        ],
-                      ],
+                    Text(
+                      isPaid
+                          ? '自游记 ${SubscriptionService.instance.currentPlan.name}'
+                          : '升级 Pro',
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.title,
+                      ),
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -568,7 +514,7 @@ class _SubscriptionStatusCard extends StatelessWidget {
                 style: const TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
-                  color: goldAccent,
+                  color: AppTheme.primary,
                 ),
               ),
               Icon(Icons.chevron_right, size: 18, color: Colors.grey.shade400),

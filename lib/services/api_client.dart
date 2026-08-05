@@ -59,6 +59,34 @@ class ApiClient {
     return _request('PATCH', path, body: body, accessToken: accessToken);
   }
 
+  Future<List<int>> getBytes(
+    String path, {
+    String? accessToken,
+  }) async {
+    final Uri uri = ApiConfig.uri(path);
+    final Map<String, String> headers = <String, String>{
+      'Accept': '*/*',
+      if (accessToken != null && accessToken.isNotEmpty)
+        'Authorization': 'Bearer $accessToken',
+    };
+    final http.Response response = await _http.get(uri, headers: headers);
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return response.bodyBytes;
+    }
+    Map<String, dynamic>? json;
+    if (response.body.isNotEmpty) {
+      try {
+        final dynamic decoded = jsonDecode(response.body);
+        if (decoded is Map<String, dynamic>) {
+          json = decoded;
+        }
+      } catch (_) {
+        // ignore non-json error body
+      }
+    }
+    throw _parseError(response.statusCode, json);
+  }
+
   Future<List<Map<String, dynamic>>> getList(
     String path, {
     String? accessToken,

@@ -105,7 +105,10 @@ public final class LocationDtos {
             Integer height,
             int sortOrder,
             boolean isCover,
-            Instant createdAt
+            Instant createdAt,
+            String moderationStatus,
+            String moderationReason,
+            String moderationRiskLevel
     ) {}
 
     public record TravelStatsResponse(

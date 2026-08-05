@@ -107,8 +107,8 @@ class CityRecommendService {
       }
       final bool alreadyVisited = visitedKeys.contains(key);
       final bool inWishlist = wishlistKeys.contains(key);
-      // 已去过且不在想去清单中：不作为推荐
-      if (alreadyVisited && !inWishlist) {
+      // 足迹中的城市一律不推荐
+      if (alreadyVisited) {
         continue;
       }
       final double score = _score(
@@ -116,7 +116,7 @@ class CityRecommendService {
         prefs: prefs,
         month: month,
         inWishlist: inWishlist,
-        alreadyVisited: alreadyVisited,
+        alreadyVisited: false,
       );
       scored.add(_Scored(profile: profile, score: score, inWishlist: inWishlist));
     }
