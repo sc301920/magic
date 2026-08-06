@@ -46,6 +46,14 @@ public class RegistrationCompletionFilter extends OncePerRequestFilter {
             filterChain.doFilter(request, response);
             return;
         }
+        if (path.startsWith("/v1/admin")) {
+            filterChain.doFilter(request, response);
+            return;
+        }
+        if (path.startsWith("/v1/help")) {
+            filterChain.doFilter(request, response);
+            return;
+        }
         for (String allowed : ALLOWED_PREFIXES) {
             if (path.equals(allowed) || path.startsWith(allowed + "/")) {
                 filterChain.doFilter(request, response);

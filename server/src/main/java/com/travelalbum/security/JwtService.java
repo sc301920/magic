@@ -31,10 +31,16 @@ public class JwtService {
     }
 
     public String createAccessToken(UUID userId) {
+        return createAccessToken(userId, "USER");
+    }
+
+    public String createAccessToken(UUID userId, String role) {
         Instant now = Instant.now();
+        String normalized = (role == null || role.isBlank()) ? "USER" : role.trim().toUpperCase();
         return Jwts.builder()
                 .subject(userId.toString())
                 .claim("type", "access")
+                .claim("role", normalized)
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plusSeconds(accessTtlSeconds)))
                 .signWith(key)
@@ -42,6 +48,15 @@ public class JwtService {
     }
 
     public UUID parseUserId(String token) {
+        return UUID.fromString(parseClaims(token).getSubject());
+    }
+
+    public String parseRole(String token) {
+        String role = parseClaims(token).get("role", String.class);
+        return role == null || role.isBlank() ? "USER" : role.trim().toUpperCase();
+    }
+
+    private Claims parseClaims(String token) {
         try {
             Claims claims = Jwts.parser()
                     .verifyWith(key)
@@ -51,7 +66,7 @@ public class JwtService {
             if (!"access".equals(claims.get("type", String.class))) {
                 throw new JwtException("invalid token type");
             }
-            return UUID.fromString(claims.getSubject());
+            return claims;
         } catch (JwtException | IllegalArgumentException e) {
             throw new JwtException("invalid token", e);
         }

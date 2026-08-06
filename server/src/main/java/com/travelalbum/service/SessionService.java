@@ -57,7 +57,7 @@ public class SessionService {
         session.setExpiresAt(Instant.now().plus(refreshTtlDays, ChronoUnit.DAYS));
         sessionRepository.save(session);
 
-        String access = jwtService.createAccessToken(user.getId());
+        String access = jwtService.createAccessToken(user.getId(), user.getRole());
         return new AuthTokenResponse(
                 access,
                 refreshPlain,

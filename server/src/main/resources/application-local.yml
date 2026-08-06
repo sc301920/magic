@@ -24,6 +24,10 @@ app:
   sms:
     dev-log-plaintext: true
     daily-limit: 10
+  feedback:
+    # 本地提交后自动生成客服回复，便于联调详情页
+    auto-reply-enabled: true
+    auto-reply-text: 您好，感谢您的反馈！我们已收到并会尽快处理，如有进展会继续在此回复。
   deepseek:
     # 本地可在此填写，或设置环境变量 DEEPSEEK_API_KEY
     api-key: sk-9c1ffc16f68a4bb185c4ac1c21a3d0c1

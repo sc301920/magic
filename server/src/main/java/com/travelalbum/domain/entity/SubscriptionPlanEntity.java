@@ -55,18 +55,39 @@ public class SubscriptionPlanEntity {
 
     public String getTier() { return tier; }
     public String getName() { return name; }
+    public void setName(String name) { this.name = name; }
     public String getTagline() { return tagline; }
+    public void setTagline(String tagline) { this.tagline = tagline; }
     public int getYearlyPriceCents() { return yearlyPriceCents; }
+    public void setYearlyPriceCents(int yearlyPriceCents) { this.yearlyPriceCents = yearlyPriceCents; }
     public int getMonthlyPriceCents() { return monthlyPriceCents; }
+    public void setMonthlyPriceCents(int monthlyPriceCents) { this.monthlyPriceCents = monthlyPriceCents; }
     public Integer getOriginalYearlyPriceCents() { return originalYearlyPriceCents; }
+    public void setOriginalYearlyPriceCents(Integer originalYearlyPriceCents) {
+        this.originalYearlyPriceCents = originalYearlyPriceCents;
+    }
     public Integer getMaxAlbums() { return maxAlbums; }
+    public void setMaxAlbums(Integer maxAlbums) { this.maxAlbums = maxAlbums; }
     public Integer getMaxPhotosPerLocation() { return maxPhotosPerLocation; }
+    public void setMaxPhotosPerLocation(Integer maxPhotosPerLocation) {
+        this.maxPhotosPerLocation = maxPhotosPerLocation;
+    }
     public boolean isCloudBackup() { return cloudBackup; }
+    public void setCloudBackup(boolean cloudBackup) { this.cloudBackup = cloudBackup; }
     public int getPosterTemplates() { return posterTemplates; }
+    public void setPosterTemplates(int posterTemplates) { this.posterTemplates = posterTemplates; }
     public boolean isAiTravelSummary() { return aiTravelSummary; }
+    public void setAiTravelSummary(boolean aiTravelSummary) { this.aiTravelSummary = aiTravelSummary; }
     public Integer getCollaborationMapMembers() { return collaborationMapMembers; }
+    public void setCollaborationMapMembers(Integer collaborationMapMembers) {
+        this.collaborationMapMembers = collaborationMapMembers;
+    }
     public boolean isSupportsTrial() { return supportsTrial; }
+    public void setSupportsTrial(boolean supportsTrial) { this.supportsTrial = supportsTrial; }
     public int getTrialDays() { return trialDays; }
+    public void setTrialDays(int trialDays) { this.trialDays = trialDays; }
+    public boolean isActive() { return isActive; }
+    public void setActive(boolean active) { this.isActive = active; }
 
     public static SubscriptionPlanEntity create(
             String tier,

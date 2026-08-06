@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>自游记管理后台</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="login-view" class="login-wrap">
+    <form id="login-form" class="login-card">
+      <div class="brand">自游记</div>
+      <h1>管理后台</h1>
+      <p class="muted">请使用管理员账号登录</p>
+      <label>手机号<input id="login-phone" value="10000000000" autocomplete="username" /></label>
+      <label>密码<input id="login-password" type="password" value="Admin@123456" autocomplete="current-password" /></label>
+      <button type="submit">登录</button>
+      <p id="login-error" class="error" hidden></p>
+      <p class="hint">本地默认：10000000000 / Admin@123456</p>
+    </form>
+  </div>
+
+  <div id="app-view" class="app" hidden>
+    <aside class="sidebar">
+      <div class="sidebar-brand">自游记 · 后台</div>
+      <nav id="nav">
+        <button data-page="users" class="active">用户管理</button>
+        <button data-page="orders">用户订单</button>
+        <button data-page="help">帮助列表</button>
+        <button data-page="feedbacks">反馈列表</button>
+        <button data-page="plans">订阅套餐</button>
+        <button data-page="photos">照片审核</button>
+        <button data-page="travels">旅行记录</button>
+      </nav>
+      <div class="sidebar-footer">
+        <div id="admin-name" class="muted"></div>
+        <button id="logout-btn" class="ghost">退出登录</button>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <h2 id="page-title">用户管理</h2>
+        <div id="toolbar" class="toolbar"></div>
+      </header>
+      <section id="content" class="content"></section>
+    </main>
+  </div>
+
+  <div id="modal" class="modal" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="modal-title">详情</h3>
+        <button id="modal-close" class="ghost">关闭</button>
+      </div>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

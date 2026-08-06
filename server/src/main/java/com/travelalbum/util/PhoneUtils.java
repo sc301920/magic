@@ -18,7 +18,16 @@ public final class PhoneUtils {
 
     public static String toE164(String phone, String countryCode) {
         String digits = phone.replaceAll("\\D", "");
-        String cc = (countryCode == null ? "+86" : countryCode).replaceAll("\\D", "");
+        String ccRaw = countryCode == null ? "" : countryCode.trim();
+        String cc;
+        if (ccRaw.isEmpty() || "CN".equalsIgnoreCase(ccRaw) || "+86".equals(ccRaw)) {
+            cc = "86";
+        } else {
+            cc = ccRaw.replaceAll("\\D", "");
+            if (cc.isEmpty()) {
+                cc = "86";
+            }
+        }
         if (digits.startsWith(cc)) {
             return "+" + digits;
         }

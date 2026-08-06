@@ -61,6 +61,14 @@ public class Profile {
     @Column(name = "pending_deletion_at")
     private Instant pendingDeletionAt;
 
+    /** USER | ADMIN */
+    @Column(name = "role", nullable = false, length = 20)
+    private String role = "USER";
+
+    /** 后台禁用账号后不可登录 App */
+    @Column(name = "disabled", nullable = false)
+    private boolean disabled = false;
+
     public Profile() {
         this.id = UUID.randomUUID();
     }
@@ -93,6 +101,14 @@ public class Profile {
     public Instant getUpdatedAt() { return updatedAt; }
     public Instant getPendingDeletionAt() { return pendingDeletionAt; }
     public void setPendingDeletionAt(Instant pendingDeletionAt) { this.pendingDeletionAt = pendingDeletionAt; }
+    public String getRole() { return role; }
+    public void setRole(String role) { this.role = role; }
+    public boolean isDisabled() { return disabled; }
+    public void setDisabled(boolean disabled) { this.disabled = disabled; }
+
+    public boolean isAdmin() {
+        return "ADMIN".equalsIgnoreCase(role);
+    }
 
     public boolean hasPassword() {
         return passwordHash != null && !passwordHash.isBlank();

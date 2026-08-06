@@ -147,13 +147,6 @@ class _MyProfilePageState extends State<MyProfilePage> {
                     color: titleColor,
                     onPressed: () => Navigator.of(context).maybePop(),
                   ),
-                  const Spacer(),
-                  IconButton(
-                    onPressed: () {
-                      AppDialogs.tip(context, '设置（示例）');
-                    },
-                    icon: Icon(Icons.settings_outlined, color: Colors.grey.shade800),
-                  ),
                 ],
               ),
             ),

@@ -324,6 +324,9 @@ public class AuthService {
 
     private AuthTokenResponse issueTokensAfterLogin(
             Profile profile, boolean isNewUser, String deviceId, String platform) {
+        if (profile.isDisabled()) {
+            throw new ApiException("account_disabled", "账号已被禁用，请联系客服", HttpStatus.FORBIDDEN);
+        }
         boolean deletionCancelled = accountDeletionService.cancelPendingDeletionIfAny(profile);
         if (!isNewUser) {
             profile.setPhoneVerifiedAt(Instant.now());

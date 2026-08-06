@@ -55,6 +55,10 @@ public class SecurityConfig {
                                 "/v1/auth/token/refresh"
                         ).permitAll()
                         .requestMatchers(HttpMethod.GET, "/v1/subscription/plans").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/v1/help/**").permitAll()
+                        .requestMatchers("/v1/admin/auth/login").permitAll()
+                        .requestMatchers("/admin", "/admin/", "/admin/**").permitAll()
+                        .requestMatchers("/v1/admin/**").hasRole("ADMIN")
                         .requestMatchers("/v1/**").authenticated()
                         .anyRequest().permitAll())
                 .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)

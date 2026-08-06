@@ -1,6 +1,8 @@
 package com.travelalbum.domain.repository;
 
 import com.travelalbum.domain.entity.LocationPhoto;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -32,4 +34,17 @@ public interface LocationPhotoRepository extends JpaRepository<LocationPhoto, UU
     List<Object[]> countGroupedByLocationIds(@Param("locationIds") Collection<UUID> locationIds);
 
     Optional<LocationPhoto> findByIdAndUser_IdAndDeletedAtIsNull(UUID id, UUID userId);
+
+    @Query("""
+            SELECT p FROM LocationPhoto p
+            WHERE p.deletedAt IS NULL
+              AND (:status IS NULL OR :status = '' OR p.moderationStatus = :status)
+              AND (:keyword IS NULL OR :keyword = ''
+                   OR LOWER(COALESCE(p.user.displayName, '')) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                   OR LOWER(COALESCE(p.location.name, '')) LIKE LOWER(CONCAT('%', :keyword, '%')))
+            """)
+    Page<LocationPhoto> searchForModeration(
+            @Param("status") String status,
+            @Param("keyword") String keyword,
+            Pageable pageable);
 }

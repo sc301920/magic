@@ -4,9 +4,11 @@ import com.travelalbum.api.dto.SubscriptionDtos;
 import com.travelalbum.api.dto.SubscriptionDtos.*;
 import com.travelalbum.api.exception.ApiException;
 import com.travelalbum.domain.entity.Profile;
+import com.travelalbum.domain.entity.SubscriptionPayment;
 import com.travelalbum.domain.entity.SubscriptionPlanEntity;
 import com.travelalbum.domain.entity.UserSubscriptionEntity;
 import com.travelalbum.domain.repository.ProfileRepository;
+import com.travelalbum.domain.repository.SubscriptionPaymentRepository;
 import com.travelalbum.domain.repository.SubscriptionPlanRepository;
 import com.travelalbum.domain.repository.UserSubscriptionRepository;
 import org.springframework.http.HttpStatus;
@@ -24,14 +26,17 @@ public class SubscriptionService {
     private final SubscriptionPlanRepository planRepository;
     private final UserSubscriptionRepository userSubscriptionRepository;
     private final ProfileRepository profileRepository;
+    private final SubscriptionPaymentRepository paymentRepository;
 
     public SubscriptionService(
             SubscriptionPlanRepository planRepository,
             UserSubscriptionRepository userSubscriptionRepository,
-            ProfileRepository profileRepository) {
+            ProfileRepository profileRepository,
+            SubscriptionPaymentRepository paymentRepository) {
         this.planRepository = planRepository;
         this.userSubscriptionRepository = userSubscriptionRepository;
         this.profileRepository = profileRepository;
+        this.paymentRepository = paymentRepository;
     }
 
     @Transactional(readOnly = true)
@@ -101,6 +106,23 @@ public class SubscriptionService {
         sub.setCurrentPeriodEnd(Instant.now().plus(days, ChronoUnit.DAYS));
 
         userSubscriptionRepository.save(sub);
+
+        int amount = "yearly".equals(req.billingCycle())
+                ? plan.getYearlyPriceCents()
+                : plan.getMonthlyPriceCents();
+        SubscriptionPayment payment = new SubscriptionPayment();
+        payment.setUser(user);
+        payment.setSubscriptionId(sub.getId());
+        payment.setTier(req.tier());
+        payment.setBillingCycle(req.billingCycle());
+        payment.setAmountCents(amount);
+        payment.setCurrency("CNY");
+        payment.setPaymentChannel(sub.getPaymentChannel());
+        payment.setStatus("succeeded");
+        payment.setPaidAt(Instant.now());
+        payment.setExternalTransactionId("manual-" + UUID.randomUUID());
+        paymentRepository.save(payment);
+
         return toUserSubscription(sub, plan);
     }
 
