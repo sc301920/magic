@@ -1762,8 +1762,8 @@ class _HomeMapPageState extends State<HomeMapPage>
     if (!mounted || action == null) {
       return;
     }
-    if (action == CityLitSuccessAction.viewFootprint) {
-      await _openVisitedCitiesPage();
+    if (action == CityLitSuccessAction.viewJournal) {
+      await _openCityDetail(city);
       return;
     }
     if (action == CityLitSuccessAction.share) {
@@ -2330,7 +2330,7 @@ class _HomeBottomNavBar extends StatelessWidget {
                     child: Padding(
                       padding: const EdgeInsets.only(bottom: 8),
                       child: _HomeBottomNavItem(
-                        icon: Icons.person_outline_rounded,
+                        icon: Icons.history_rounded,
                         label: '足迹',
                         onTap: onFootprintTap,
                       ),

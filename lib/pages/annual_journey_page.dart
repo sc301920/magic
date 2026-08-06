@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../data/city_display_aliases.dart';
-import '../data/city_english_names.dart';
 import '../models/city_achievement.dart';
 import '../models/travel_city.dart';
 import '../models/visited_records.dart';
@@ -718,7 +717,6 @@ class _CityRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final String zh =
         kCityDisplayAliases[city.name] ?? city.name;
-    final String en = cityEnglishName(zh);
     final String no = index.toString().padLeft(2, '0');
 
     return RichText(
@@ -735,7 +733,7 @@ class _CityRow extends StatelessWidget {
             ),
           ),
           TextSpan(
-            text: '$zh · $en',
+            text: zh,
             style: const TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
@@ -758,129 +756,29 @@ class _FooterBrand extends StatelessWidget {
       width: double.infinity,
       color: AnnualJourneyPage._footerBg,
       padding: EdgeInsets.fromLTRB(20, 22, 20, 22 + bottom),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
+      child: const Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  '自游记',
-                  style: TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.w800,
-                    color: AnnualJourneyPage._blueDeep,
-                    height: 1.1,
-                  ),
-                ),
-                SizedBox(height: 8),
-                Text(
-                  '让地图成为你的个人叙事。\n记录每一公里的风景。',
-                  style: TextStyle(
-                    fontSize: 12,
-                    height: 1.45,
-                    color: Color(0xFF8A94A0),
-                  ),
-                ),
-              ],
+          Text(
+            '自游记',
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              color: AnnualJourneyPage._blueDeep,
+              height: 1.1,
             ),
           ),
-          const SizedBox(width: 16),
-          SizedBox(
-            width: 88,
-            height: 88,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: <Widget>[
-                Container(
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFD6E4F0)),
-                  ),
-                  padding: const EdgeInsets.all(8),
-                  child: const CustomPaint(
-                    size: Size.square(72),
-                    painter: _QrPlaceholderPainter(),
-                  ),
-                ),
-                Positioned(
-                  right: -4,
-                  bottom: -4,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AnnualJourneyPage._blueDeep,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: const Text(
-                      'SCAN',
-                      style: TextStyle(
-                        fontSize: 9,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.6,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+          SizedBox(height: 8),
+          Text(
+            '让地图成为你的个人叙事。\n记录每一公里的风景。',
+            style: TextStyle(
+              fontSize: 12,
+              height: 1.45,
+              color: Color(0xFF8A94A0),
             ),
           ),
         ],
       ),
     );
   }
-}
-
-class _QrPlaceholderPainter extends CustomPainter {
-  const _QrPlaceholderPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final Paint paint = Paint()..color = const Color(0xFF1A3A5C);
-    const int cells = 11;
-    final double cell = size.width / cells;
-    final math.Random rng = math.Random(26);
-
-    void drawFinder(double ox, double oy) {
-      canvas.drawRect(Rect.fromLTWH(ox, oy, cell * 3, cell * 3), paint);
-      canvas.drawRect(
-        Rect.fromLTWH(ox + cell * 0.55, oy + cell * 0.55, cell * 1.9, cell * 1.9),
-        Paint()..color = Colors.white,
-      );
-      canvas.drawRect(
-        Rect.fromLTWH(ox + cell, oy + cell, cell, cell),
-        paint,
-      );
-    }
-
-    drawFinder(0, 0);
-    drawFinder(size.width - cell * 3, 0);
-    drawFinder(0, size.height - cell * 3);
-
-    for (int y = 0; y < cells; y++) {
-      for (int x = 0; x < cells; x++) {
-        final bool inFinder = (x < 4 && y < 4) ||
-            (x > cells - 5 && y < 4) ||
-            (x < 4 && y > cells - 5);
-        if (inFinder) {
-          continue;
-        }
-        if (rng.nextBool()) {
-          canvas.drawRect(
-            Rect.fromLTWH(x * cell, y * cell, cell * 0.92, cell * 0.92),
-            paint,
-          );
-        }
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

@@ -4,9 +4,9 @@ import '../data/city_icon_assets.dart';
 import '../data/city_name_utils.dart';
 import '../models/travel_city.dart';
 
-enum CityLitSuccessAction { viewFootprint, share }
+enum CityLitSuccessAction { viewJournal, share }
 
-/// 点亮城市成功弹层（对齐设计稿：成就徽章 + 封面图 + 查看足迹 / 分享）。
+/// 点亮城市成功弹层（对齐设计稿：成就徽章 + 封面图 + 查看游记 / 分享）。
 class CityLitSuccessSheet extends StatelessWidget {
   const CityLitSuccessSheet({
     super.key,
@@ -223,7 +223,7 @@ class CityLitSuccessSheet extends StatelessWidget {
                       child: FilledButton(
                         onPressed: () => Navigator.pop(
                           context,
-                          CityLitSuccessAction.viewFootprint,
+                          CityLitSuccessAction.viewJournal,
                         ),
                         style: FilledButton.styleFrom(
                           backgroundColor: _navy,
@@ -232,7 +232,7 @@ class CityLitSuccessSheet extends StatelessWidget {
                           elevation: 0,
                         ),
                         child: const Text(
-                          '查看足迹',
+                          '查看游记',
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w700,

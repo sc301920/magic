@@ -1011,10 +1011,8 @@ class _FootprintYearTrendCard extends StatelessWidget {
             (VisitedYearBreakdown a, VisitedYearBreakdown b) =>
                 a.year.compareTo(b.year),
           );
-    final int minYear = sorted.first.year;
     final int maxYear = math.max(sorted.last.year, DateTime.now().year);
-    // 至少展示 3 年，便于看趋势
-    final int start = math.min(minYear, maxYear - 2);
+    final int start = maxYear - 2;
     final Map<int, int> countByYear = <int, int>{
       for (final VisitedYearBreakdown e in sorted) e.year: e.cityCount,
     };
