@@ -84,6 +84,17 @@ class TravelCity {
   factory TravelCity.fromSummary(Map<String, dynamic> json) {
     final List<dynamic> rawCompanions =
         json['companions'] as List<dynamic>? ?? <dynamic>[];
+    final String? coverPhotoUrl = json['coverPhotoUrl']?.toString();
+    final List<LocationPhoto> photoItems = <LocationPhoto>[];
+    if (coverPhotoUrl != null && coverPhotoUrl.isNotEmpty) {
+      photoItems.add(
+        LocationPhoto(
+          id: 'cover-${json['id']}',
+          url: coverPhotoUrl,
+          isCover: true,
+        ),
+      );
+    }
     return TravelCity(
       id: json['id']?.toString(),
       name: json['name']?.toString() ?? '',
@@ -99,6 +110,7 @@ class TravelCity {
       visitEndDate: _parseDate(json['visitEndDate']),
       thought: json['thought']?.toString(),
       companions: rawCompanions.map((dynamic e) => e.toString()).toList(),
+      photoItems: photoItems,
     );
   }
 

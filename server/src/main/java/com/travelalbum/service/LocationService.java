@@ -107,11 +107,13 @@ public class LocationService {
                 rangeEnd,
                 keyword != null ? keyword.trim() : null,
                 PageRequest.of(page, pageSize));
-        Map<UUID, Integer> photoCounts = photoCountsByLocationIds(
-                result.getContent().stream().map(Location::getId).toList());
+        List<UUID> ids = result.getContent().stream().map(Location::getId).toList();
+        Map<UUID, Integer> photoCounts = photoCountsByLocationIds(ids);
+        Map<UUID, String> coverUrls = coverPhotoUrlsByLocationIds(ids);
+        Map<UUID, List<String>> companions = companionsByLocationIds(ids);
         return new LocationPageResponse(
                 result.getContent().stream()
-                        .map(location -> toSummary(location, photoCounts))
+                        .map(location -> toSummary(location, photoCounts, coverUrls, companions))
                         .toList(),
                 page,
                 pageSize,
@@ -163,10 +165,12 @@ public class LocationService {
             cleanupDuplicateCities(userId, filter);
         }
         List<Location> locations = locationRepository.findByUserAndStatus(userId, filter);
-        Map<UUID, Integer> photoCounts = photoCountsByLocationIds(
-                locations.stream().map(Location::getId).toList());
+        List<UUID> ids = locations.stream().map(Location::getId).toList();
+        Map<UUID, Integer> photoCounts = photoCountsByLocationIds(ids);
+        Map<UUID, String> coverUrls = coverPhotoUrlsByLocationIds(ids);
+        Map<UUID, List<String>> companions = companionsByLocationIds(ids);
         return locations.stream()
-                .map(location -> toSummary(location, photoCounts))
+                .map(location -> toSummary(location, photoCounts, coverUrls, companions))
                 .toList();
     }
 
@@ -581,13 +585,19 @@ public class LocationService {
     }
 
     private LocationSummaryResponse toSummary(Location location) {
+        UUID id = location.getId();
         return toSummary(
                 location,
-                Map.of(location.getId(),
-                        (int) photoRepository.countByLocation_IdAndDeletedAtIsNull(location.getId())));
+                Map.of(id, (int) photoRepository.countByLocation_IdAndDeletedAtIsNull(id)),
+                coverPhotoUrlsByLocationIds(List.of(id)),
+                companionsByLocationIds(List.of(id)));
     }
 
-    private LocationSummaryResponse toSummary(Location location, Map<UUID, Integer> photoCounts) {
+    private LocationSummaryResponse toSummary(
+            Location location,
+            Map<UUID, Integer> photoCounts,
+            Map<UUID, String> coverUrls,
+            Map<UUID, List<String>> companions) {
         int photoCount = photoCounts.getOrDefault(location.getId(), 0);
         return new LocationSummaryResponse(
                 location.getId().toString(),
@@ -600,8 +610,36 @@ public class LocationService {
                 photoCount,
                 location.getSortOrder(),
                 location.getVisitStartDate(),
-                location.getVisitEndDate()
+                location.getVisitEndDate(),
+                companions.getOrDefault(location.getId(), List.of()),
+                coverUrls.get(location.getId())
         );
+    }
+
+    private Map<UUID, String> coverPhotoUrlsByLocationIds(Collection<UUID> locationIds) {
+        Map<UUID, String> covers = new HashMap<>();
+        if (locationIds == null || locationIds.isEmpty()) {
+            return covers;
+        }
+        for (LocationPhoto photo : photoRepository.findActiveByLocationIds(locationIds)) {
+            UUID locationId = photo.getLocation().getId();
+            // 已按 cover DESC 排序，取每城第一张即可。
+            covers.putIfAbsent(locationId, "/v1/files/photos/" + photo.getId());
+        }
+        return covers;
+    }
+
+    private Map<UUID, List<String>> companionsByLocationIds(Collection<UUID> locationIds) {
+        Map<UUID, List<String>> result = new HashMap<>();
+        if (locationIds == null || locationIds.isEmpty()) {
+            return result;
+        }
+        for (LocationCompanion companion :
+                companionRepository.findByLocation_IdInOrderBySortOrderAsc(locationIds)) {
+            result.computeIfAbsent(companion.getLocation().getId(), key -> new ArrayList<>())
+                    .add(companion.getName());
+        }
+        return result;
     }
 
     private Map<UUID, Integer> photoCountsByLocationIds(Collection<UUID> locationIds) {

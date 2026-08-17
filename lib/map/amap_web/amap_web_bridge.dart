@@ -12,6 +12,7 @@ class AmapWebBridge {
   double? _pendingZoom;
   Map<String, dynamic>? _pendingScene;
   List<Map<String, dynamic>>? _lastPolylines;
+  List<Map<String, dynamic>>? _lastPhotoMarkers;
 
   bool get isReady => _mapReady;
 
@@ -26,6 +27,7 @@ class AmapWebBridge {
     _pendingZoom = null;
     _pendingScene = null;
     _lastPolylines = null;
+    _lastPhotoMarkers = null;
   }
 
   void markReady() {
@@ -86,6 +88,98 @@ class AmapWebBridge {
     }
   }
 
+  /// 更新已点亮城市照片标记（原生 Marker，跟随地图不漂移）。
+  Future<void> updatePhotoMarkers(List<Map<String, dynamic>> items) async {
+    _lastPhotoMarkers = items;
+    if (!_mapReady || _controller == null) {
+      return;
+    }
+    await _applyPhotoMarkersScript(items);
+  }
+
+  Future<void> _applyPhotoMarkersScript(List<Map<String, dynamic>> items) async {
+    final WebviewController? controller = _controller;
+    if (controller == null) {
+      return;
+    }
+    final String json = jsonEncode(items);
+    // 热重载后 WebView 可能仍是旧脚本：同步「下方卡片 + 水平居中锚点」。
+    const String patch = r'''
+(function(){
+  var b = window.__amapBridge;
+  if(!b || !window.AMap) return;
+  b.buildPhotoMarkerHtml = function(item){
+    var selected = !!item.selected;
+    var size = selected ? 76 : 52;
+    var img = item.imageUrl
+      ? ('<img src="' + b.escapeHtml(item.imageUrl) + '" alt="" />')
+      : '<div class="ph"></div>';
+    var html = '<div class="pm' + (selected ? ' sel' : '') + '" data-id="' +
+      b.escapeHtml(item.id) + '"' +
+      (selected ? ' style="width:200px"' : '') +
+      '><div class="thumb" style="width:' + size +
+      'px;height:' + size + 'px;">' + img + '</div>';
+    if (selected) {
+      html += '<div class="card"><div class="name">' +
+        b.escapeHtml(item.name || item.title || '') + '</div>';
+      if (item.dateText) {
+        html += '<div class="meta">' + b.escapeHtml(item.dateText) + '</div>';
+      }
+      html += '<div class="meta">' +
+        b.escapeHtml(item.companionsText || '暂无同行人') +
+        '</div><button class="btn" type="button" data-action="view">查看游记</button></div>';
+    }
+    html += '</div>';
+    return html;
+  };
+  b.updatePhotoMarkers = function(items){
+    if (!b.map || !window.AMap) return;
+    b.lastPhotoMarkers = items || [];
+    b.clearPhotoMarkers();
+    (b.lastPhotoMarkers).forEach(function(item){
+      if (!item || !item.position) return;
+      var selected = !!item.selected;
+      var size = selected ? 76 : 52;
+      var content = b.buildPhotoMarkerHtml(item);
+      // 选中时内容宽 200：锚点必须按 200 居中，否则卡片会偏到照片右侧。
+      var offsetX = selected ? -100 : -(size / 2);
+      var marker = new AMap.Marker({
+        position: item.position,
+        content: content,
+        offset: new AMap.Pixel(offsetX, -size),
+        zIndex: selected ? 300 : 200,
+        extData: { id: item.id },
+      });
+      marker.on('click', function(event){
+        b.suppressMapClick = true;
+        setTimeout(function(){ b.suppressMapClick = false; }, 160);
+        var target = event && event.originEvent && event.originEvent.target;
+        var action = target && target.getAttribute
+          ? target.getAttribute('data-action')
+          : null;
+        if (action === 'view') {
+          b.postToDart({ type: 'viewTravelogue', id: item.id });
+          return;
+        }
+        b.postToDart({ type: 'markerTap', id: item.id });
+      });
+      b.map.add(marker);
+      b.overlays.markers.push(marker);
+    });
+  };
+})();
+''';
+    try {
+      await controller.executeScript(
+        'try{$patch'
+        'window.__amapBridge&&window.__amapBridge.updatePhotoMarkers($json);'
+        '}catch(e){}',
+      );
+    } catch (_) {
+      // WebView 尚未可执行脚本时忽略
+    }
+  }
+
   Future<void> _flushPending() async {
     if (_pendingScene != null) {
       final Map<String, dynamic> scene = _pendingScene!;
@@ -102,6 +196,10 @@ class AmapWebBridge {
     final List<Map<String, dynamic>>? lines = _lastPolylines;
     if (lines != null) {
       await _applyPolylinesScript(lines);
+    }
+    final List<Map<String, dynamic>>? markers = _lastPhotoMarkers;
+    if (markers != null) {
+      await _applyPhotoMarkersScript(markers);
     }
   }
 

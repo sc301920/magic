@@ -23,6 +23,9 @@ class AmapWebMapView extends StatefulWidget {
     required this.onZoomChanged,
     required this.currentZoom,
     this.onMapReady,
+    this.onCameraChanged,
+    this.onMarkerTap,
+    this.onViewTravelogue,
   });
 
   final HomeMapCameraController camera;
@@ -32,6 +35,9 @@ class AmapWebMapView extends StatefulWidget {
   final ValueChanged<double> onZoomChanged;
   final double currentZoom;
   final VoidCallback? onMapReady;
+  final VoidCallback? onCameraChanged;
+  final ValueChanged<String>? onMarkerTap;
+  final ValueChanged<String>? onViewTravelogue;
 
   @override
   State<AmapWebMapView> createState() => _AmapWebMapViewState();
@@ -175,6 +181,18 @@ class _AmapWebMapViewState extends State<AmapWebMapView>
         widget.camera.updateCamera(LatLng(lat, lng), zoom);
         if ((widget.currentZoom - zoom).abs() >= 0.001) {
           widget.onZoomChanged(zoom);
+        }
+        // 平移也需要通知外层刷新标记投影
+        widget.onCameraChanged?.call();
+      case 'markerTap':
+        final String? markerId = payload['id']?.toString();
+        if (markerId != null && markerId.isNotEmpty) {
+          widget.onMarkerTap?.call(markerId);
+        }
+      case 'viewTravelogue':
+        final String? markerId = payload['id']?.toString();
+        if (markerId != null && markerId.isNotEmpty) {
+          widget.onViewTravelogue?.call(markerId);
         }
       case 'hotspotTap':
         final double? lng = _asDouble(payload['lng']);

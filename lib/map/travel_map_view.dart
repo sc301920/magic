@@ -8,6 +8,8 @@ import 'package:x_amap_base/x_amap_base.dart' as xamap;
 
 import '../config/amap_config.dart';
 import '../config/map_config.dart';
+import '../models/travel_city.dart';
+import '../widgets/visited_city_photo_markers_layer.dart';
 import 'amap_web/amap_web_bridge.dart';
 import 'amap_web/amap_web_map_view.dart';
 import 'amap_web/amap_web_scene.dart';
@@ -18,6 +20,7 @@ import 'home_map_camera.dart';
 import 'map_platform.dart';
 import 'map_tap_event.dart';
 import 'travel_map_overlays.dart';
+import 'visited_photo_marker_builder.dart';
 
 class TravelMapView extends StatefulWidget {
   const TravelMapView({
@@ -28,8 +31,13 @@ class TravelMapView extends StatefulWidget {
     required this.showRoute,
     required this.onMapTap,
     required this.onZoomChanged,
+    this.onCameraChanged,
     this.litAdcodes = const <String>{},
     this.litPolygons = const <ChinaGeoRegion>[],
+    this.visitedCities = const <TravelCity>[],
+    this.selectedVisitedCity,
+    this.onVisitedMarkerTap,
+    this.onViewTravelogue,
   });
 
   final HomeMapCameraController camera;
@@ -38,8 +46,14 @@ class TravelMapView extends StatefulWidget {
   final bool showRoute;
   final ValueChanged<MapTapEvent> onMapTap;
   final ValueChanged<double> onZoomChanged;
+  /// 非 WebView 叠层投影用；WebView 照片标记走原生 Marker，无需每帧刷新。
+  final VoidCallback? onCameraChanged;
   final Set<String> litAdcodes;
   final List<ChinaGeoRegion> litPolygons;
+  final List<TravelCity> visitedCities;
+  final TravelCity? selectedVisitedCity;
+  final ValueChanged<TravelCity>? onVisitedMarkerTap;
+  final ValueChanged<TravelCity>? onViewTravelogue;
 
   @override
   State<TravelMapView> createState() => _TravelMapViewState();
@@ -50,11 +64,16 @@ class _TravelMapViewState extends State<TravelMapView> {
   final AmapWebBridge _amapWebBridge = AmapWebBridge();
   bool _amapInitialized = false;
   DateTime _lastWebRoutePush = DateTime.fromMillisecondsSinceEpoch(0);
+  String? _lastPhotoMarkersSignature;
+  int _photoMarkersEpoch = 0;
 
   @override
   void initState() {
     super.initState();
     widget.routeAnimation?.addListener(_onRouteAnimationTick);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_pushWebPhotoMarkers(force: true));
+    });
   }
 
   @override
@@ -77,6 +96,15 @@ class _TravelMapViewState extends State<TravelMapView> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
           _pushWebRoute(force: true);
+          unawaited(_pushWebPhotoMarkers(force: true));
+        }
+      });
+    }
+    if (oldWidget.visitedCities != widget.visitedCities ||
+        oldWidget.selectedVisitedCity != widget.selectedVisitedCity) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          unawaited(_pushWebPhotoMarkers(force: false));
         }
       });
     }
@@ -111,6 +139,27 @@ class _TravelMapViewState extends State<TravelMapView> {
     }
     _lastWebRoutePush = now;
     unawaited(_amapWebBridge.updatePolylines(_webPolylinePayload()));
+  }
+
+  Future<void> _pushWebPhotoMarkers({required bool force}) async {
+    if (!useAmapWebView) {
+      return;
+    }
+    final int epoch = ++_photoMarkersEpoch;
+    final List<Map<String, dynamic>> items =
+        await VisitedPhotoMarkerBuilder.build(
+      cities: widget.visitedCities,
+      selectedCity: widget.selectedVisitedCity,
+    );
+    if (!mounted || epoch != _photoMarkersEpoch) {
+      return;
+    }
+    final String signature = items.toString();
+    if (!force && signature == _lastPhotoMarkersSignature) {
+      return;
+    }
+    _lastPhotoMarkersSignature = signature;
+    await _amapWebBridge.updatePhotoMarkers(items);
   }
 
   List<Map<String, dynamic>> _webPolylinePayload() {
@@ -198,12 +247,37 @@ class _TravelMapViewState extends State<TravelMapView> {
     if ((widget.camera.zoom - position.zoom).abs() >= 0.001) {
       widget.onZoomChanged(position.zoom);
     }
+    widget.onCameraChanged?.call();
   }
 
   void _handleFlutterPositionChanged(fm.MapCamera camera, bool hasGesture) {
     widget.camera.updateCamera(camera.center, camera.zoom);
     if ((widget.camera.zoom - camera.zoom).abs() >= 0.001) {
       widget.onZoomChanged(camera.zoom);
+    }
+    widget.onCameraChanged?.call();
+  }
+
+  TravelCity? _findVisitedByKey(String key) {
+    for (final TravelCity city in widget.visitedCities) {
+      if (VisitedPhotoMarkerBuilder.cityKey(city) == key) {
+        return city;
+      }
+    }
+    return null;
+  }
+
+  void _handleMarkerTap(String id) {
+    final TravelCity? city = _findVisitedByKey(id);
+    if (city != null) {
+      widget.onVisitedMarkerTap?.call(city);
+    }
+  }
+
+  void _handleViewTravelogue(String id) {
+    final TravelCity? city = _findVisitedByKey(id);
+    if (city != null) {
+      widget.onViewTravelogue?.call(city);
     }
   }
 
@@ -242,7 +316,13 @@ class _TravelMapViewState extends State<TravelMapView> {
       currentZoom: widget.camera.zoom,
       onMapTap: widget.onMapTap,
       onZoomChanged: widget.onZoomChanged,
-      onMapReady: () => _pushWebRoute(force: true),
+      onCameraChanged: widget.onCameraChanged,
+      onMarkerTap: _handleMarkerTap,
+      onViewTravelogue: _handleViewTravelogue,
+      onMapReady: () {
+        _pushWebRoute(force: true);
+        unawaited(_pushWebPhotoMarkers(force: true));
+      },
     );
   }
 
@@ -270,6 +350,11 @@ class _TravelMapViewState extends State<TravelMapView> {
         );
       }
     }
+
+    final String? selectedKey = widget.selectedVisitedCity == null
+        ? null
+        : VisitedPhotoMarkerBuilder.cityKey(widget.selectedVisitedCity!);
+
     return fm.FlutterMap(
       mapController: _flutterMapController,
       options: fm.MapOptions(
@@ -320,6 +405,28 @@ class _TravelMapViewState extends State<TravelMapView> {
                 .toList(growable: false),
           ),
         if (lines.isNotEmpty) fm.PolylineLayer(polylines: lines),
+        if (widget.visitedCities.isNotEmpty)
+          fm.MarkerLayer(
+            markers: widget.visitedCities.map((TravelCity city) {
+              final bool selected = selectedKey != null &&
+                  VisitedPhotoMarkerBuilder.cityKey(city) == selectedKey;
+              final double size = selected ? 76 : 52;
+              final double height = selected ? size + 150 : size;
+              return fm.Marker(
+                point: city.coordinate,
+                width: selected ? 210 : size,
+                height: height,
+                alignment: Alignment.bottomCenter,
+                child: VisitedCityPhotoMarkerTile(
+                  city: city,
+                  selected: selected,
+                  size: size,
+                  onTap: () => widget.onVisitedMarkerTap?.call(city),
+                  onViewTravelogue: () => widget.onViewTravelogue?.call(city),
+                ),
+              );
+            }).toList(growable: false),
+          ),
       ],
     );
   }
@@ -333,7 +440,22 @@ class _TravelMapViewState extends State<TravelMapView> {
     return ColoredBox(
       color: const Color(0xFFFFFFFF),
       child: useNativeAmap
-          ? _buildNativeMap(_routeOverlay())
+          ? Stack(
+              children: <Widget>[
+                Positioned.fill(child: _buildNativeMap(_routeOverlay())),
+                Positioned.fill(
+                  child: VisitedCityPhotoMarkersLayer(
+                    cities: widget.visitedCities,
+                    camera: widget.camera,
+                    selectedCity: widget.selectedVisitedCity,
+                    onCityTap: (TravelCity city) =>
+                        widget.onVisitedMarkerTap?.call(city),
+                    onViewTravelogue: (TravelCity city) =>
+                        widget.onViewTravelogue?.call(city),
+                  ),
+                ),
+              ],
+            )
           : useAmapWebView
               ? _buildAmapWebMap(_webSceneBuilder())
               : _buildFlutterMapFallback(),

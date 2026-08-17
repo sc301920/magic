@@ -80,6 +80,7 @@ flutter:
     - assets/china.geojson
     - assets/city_icons/
     - assets/avatars/default_avatar.png
+    - assets/app_icon.png
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

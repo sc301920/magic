@@ -23,7 +23,9 @@ public final class LocationDtos {
             int photoCount,
             int sortOrder,
             LocalDate visitStartDate,
-            LocalDate visitEndDate
+            LocalDate visitEndDate,
+            List<String> companions,
+            String coverPhotoUrl
     ) {}
 
     public record LocationPageResponse(

@@ -56,8 +56,129 @@ abstract final class AmapCityGuideService {
   static const String _placeTextUrl = 'https://restapi.amap.com/v3/place/text';
   static final Map<String, CityGuide> _cache = <String, CityGuide>{};
 
+  /// 获取城市主图 URL（优先景点封面图），供地图标记等场景使用。
+  static Future<String?> fetchCityCoverUrl({
+    required String cityName,
+    LatLng? location,
+  }) async {
+    final String key = _normalizeCity(cityName);
+    if (_coverCache.containsKey(key)) {
+      return _coverCache[key];
+    }
+
+    final CityGuide guide = await fetchGuide(
+      cityName: cityName,
+      location: location,
+    );
+    for (final CityAttraction attraction in guide.attractions) {
+      final String? url = attraction.photoUrl;
+      if (url != null && url.isNotEmpty) {
+        _coverCache[key] = url;
+        return url;
+      }
+    }
+
+    // 景点无图时，再用城市名搜一次地标。
+    final String apiKey = AmapConfig.webServiceKey;
+    if (apiKey.isEmpty) {
+      _coverCache[key] = null;
+      return null;
+    }
+    try {
+      final List<CityAttraction> landmarks = await _searchByKeyword(
+        apiKey: apiKey,
+        cityName: cityName,
+        keywords: cityName,
+        location: location,
+      );
+      for (final CityAttraction item in landmarks) {
+        final String? url = item.photoUrl;
+        if (url != null && url.isNotEmpty) {
+          _coverCache[key] = url;
+          return url;
+        }
+      }
+    } catch (_) {
+      // ignore
+    }
+    _coverCache[key] = null;
+    return null;
+  }
+
+  static final Map<String, String?> _coverCache = <String, String?>{};
+
   /// 清除内存缓存（例如切换 Key 后）。
-  static void clearCache() => _cache.clear();
+  static void clearCache() {
+    _cache.clear();
+    _coverCache.clear();
+  }
+
+  static Future<List<CityAttraction>> _searchByKeyword({
+    required String apiKey,
+    required String cityName,
+    required String keywords,
+    LatLng? location,
+  }) async {
+    final Map<String, String> query = <String, String>{
+      'key': apiKey,
+      'keywords': keywords,
+      'city': cityName,
+      'citylimit': 'true',
+      'offset': '5',
+      'page': '1',
+      'extensions': 'all',
+      'output': 'JSON',
+    };
+    if (location != null) {
+      query['location'] =
+          '${location.longitude.toStringAsFixed(6)},${location.latitude.toStringAsFixed(6)}';
+    }
+    final Uri uri = Uri.parse(_placeTextUrl).replace(queryParameters: query);
+    final http.Response response =
+        await http.get(uri).timeout(const Duration(seconds: 8));
+    if (response.statusCode != 200) {
+      return const <CityAttraction>[];
+    }
+    final dynamic decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic> ||
+        decoded['status']?.toString() != '1') {
+      return const <CityAttraction>[];
+    }
+    final dynamic pois = decoded['pois'];
+    if (pois is! List) {
+      return const <CityAttraction>[];
+    }
+    final List<CityAttraction> output = <CityAttraction>[];
+    for (final dynamic raw in pois) {
+      if (raw is! Map) {
+        continue;
+      }
+      final Map<String, dynamic> item = Map<String, dynamic>.from(raw);
+      final String name = item['name']?.toString().trim() ?? '';
+      if (name.isEmpty) {
+        continue;
+      }
+      final Map<String, dynamic>? biz = item['biz_ext'] is Map
+          ? Map<String, dynamic>.from(item['biz_ext'] as Map)
+          : null;
+      output.add(
+        CityAttraction(
+          id: item['id']?.toString() ?? name,
+          name: name,
+          address: _stringOrNull(item['address']),
+          districtName: _stringOrNull(item['adname']),
+          type: _shortType(item['type']?.toString()),
+          rating: _stringOrNull(biz?['rating']),
+          opentime: _stringOrNull(biz?['opentime'] ?? item['opentime2']),
+          cost: _stringOrNull(biz?['cost']),
+          location: _parseLocation(item['location']?.toString()),
+          tag: _stringOrNull(item['tag']),
+          photoUrl: _photoUrl(item['photos']),
+        ),
+      );
+    }
+    return output;
+  }
 
   /// 风景名胜及相关园区类型。
   static const String _scenicTypes = '110000|110100|110200';

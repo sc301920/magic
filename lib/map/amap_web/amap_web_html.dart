@@ -23,6 +23,80 @@ abstract final class AmapWebHtml {
       margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
       background: #a3c7e0;
     }
+    .pm {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      pointer-events: auto;
+      user-select: none;
+      -webkit-user-select: none;
+      box-sizing: border-box;
+    }
+    .pm.sel {
+      width: 200px;
+    }
+    .pm .thumb {
+      box-sizing: border-box;
+      border: 3px solid #fff;
+      border-radius: 14px;
+      overflow: hidden;
+      background: #e8eef3;
+      box-shadow: 0 6px 14px rgba(0,0,0,0.16);
+    }
+    .pm.sel .thumb {
+      border-width: 3.5px;
+      border-radius: 16px;
+      box-shadow: 0 8px 18px rgba(0,0,0,0.22);
+    }
+    .pm .thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .pm .thumb .ph {
+      width: 100%;
+      height: 100%;
+      background: #e8eef3;
+    }
+    .pm .card {
+      margin-top: 8px;
+      width: 200px;
+      padding: 12px 14px;
+      background: #fff;
+      border-radius: 16px;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.12);
+      color: #1a1a1a;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    .pm .card .name {
+      font-size: 16px;
+      font-weight: 800;
+      line-height: 1.2;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .pm .card .meta {
+      margin-top: 6px;
+      font-size: 12px;
+      color: #616161;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .pm .card .btn {
+      margin-top: 10px;
+      width: 100%;
+      height: 36px;
+      border: 0;
+      border-radius: 10px;
+      background: #21638D;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
   </style>
   <script>
     window._AMapSecurityConfig = { securityJsCode: "$escapedSecurity" };
@@ -37,6 +111,7 @@ abstract final class AmapWebHtml {
         map: null,
         geocoder: null,
         overlays: { polygons: [], markers: [], polylines: [] },
+        lastPhotoMarkers: [],
         suppressEvents: false,
         suppressMapClick: false,
         ready: false,
@@ -87,6 +162,84 @@ abstract final class AmapWebHtml {
           });
         },
 
+        clearPhotoMarkers: function () {
+          var self = this;
+          (this.overlays.markers || []).forEach(function (item) {
+            self.map.remove(item);
+          });
+          this.overlays.markers = [];
+        },
+
+        escapeHtml: function (value) {
+          return String(value == null ? '' : value)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+        },
+
+        buildPhotoMarkerHtml: function (item) {
+          var selected = !!item.selected;
+          var size = selected ? 76 : 52;
+          var img = item.imageUrl
+            ? '<img src="' + this.escapeHtml(item.imageUrl) + '" alt="" />'
+            : '<div class="ph"></div>';
+          var html = '<div class="pm' + (selected ? ' sel' : '') + '" data-id="' +
+            this.escapeHtml(item.id) + '"' +
+            (selected ? ' style="width:200px"' : '') + '>' +
+            '<div class="thumb" style="width:' + size + 'px;height:' + size + 'px;">' +
+            img + '</div>';
+          if (selected) {
+            html += '<div class="card">' +
+              '<div class="name">' + this.escapeHtml(item.name || item.title || '') + '</div>';
+            if (item.dateText) {
+              html += '<div class="meta">' + this.escapeHtml(item.dateText) + '</div>';
+            }
+            html += '<div class="meta">' + this.escapeHtml(item.companionsText || '暂无同行人') + '</div>' +
+              '<button class="btn" type="button" data-action="view">查看游记</button>' +
+              '</div>';
+          }
+          html += '</div>';
+          return html;
+        },
+
+        updatePhotoMarkers: function (items) {
+          if (!this.map || !window.AMap) return;
+          this.lastPhotoMarkers = items || [];
+          this.clearPhotoMarkers();
+          var self = this;
+          (this.lastPhotoMarkers).forEach(function (item) {
+            if (!item || !item.position) return;
+            var selected = !!item.selected;
+            var size = selected ? 76 : 52;
+            var content = self.buildPhotoMarkerHtml(item);
+            var offsetX = selected ? -100 : -size / 2;
+            var marker = new AMap.Marker({
+              position: item.position,
+              content: content,
+              offset: new AMap.Pixel(offsetX, -size),
+              zIndex: selected ? 300 : 200,
+              extData: { id: item.id },
+            });
+            marker.on('click', function (event) {
+              self.suppressMapClick = true;
+              setTimeout(function () { self.suppressMapClick = false; }, 160);
+              var target = event && event.originEvent && event.originEvent.target;
+              var action = target && target.getAttribute
+                ? target.getAttribute('data-action')
+                : null;
+              if (action === 'view') {
+                self.postToDart({ type: 'viewTravelogue', id: item.id });
+                return;
+              }
+              self.postToDart({ type: 'markerTap', id: item.id });
+            });
+            self.map.add(marker);
+            self.overlays.markers.push(marker);
+          });
+        },
+
         updateScene: function (payload) {
           if (!this.map || !window.AMap) return;
           this.clearOverlays();
@@ -106,20 +259,12 @@ abstract final class AmapWebHtml {
             self.overlays.polygons.push(polygon);
           });
 
-          (payload.markers || []).forEach(function (item) {
-            var marker = new AMap.Marker({
-              position: item.position,
-              title: item.title,
-              extData: { id: item.id },
-            });
-            if (item.clickable !== false) {
-              marker.on('click', function () {
-                self.postToDart({ type: 'markerTap', id: item.id });
-              });
-            }
-            self.map.add(marker);
-            self.overlays.markers.push(marker);
-          });
+          // 场景重建会清掉 marker；立刻用缓存恢复，避免短暂消失。
+          if (payload.markers && payload.markers.length) {
+            self.updatePhotoMarkers(payload.markers);
+          } else if (self.lastPhotoMarkers && self.lastPhotoMarkers.length) {
+            self.updatePhotoMarkers(self.lastPhotoMarkers);
+          }
 
           self.updatePolylines(payload.polylines || []);
         },
@@ -216,6 +361,8 @@ abstract final class AmapWebHtml {
             this.updateScene(msg.payload || {});
           } else if (msg.type === 'updatePolylines') {
             this.updatePolylines(msg.lines || []);
+          } else if (msg.type === 'updatePhotoMarkers') {
+            this.updatePhotoMarkers(msg.items || []);
           } else if (msg.type === 'setCamera') {
             this.setCamera(msg.lng, msg.lat, msg.zoom);
           }
