@@ -829,87 +829,123 @@ class _FootprintOverviewCard extends StatelessWidget {
 
   final VisitedOverview overview;
 
+  static const Color _cityAccent = Color(0xFF7B5CFF);
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: <Widget>[
+        Expanded(
+          child: _FootprintStatCard(
+            value: '${overview.cityCount}',
+            label: '足迹城市',
+            valueColor: _cityAccent,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: _FootprintStatCard(
+            value: '${overview.photoCount}',
+            label: '旅行照片',
+            valueColor: const Color(0xFF111827),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _FootprintStatCard extends StatelessWidget {
+  const _FootprintStatCard({
+    required this.value,
+    required this.label,
+    required this.valueColor,
+  });
+
+  final String value;
+  final String label;
+  final Color valueColor;
+
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: const <BoxShadow>[
-          BoxShadow(
-            color: Color(0x12000000),
-            blurRadius: 20,
-            offset: Offset(0, 6),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE8EAED)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 28,
+              fontWeight: FontWeight.w900,
+              height: 1.1,
+              letterSpacing: -0.4,
+              color: valueColor,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+              color: Color(0xFF6B7280),
+            ),
           ),
         ],
-      ),
-      child: IntrinsicHeight(
-        child: Row(
-          children: <Widget>[
-            Expanded(
-              child: _FootprintStatCell(
-                value: '${overview.cityCount}',
-                label: '去过城市',
-              ),
-            ),
-            const VerticalDivider(
-              width: 1,
-              color: _FootprintUi.divider,
-            ),
-            Expanded(
-              child: _FootprintStatCell(
-                value: '${overview.photoCount}',
-                label: '总照片',
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
 }
 
-/// 足迹成就称号：当前等级标题 + 进度提示。
+/// 足迹成就称号卡（参考旅行等级卡片样式）。
 class _FootprintAchievementTitle extends StatelessWidget {
   const _FootprintAchievementTitle({required this.progress});
 
   final CityAchievementProgress progress;
 
-  static Color _accentForLevel(int level) {
-    switch (achievementColorFamily(level)) {
-      case ColorFamily.planet:
-        return const Color(0xFF5B4FC7);
-      case ColorFamily.gold:
-        return const Color(0xFFC9A227);
-      case ColorFamily.starry:
-        return const Color(0xFF4A5FBF);
-      case ColorFamily.teal:
-        return const Color(0xFF2A8F8A);
-      case ColorFamily.sky:
-        return const Color(0xFF5B8FB8);
-    }
-  }
+  static const Color _violet = Color(0xFF7B5CFF);
+  static const Color _violetDeep = Color(0xFF5B3FE8);
 
   @override
   Widget build(BuildContext context) {
-    final Color accent = _accentForLevel(progress.current.level);
+    final int level = progress.current.level;
+    final int currentXp = progress.cityCount;
+    final int nextXp = progress.next?.minCities ?? progress.cityCount;
+    final String xpLabel = progress.isMaxLevel
+        ? '$currentXp 城 · 已满级'
+        : '$currentXp / $nextXp 城';
     final String nextHint = progress.isMaxLevel
         ? '已解锁全部足迹成就'
-        : '再点亮 ${progress.citiesToNext} 座城市 · ${progress.next!.title}';
+        : '距下一级还差 ${progress.citiesToNext} 座城市';
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+      padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: accent.withValues(alpha: 0.22)),
+        borderRadius: BorderRadius.circular(20),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[
+            Color(0xFFFFFFFF),
+            Color(0xFFFBF7FF),
+            Color(0xFFFFF5F8),
+          ],
+          stops: <double>[0.0, 0.55, 1.0],
+        ),
         boxShadow: const <BoxShadow>[
           BoxShadow(
-            color: Color(0x0A000000),
-            blurRadius: 12,
-            offset: Offset(0, 4),
+            color: Color(0x14000000),
+            blurRadius: 18,
+            offset: Offset(0, 6),
           ),
         ],
       ),
@@ -917,80 +953,297 @@ class _FootprintAchievementTitle extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  '${progress.shareEyebrow} · 足迹成就',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.4,
-                    color: accent,
-                  ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    const Text(
+                      '旅行等级 · TRAVEL LEVEL',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 0.6,
+                        color: Color(0xFF9AA3AE),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'LV.$level',
+                      style: const TextStyle(
+                        fontSize: 34,
+                        fontWeight: FontWeight.w900,
+                        height: 1.05,
+                        letterSpacing: -0.5,
+                        color: _violet,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const Spacer(),
-              Text(
-                '${progress.cityCount} 城',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: accent.withValues(alpha: 0.85),
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () => _showAchievementWall(context),
+                  borderRadius: BorderRadius.circular(999),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 7,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.72),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: const Color(0xFFE4E7EC)),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Icon(
+                          Icons.star_rounded,
+                          size: 15,
+                          color: Color(0xFF6B7280),
+                        ),
+                        SizedBox(width: 4),
+                        Text(
+                          '成就墙',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF4B5563),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          Text(
-            progress.shareTitle,
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-              height: 1.2,
-              color: _FootprintUi.titleBlue,
-              fontFamily: 'serif',
-              fontFamilyFallback: const <String>[
-                'Songti SC',
-                'Times New Roman',
-                'Georgia',
-              ],
-            ),
+          const SizedBox(height: 8),
+          Row(
+            children: <Widget>[
+              Container(
+                width: 7,
+                height: 7,
+                decoration: const BoxDecoration(
+                  color: _violet,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  progress.shareTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF111827),
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 6),
-          Text(
-            progress.shareDescription,
-            style: const TextStyle(
-              fontSize: 13,
-              height: 1.4,
-              color: _FootprintUi.metaGray,
-            ),
-          ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           ClipRRect(
             borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: progress.progress,
-              minHeight: 6,
-              backgroundColor: const Color(0xFFE8EEF4),
-              color: accent,
+            child: SizedBox(
+              height: 10,
+              child: Stack(
+                fit: StackFit.expand,
+                children: <Widget>[
+                  const ColoredBox(color: Color(0xFFEEF1F5)),
+                  FractionallySizedBox(
+                    widthFactor: progress.progress.clamp(0.0, 1.0),
+                    alignment: Alignment.centerLeft,
+                    child: const DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: <Color>[
+                            Color(0xFFFF8A3D),
+                            Color(0xFFFF5C8A),
+                            Color(0xFF8B5CFF),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-          const SizedBox(height: 8),
-          Text(
-            nextHint,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: accent.withValues(alpha: 0.9),
-            ),
+          const SizedBox(height: 10),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  xpLabel,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF111827),
+                  ),
+                ),
+              ),
+              Text(
+                nextHint,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: Colors.grey.shade600,
+                ),
+              ),
+            ],
           ),
         ],
       ),
+    );
+  }
+
+  void _showAchievementWall(BuildContext context) {
+    final int unlockedLevel = progress.current.level;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (BuildContext context) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE5E7EB),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  '成就墙',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF111827),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '已点亮 ${progress.cityCount} 座城市',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: Colors.grey.shade600,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  height: MediaQuery.sizeOf(context).height * 0.55,
+                  child: ListView.separated(
+                    itemCount: kCityAchievements.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    itemBuilder: (BuildContext context, int index) {
+                      final CityAchievement item = kCityAchievements[index];
+                      final bool unlocked = item.level <= unlockedLevel;
+                      return Container(
+                        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                        decoration: BoxDecoration(
+                          color: unlocked
+                              ? const Color(0xFFF8F5FF)
+                              : const Color(0xFFF7F8FA),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: unlocked
+                                ? _violet.withValues(alpha: 0.28)
+                                : const Color(0xFFE8EAED),
+                          ),
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            Container(
+                              width: 42,
+                              height: 42,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: unlocked
+                                    ? _violet.withValues(alpha: 0.12)
+                                    : const Color(0xFFECEFF3),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                'Lv.${item.level}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  color: unlocked
+                                      ? _violetDeep
+                                      : const Color(0xFF9AA3AE),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Text(
+                                    item.title,
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w800,
+                                      color: unlocked
+                                          ? const Color(0xFF111827)
+                                          : const Color(0xFF9AA3AE),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    item.description,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: unlocked
+                                          ? const Color(0xFF6B7280)
+                                          : const Color(0xFFB0B7C0),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              '${item.minCities}城',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: unlocked
+                                    ? _violet
+                                    : const Color(0xFFB0B7C0),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -1231,41 +1484,6 @@ class _YearTrendPainter extends CustomPainter {
       }
     }
     return false;
-  }
-}
-
-class _FootprintStatCell extends StatelessWidget {
-  const _FootprintStatCell({
-    required this.value,
-    required this.label,
-  });
-
-  final String value;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: <Widget>[
-        Text(
-          value,
-          style: const TextStyle(
-            fontSize: 28,
-            fontWeight: FontWeight.w800,
-            color: Color(0xFF1A3A5C),
-            height: 1.1,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 12,
-            color: Color(0xFF6C737A),
-          ),
-        ),
-      ],
-    );
   }
 }
 

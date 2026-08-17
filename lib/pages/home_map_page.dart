@@ -2403,7 +2403,7 @@ class _HomeBottomNavBar extends StatelessWidget {
                       child: _HomeBottomNavItem(
                         icon: Icons.view_list_outlined,
                         selectedIcon: Icons.view_list_rounded,
-                        label: '列表',
+                        label: '足迹',
                         onTap: onListTap,
                       ),
                     ),
