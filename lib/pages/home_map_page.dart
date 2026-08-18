@@ -2066,12 +2066,12 @@ class _HomeOverviewPanel extends StatelessWidget {
                       width: 36,
                       height: 36,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFE8F2FB),
+                        color: AppTheme.primarySoft,
                         borderRadius: BorderRadius.circular(11),
                       ),
                       child: const Icon(
                         Icons.auto_awesome,
-                        color: Color(0xFF21638D),
+                        color: AppTheme.primary,
                         size: 18,
                       ),
                     ),
@@ -2571,7 +2571,7 @@ class _HomeBrandHeader extends StatelessWidget {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: <Color>[
-            Color(0xFFEEF6FC),
+            Color(0xFFF3F4F6),
             Colors.white,
           ],
           stops: <double>[0.0, 0.55],
@@ -2663,7 +2663,7 @@ class _ZoomControls extends StatelessWidget {
       decoration: BoxDecoration(
         color: const Color(0xF5FFFFFF),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFD6E4F3)),
+        border: Border.all(color: AppTheme.primarySoftBorder),
         boxShadow: const <BoxShadow>[
           BoxShadow(
             color: Color(0x12000000),
@@ -2709,7 +2709,7 @@ class _RouteToggleButton extends StatelessWidget {
       decoration: BoxDecoration(
         color: const Color(0xF5FFFFFF),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFD6E4F3)),
+        border: Border.all(color: AppTheme.primarySoftBorder),
         boxShadow: const <BoxShadow>[
           BoxShadow(
             color: Color(0x12000000),
@@ -2723,12 +2723,12 @@ class _RouteToggleButton extends StatelessWidget {
         icon: Icon(
           showRoute ? Icons.route_rounded : Icons.route_outlined,
           size: 16,
-          color: const Color(0xFF355470),
+          color: AppTheme.primary,
         ),
         label: Text(
           showRoute ? '隐藏路线' : '显示路线',
           style: const TextStyle(
-            color: Color(0xFF355470),
+            color: AppTheme.primary,
             fontSize: 12,
             fontWeight: FontWeight.w600,
           ),
@@ -2751,7 +2751,7 @@ class _ZoomLevelBadge extends StatelessWidget {
         decoration: BoxDecoration(
           color: const Color(0xF2FFFFFF),
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: const Color(0xFFD6E4F3)),
+          border: Border.all(color: AppTheme.primarySoftBorder),
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -2815,7 +2815,7 @@ class _ResetViewButton extends StatelessWidget {
       decoration: BoxDecoration(
         color: const Color(0xF5FFFFFF),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFD6E4F3)),
+        border: Border.all(color: AppTheme.primarySoftBorder),
         boxShadow: const <BoxShadow>[
           BoxShadow(
             color: Color(0x12000000),
@@ -2827,7 +2827,7 @@ class _ResetViewButton extends StatelessWidget {
       child: IconButton(
         onPressed: onTap,
         tooltip: '回到全国',
-        icon: const Icon(Icons.map_outlined, color: Color(0xFF355470)),
+        icon: const Icon(Icons.map_outlined, color: AppTheme.primary),
       ),
     );
   }

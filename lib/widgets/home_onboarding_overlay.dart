@@ -14,8 +14,8 @@ class HomeOnboardingOverlay extends StatefulWidget {
 
 class _HomeOnboardingOverlayState extends State<HomeOnboardingOverlay>
     with SingleTickerProviderStateMixin {
-  static const Color _navy = Color(0xFF1B3A5C);
-  static const Color _blue = Color(0xFF21638D);
+  static const Color _navy = Color(0xFF111111);
+  static const Color _blue = Color(0xFF111111);
 
   int _step = 0;
   late final AnimationController _pulse;

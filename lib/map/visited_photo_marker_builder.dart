@@ -43,7 +43,7 @@ abstract final class VisitedPhotoMarkerBuilder {
         'dateText': formatTripDate(city.visitStartDate, city.visitEndDate),
         'companionsText': city.companions.isEmpty
             ? '暂无同行人'
-            : '同行 ${city.companions.join('、')}',
+            : city.companions.join('、'),
       });
     }
     // 选中项放最后，提高 zIndex 覆盖概率
@@ -183,8 +183,8 @@ abstract final class VisitedPhotoMarkerBuilder {
         (start.year == end.year &&
             start.month == end.month &&
             start.day == end.day)) {
-      return '打卡 ${label(start)}';
+      return label(start);
     }
-    return '打卡 ${label(start)} - ${label(end)}';
+    return '${label(start)} - ${label(end)}';
   }
 }

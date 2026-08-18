@@ -179,7 +179,7 @@ class _SelectedCityCard extends StatelessWidget {
     final String dateText = _formatTripDate(city.visitStartDate, city.visitEndDate);
     final String companionsText = city.companions.isEmpty
         ? '暂无同行人'
-        : '同行 ${city.companions.join('、')}';
+        : city.companions.join('、');
 
     return Material(
       color: Colors.transparent,
@@ -287,9 +287,9 @@ class _SelectedCityCard extends StatelessWidget {
         (start.year == end.year &&
             start.month == end.month &&
             start.day == end.day)) {
-      return '打卡 ${label(start)}';
+      return label(start);
     }
-    return '打卡 ${label(start)} - ${label(end)}';
+    return '${label(start)} - ${label(end)}';
   }
 }
 

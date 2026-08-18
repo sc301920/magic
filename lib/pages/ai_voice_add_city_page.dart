@@ -39,11 +39,11 @@ class AiVoiceAddCityPage extends StatefulWidget {
   final VoiceCityResolver resolveCity;
   final bool textOnly;
 
-  static const Color navy = Color(0xFF1B3A5C);
-  static const Color primary = Color(0xFF1E5D83);
+  static const Color navy = AppTheme.primary;
+  static const Color primary = AppTheme.primary;
   static const Color muted = Color(0xFF8A94A0);
   static const Color pageBg = Color(0xFFF5F7FA);
-  static const Color fieldBg = Color(0xFFEAF3FA);
+  static const Color fieldBg = AppTheme.primarySoft;
 
   @override
   State<AiVoiceAddCityPage> createState() => _AiVoiceAddCityPageState();

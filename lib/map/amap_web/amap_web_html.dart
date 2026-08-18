@@ -81,9 +81,23 @@ abstract final class AmapWebHtml {
       margin-top: 6px;
       font-size: 12px;
       color: #616161;
+      display: flex;
+      align-items: center;
+      gap: 4px;
       white-space: nowrap;
       overflow: hidden;
+    }
+    .pm .card .meta svg {
+      flex: 0 0 auto;
+      width: 14px;
+      height: 14px;
+      fill: #757575;
+    }
+    .pm .card .meta span {
+      min-width: 0;
+      overflow: hidden;
       text-overflow: ellipsis;
+      white-space: nowrap;
     }
     .pm .card .btn {
       margin-top: 10px;
@@ -91,7 +105,7 @@ abstract final class AmapWebHtml {
       height: 36px;
       border: 0;
       border-radius: 10px;
-      background: #21638D;
+      background: #111111;
       color: #fff;
       font-size: 13px;
       font-weight: 700;
@@ -179,6 +193,14 @@ abstract final class AmapWebHtml {
             .replace(/'/g, '&#39;');
         },
 
+        iconClock: function () {
+          return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 10.6 3.2 1.9-.8 1.3L11 13.2V7h2v5.6z"/></svg>';
+        },
+
+        iconPeople: function () {
+          return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 11c1.7 0 3-1.3 3-3s-1.3-3-3-3-3 1.3-3 3 1.3 3 3 3zM8 11c1.7 0 3-1.3 3-3S9.7 5 8 5 5 6.3 5 8s1.3 3 3 3zm0 2c-2.3 0-7 1.2-7 3.5V19h14v-2.5C15 14.2 10.3 13 8 13zm8 0c-.3 0-.6 0-1 .1 1.2.9 2 2 2 3.4V19h7v-2.5c0-2.3-4.7-3.5-8-3.5z"/></svg>';
+        },
+
         buildPhotoMarkerHtml: function (item) {
           var selected = !!item.selected;
           var size = selected ? 76 : 52;
@@ -194,9 +216,11 @@ abstract final class AmapWebHtml {
             html += '<div class="card">' +
               '<div class="name">' + this.escapeHtml(item.name || item.title || '') + '</div>';
             if (item.dateText) {
-              html += '<div class="meta">' + this.escapeHtml(item.dateText) + '</div>';
+              html += '<div class="meta">' + this.iconClock() +
+                '<span>' + this.escapeHtml(item.dateText) + '</span></div>';
             }
-            html += '<div class="meta">' + this.escapeHtml(item.companionsText || '暂无同行人') + '</div>' +
+            html += '<div class="meta">' + this.iconPeople() +
+              '<span>' + this.escapeHtml(item.companionsText || '暂无同行人') + '</span></div>' +
               '<button class="btn" type="button" data-action="view">查看游记</button>' +
               '</div>';
           }

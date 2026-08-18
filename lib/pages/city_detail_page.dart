@@ -20,17 +20,18 @@ import '../widgets/polaroid_photo_card.dart';
 import '../widgets/trip_date_range_sheet.dart';
 import 'travel_poster_page.dart';
 
-/// 城市记忆详情页主题色（对齐设计稿）。
+/// 城市记忆详情页主题色（对齐参考稿）。
 class _DetailTheme {
   static const Color background = Color(0xFFFFFFFF);
-  static const Color primary = Color(0xFF1A3A5C);
-  static const Color primaryAccent = Color(0xFF21638D);
-  static const Color onSurface = Color(0xFF191C1D);
-  static const Color onSurfaceVariant = Color(0xFF5A6570);
+  static const Color primary = Color(0xFF111111);
+  static const Color primaryAccent = Color(0xFF7B5CFF);
+  static const Color brand = Color(0xFF111111);
+  static const Color onSurface = Color(0xFF111111);
+  static const Color onSurfaceVariant = Color(0xFF4B5563);
   static const Color outline = Color(0xFFE8ECF0);
   static const Color sectionLabel = Color(0xFF9AA3AD);
-  static const Color reflectionBg = Color(0xFFF0F7FC);
-  static const Color companionBg = Color(0xFFDDEBF7);
+  static const Color reflectionBg = Color(0xFFF7F8FA);
+  static const Color companionBg = Color(0xFFEDE9FE);
   static const Color border = Color(0xFFE6EAF0);
   static const Color pageBg = Color(0xFFF7F9FC);
 }
@@ -260,12 +261,12 @@ class _CityDetailPageState extends State<CityDetailPage> {
     return _city.days > 0 ? _city.days : 1;
   }
 
-  String get _provinceSubtitle {
+  String get _provinceSubtitleChinese {
     final String province = _provinceLabel(_city.adcodePrefix);
     if (province.isEmpty) {
-      return 'CHINA';
+      return '中国';
     }
-    return '$province · CHINA';
+    return '$province · 中国';
   }
 
   /// 「第 N 座点亮城市」序号。
@@ -672,13 +673,18 @@ class _CityDetailPageState extends State<CityDetailPage> {
     }
   }
 
+  String get _photoQuotaLabel {
+    final int current = _city.photoItems.length;
+    final int? max = _subscription.maxPhotosPerLocation;
+    if (max == null) {
+      return '$current 张';
+    }
+    return '$current/$max 张';
+  }
+
   Future<void> _onMomentPhotoTap(LocationPhoto photo) async {
     if (photo.isBlocked) {
       await _appealBlockedPhoto(photo);
-      return;
-    }
-    if (photo.isPending) {
-      AppDialogs.tip(context, '照片审核中，通过后可查看');
       return;
     }
     if (!_momentsEditing) {
@@ -799,15 +805,34 @@ class _CityDetailPageState extends State<CityDetailPage> {
     return 'image/jpeg';
   }
 
-  static const double _heroCardOverlap = 40;
+  static const double _heroCardOverlap = 36;
+
+  LocationPhoto? get _coverPhoto {
+    for (final LocationPhoto photo in _city.photoItems) {
+      if (photo.isCover && photo.url.isNotEmpty && !photo.isBlocked) {
+        return photo;
+      }
+    }
+    for (final LocationPhoto photo in _city.photoItems) {
+      if (photo.url.isNotEmpty && !photo.isBlocked) {
+        return photo;
+      }
+    }
+    return null;
+  }
 
   Widget _buildHeroSection({
     required double heroHeight,
+    required String? token,
   }) {
     return SizedBox(
       height: heroHeight,
       width: double.infinity,
-      child: _DetailHeroImage(cityName: _city.name),
+      child: _DetailHeroImage(
+        cityName: _city.name,
+        coverPhoto: _coverPhoto,
+        accessToken: token,
+      ),
     );
   }
 
@@ -822,55 +847,56 @@ class _CityDetailPageState extends State<CityDetailPage> {
         ),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 20, 24, 28),
+        padding: const EdgeInsets.fromLTRB(24, 28, 24, 28),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             _DetailTitleHeader(
               cityName: _city.name,
-              provinceLine: _provinceSubtitle,
-              litOrder: _litOrder,
-            ),
-            const SizedBox(height: 22),
-            const Divider(height: 1, thickness: 1, color: _DetailTheme.outline),
-            const SizedBox(height: 22),
-            _DetailDateBlock(
-              dateLabel: _dateRangeLabel,
-              dayCount: _tripDayCount,
-              onTap: _pickTripDatesQuick,
-            ),
-            const SizedBox(height: 22),
-            _DetailCompanionsBlock(
-              names: _companions,
-              onEdit: _editCompanions,
+              provinceLine: _provinceSubtitleChinese,
             ),
             const SizedBox(height: 28),
-            const _DetailSectionLabel(
-              title: '旅行随感',
-              subtitle: 'REFLECTIONS',
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Expanded(
+                  child: _DetailDateBlock(
+                    dateLabel: _dateRangeLabel,
+                    onTap: _pickTripDatesQuick,
+                  ),
+                ),
+                const SizedBox(width: 20),
+                Expanded(
+                  child: _DetailCompanionsBlock(
+                    names: _companions,
+                    onEdit: _editCompanions,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 32),
+            const _DetailSectionLabel(label: '旅行随感'),
+            const SizedBox(height: 10),
             _DetailReflectionBox(
               controller: _thoughtController,
               focusNode: _thoughtFocusNode,
             ),
-            const SizedBox(height: 28),
+            const SizedBox(height: 32),
             _DetailSectionLabel(
-              title: '精彩瞬间',
-              subtitle: 'MOMENTS',
+              label: '精彩瞬间',
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
                   Text(
-                    _subscription.formatPhotoQuota(_city.photoItems.length),
+                    _photoQuotaLabel,
                     style: const TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
-                      letterSpacing: 0.8,
+                      letterSpacing: 0.2,
                       color: _DetailTheme.primaryAccent,
                     ),
                   ),
-                  const SizedBox(width: 4),
+                  const SizedBox(width: 2),
                   IconButton(
                     onPressed: () {
                       setState(() {
@@ -881,14 +907,14 @@ class _CityDetailPageState extends State<CityDetailPage> {
                     visualDensity: VisualDensity.compact,
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints(
-                      minWidth: 32,
-                      minHeight: 32,
+                      minWidth: 28,
+                      minHeight: 28,
                     ),
                     icon: Icon(
                       _momentsEditing
                           ? Icons.check_rounded
                           : Icons.edit_outlined,
-                      size: 18,
+                      size: 16,
                       color: _momentsEditing
                           ? _DetailTheme.primary
                           : _DetailTheme.primaryAccent,
@@ -944,7 +970,7 @@ class _CityDetailPageState extends State<CityDetailPage> {
     final EdgeInsets padding = MediaQuery.paddingOf(context);
     final String? token = _auth.accessToken;
     final double heroHeight =
-        (MediaQuery.sizeOf(context).width * 0.42).clamp(180.0, 220.0);
+        (MediaQuery.sizeOf(context).width * 0.72).clamp(240.0, 340.0);
 
     return PopScope(
       canPop: false,
@@ -960,7 +986,7 @@ class _CityDetailPageState extends State<CityDetailPage> {
           clipBehavior: Clip.none,
           children: <Widget>[
             SingleChildScrollView(
-              padding: const EdgeInsets.only(bottom: 96),
+              padding: EdgeInsets.only(bottom: padding.bottom + 88),
               child: Stack(
                 clipBehavior: Clip.none,
                 children: <Widget>[
@@ -971,6 +997,7 @@ class _CityDetailPageState extends State<CityDetailPage> {
                     height: heroHeight,
                     child: _buildHeroSection(
                       heroHeight: heroHeight,
+                      token: token,
                     ),
                   ),
                   Column(
@@ -984,11 +1011,10 @@ class _CityDetailPageState extends State<CityDetailPage> {
               ),
             ),
             Positioned(
-              top: padding.top + 10,
+              top: padding.top + 8,
               left: 16,
               right: 16,
               child: _DetailOverlayAppBar(
-                title: '${_city.name}旅行记录',
                 onBack: _leaveDetailPage,
                 onMore: _showMoreMenu,
               ),
@@ -997,10 +1023,10 @@ class _CityDetailPageState extends State<CityDetailPage> {
               right: 20,
               bottom: padding.bottom + 20,
               child: Material(
-                color: _DetailTheme.primary,
-                elevation: 6,
-                shadowColor: Colors.black.withValues(alpha: 0.25),
+                color: const Color(0xFF111111),
                 shape: const CircleBorder(),
+                elevation: 6,
+                shadowColor: Colors.black.withValues(alpha: 0.28),
                 child: InkWell(
                   customBorder: const CircleBorder(),
                   onTap: _onGeneratePoster,
@@ -1009,8 +1035,8 @@ class _CityDetailPageState extends State<CityDetailPage> {
                     height: 56,
                     child: Icon(
                       Icons.ios_share_outlined,
-                      color: Colors.white,
                       size: 24,
+                      color: Colors.white,
                     ),
                   ),
                 ),
@@ -1023,36 +1049,35 @@ class _CityDetailPageState extends State<CityDetailPage> {
   }
 }
 
-/// 顶部城市主图：本地城市图标，无则占位。
+/// 顶部城市主图：优先用户封面，其次本地城市图标。
 class _DetailHeroImage extends StatelessWidget {
-  const _DetailHeroImage({required this.cityName});
+  const _DetailHeroImage({
+    required this.cityName,
+    this.coverPhoto,
+    this.accessToken,
+  });
 
   final String cityName;
+  final LocationPhoto? coverPhoto;
+  final String? accessToken;
 
   @override
   Widget build(BuildContext context) {
     final String? assetPath = cityIconAssetPathForName(cityName);
-
-    final Widget background = assetPath != null
-        ? DecoratedBox(
-            decoration: BoxDecoration(
-              image: DecorationImage(
-                image: AssetImage(assetPath),
-                fit: BoxFit.cover,
-                alignment: Alignment.center,
-              ),
-            ),
-          )
-        : const ColoredBox(
-            color: Color(0xFF90CAF9),
-            child: Center(
-              child: Icon(
-                Icons.landscape_outlined,
-                size: 72,
-                color: Color(0x661A3A5C),
-              ),
-            ),
-          );
+    Widget background;
+    if (coverPhoto != null) {
+      background = Image.network(
+        ApiConfig.uri(coverPhoto!.url).toString(),
+        fit: BoxFit.cover,
+        headers: <String, String>{
+          if (accessToken != null && accessToken!.isNotEmpty)
+            'Authorization': 'Bearer $accessToken',
+        },
+        errorBuilder: (_, __, ___) => _assetOrPlaceholder(assetPath),
+      );
+    } else {
+      background = _assetOrPlaceholder(assetPath);
+    }
 
     return ClipRect(
       child: Stack(
@@ -1065,11 +1090,11 @@ class _DetailHeroImage extends StatelessWidget {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: <Color>[
-                  Colors.black.withValues(alpha: 0.18),
+                  Colors.black.withValues(alpha: 0.22),
                   Colors.transparent,
-                  Colors.black.withValues(alpha: 0.06),
+                  Colors.black.withValues(alpha: 0.08),
                 ],
-                stops: const <double>[0, 0.45, 1],
+                stops: const <double>[0, 0.4, 1],
               ),
             ),
           ),
@@ -1077,78 +1102,91 @@ class _DetailHeroImage extends StatelessWidget {
       ),
     );
   }
+
+  Widget _assetOrPlaceholder(String? assetPath) {
+    if (assetPath != null) {
+      return Image.asset(
+        assetPath,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => _placeholder(),
+      );
+    }
+    return _placeholder();
+  }
+
+  Widget _placeholder() {
+    return const ColoredBox(
+      color: Color(0xFFD7E3EE),
+      child: Center(
+        child: Icon(
+          Icons.landscape_outlined,
+          size: 72,
+          color: Color(0x66111827),
+        ),
+      ),
+    );
+  }
 }
 
-/// 浮在主图上的半透明导航条。
+/// 浮在主图上的圆形返回 / 更多按钮。
 class _DetailOverlayAppBar extends StatelessWidget {
   const _DetailOverlayAppBar({
-    required this.title,
     required this.onBack,
     required this.onMore,
   });
 
-  final String title;
   final VoidCallback onBack;
   final VoidCallback onMore;
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(999),
-      child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-        child: Material(
-          color: Colors.transparent,
-          child: Container(
-            height: 46,
-            padding: const EdgeInsets.symmetric(horizontal: 2),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.88),
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.9),
+    return Row(
+      children: <Widget>[
+        _CircleGlassButton(
+          icon: Icons.arrow_back_ios_new_rounded,
+          onTap: onBack,
+        ),
+        const Spacer(),
+        _CircleGlassButton(
+          icon: Icons.more_horiz_rounded,
+          onTap: onMore,
+        ),
+      ],
+    );
+  }
+}
+
+class _CircleGlassButton extends StatelessWidget {
+  const _CircleGlassButton({
+    required this.icon,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        customBorder: const CircleBorder(),
+        child: ClipOval(
+          child: BackdropFilter(
+            filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+            child: Container(
+              width: 40,
+              height: 40,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.78),
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.9),
+                ),
               ),
-              boxShadow: <BoxShadow>[
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.06),
-                  blurRadius: 16,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: Row(
-              children: <Widget>[
-                IconButton(
-                  onPressed: onBack,
-                  visualDensity: VisualDensity.compact,
-                  icon: const Icon(
-                    Icons.arrow_back_ios_new_rounded,
-                    size: 18,
-                    color: _DetailTheme.primary,
-                  ),
-                ),
-                Expanded(
-                  child: Text(
-                    title,
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: _DetailTheme.primary,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  onPressed: onMore,
-                  visualDensity: VisualDensity.compact,
-                  icon: const Icon(
-                    Icons.more_horiz,
-                    color: _DetailTheme.primary,
-                  ),
-                ),
-              ],
+              child: Icon(icon, size: 18, color: _DetailTheme.primary),
             ),
           ),
         ),
@@ -1157,70 +1195,40 @@ class _DetailOverlayAppBar extends StatelessWidget {
   }
 }
 
-/// 顶部标题：城市名 + 点亮序号。
+/// 顶部标题：城市名 + 省份。
 class _DetailTitleHeader extends StatelessWidget {
   const _DetailTitleHeader({
     required this.cityName,
     required this.provinceLine,
-    required this.litOrder,
   });
 
   final String cityName;
   final String provinceLine;
-  final int litOrder;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                cityName,
-                style: const TextStyle(
-                  fontSize: 40,
-                  fontWeight: FontWeight.w800,
-                  color: _DetailTheme.primary,
-                  height: 1.05,
-                  letterSpacing: -0.8,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                provinceLine,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                  color: _DetailTheme.sectionLabel,
-                ),
-              ),
-            ],
+        Text(
+          cityName,
+          style: const TextStyle(
+            fontSize: 26,
+            fontWeight: FontWeight.w900,
+            color: _DetailTheme.primary,
+            height: 1.1,
+            letterSpacing: -0.3,
           ),
         ),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: <Widget>[
-            Text(
-              '第 $litOrder 座',
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: _DetailTheme.primaryAccent,
-              ),
-            ),
-            const SizedBox(height: 2),
-            const Text(
-              '点亮城市',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w500,
-                color: _DetailTheme.sectionLabel,
-              ),
-            ),
-          ],
+        const SizedBox(height: 6),
+        Text(
+          provinceLine,
+          style: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+            color: _DetailTheme.sectionLabel,
+            letterSpacing: 0.2,
+          ),
         ),
       ],
     );
@@ -1230,12 +1238,10 @@ class _DetailTitleHeader extends StatelessWidget {
 class _DetailDateBlock extends StatelessWidget {
   const _DetailDateBlock({
     required this.dateLabel,
-    required this.dayCount,
     required this.onTap,
   });
 
   final String dateLabel;
-  final int dayCount;
   final VoidCallback onTap;
 
   @override
@@ -1250,7 +1256,7 @@ class _DetailDateBlock extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             const Text(
-              '出行日期 / DATE',
+              '出行日期',
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
@@ -1258,24 +1264,14 @@ class _DetailDateBlock extends StatelessWidget {
                 color: _DetailTheme.sectionLabel,
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             Text(
               unset ? '点击设置' : dateLabel,
               style: TextStyle(
-                fontSize: 22,
+                fontSize: 15,
                 fontWeight: FontWeight.w800,
                 color: unset ? _DetailTheme.sectionLabel : _DetailTheme.primary,
-                height: 1.15,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '$dayCount DAYS TRIP',
-              style: const TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0.6,
-                color: _DetailTheme.sectionLabel,
+                height: 1.25,
               ),
             ),
           ],
@@ -1295,8 +1291,8 @@ class _DetailCompanionsBlock extends StatelessWidget {
   final VoidCallback onEdit;
 
   static const List<Color> _avatarColors = <Color>[
+    Color(0xFFDDEBF7),
     Color(0xFFE8F0E6),
-    Color(0xFFE3F1FB),
     Color(0xFFF3EDF8),
     Color(0xFFFFF3E4),
   ];
@@ -1304,6 +1300,9 @@ class _DetailCompanionsBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool empty = names.isEmpty;
+    final int visible = names.length > 3 ? 3 : names.length;
+    final int extra = names.length - visible;
+
     return InkWell(
       onTap: onEdit,
       borderRadius: BorderRadius.circular(12),
@@ -1313,7 +1312,7 @@ class _DetailCompanionsBlock extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             const Text(
-              '同行人 / COMPANIONS',
+              '同行人',
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
@@ -1321,29 +1320,55 @@ class _DetailCompanionsBlock extends StatelessWidget {
                 color: _DetailTheme.sectionLabel,
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             if (empty)
               const Text(
                 '独行',
                 style: TextStyle(
-                  fontSize: 22,
+                  fontSize: 15,
                   fontWeight: FontWeight.w800,
                   color: _DetailTheme.primary,
-                  height: 1.15,
+                  height: 1.25,
                 ),
               )
             else
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: <Widget>[
-                  for (int i = 0; i < names.length; i++)
-                    _CompanionAvatar(
-                      name: names[i],
-                      color: _avatarColors[i % _avatarColors.length],
-                    ),
-                ],
+              SizedBox(
+                height: 32,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: <Widget>[
+                    for (int i = 0; i < visible; i++)
+                      Positioned(
+                        left: i * 22.0,
+                        child: _CompanionAvatar(
+                          name: names[i],
+                          color: _avatarColors[i % _avatarColors.length],
+                        ),
+                      ),
+                    if (extra > 0)
+                      Positioned(
+                        left: visible * 22.0,
+                        child: Container(
+                          width: 32,
+                          height: 32,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFE5E7EB),
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 2),
+                          ),
+                          child: Text(
+                            '+$extra',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF6B7280),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
           ],
         ),
@@ -1363,20 +1388,24 @@ class _CompanionAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final String initial =
+        name.isEmpty ? '?' : String.fromCharCode(name.runes.first);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      width: 32,
+      height: 32,
+      alignment: Alignment.center,
       decoration: BoxDecoration(
         color: color,
-        borderRadius: BorderRadius.circular(999),
+        shape: BoxShape.circle,
         border: Border.all(color: Colors.white, width: 2),
       ),
       child: Text(
-        name,
+        initial,
         style: const TextStyle(
-          fontSize: 14,
-          fontWeight: FontWeight.w700,
+          fontSize: 12,
+          fontWeight: FontWeight.w800,
           color: _DetailTheme.onSurface,
-          height: 1.2,
+          height: 1,
         ),
       ),
     );
@@ -1385,13 +1414,11 @@ class _CompanionAvatar extends StatelessWidget {
 
 class _DetailSectionLabel extends StatelessWidget {
   const _DetailSectionLabel({
-    required this.title,
-    required this.subtitle,
+    required this.label,
     this.trailing,
   });
 
-  final String title;
-  final String subtitle;
+  final String label;
   final Widget? trailing;
 
   @override
@@ -1400,11 +1427,11 @@ class _DetailSectionLabel extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.center,
       children: <Widget>[
         Text(
-          '$title / $subtitle',
+          label,
           style: const TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w600,
-            letterSpacing: 0.5,
+            letterSpacing: 0.3,
             color: _DetailTheme.sectionLabel,
           ),
         ),
@@ -1426,39 +1453,53 @@ class _DetailReflectionBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-      decoration: BoxDecoration(
-        color: _DetailTheme.reflectionBg,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: TextField(
-        controller: controller,
-        focusNode: focusNode,
-        maxLines: null,
-        minLines: 4,
-        textInputAction: TextInputAction.newline,
-        style: const TextStyle(
-          fontSize: 15,
-          height: 1.75,
-          color: _DetailTheme.onSurfaceVariant,
-        ),
-        cursorColor: _DetailTheme.primaryAccent,
-        decoration: const InputDecoration(
-          isDense: true,
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-          hintText: '写下你的旅行随感…',
-          hintStyle: TextStyle(
-            fontSize: 15,
-            height: 1.7,
-            color: _DetailTheme.sectionLabel,
+    return Stack(
+      children: <Widget>[
+        const Positioned(
+          left: 0,
+          top: -8,
+          child: Text(
+            '“',
+            style: TextStyle(
+              fontSize: 64,
+              height: 1,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFFE8EAED),
+            ),
           ),
-          contentPadding: EdgeInsets.zero,
         ),
-      ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 18, 4, 4),
+          child: TextField(
+            controller: controller,
+            focusNode: focusNode,
+            maxLines: null,
+            minLines: 3,
+            textInputAction: TextInputAction.newline,
+            style: const TextStyle(
+              fontSize: 15,
+              height: 1.7,
+              fontStyle: FontStyle.italic,
+              color: _DetailTheme.onSurface,
+            ),
+            cursorColor: _DetailTheme.brand,
+            decoration: const InputDecoration(
+              isDense: true,
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              hintText: '写下你的旅行随感…',
+              hintStyle: TextStyle(
+                fontSize: 15,
+                height: 1.7,
+                fontStyle: FontStyle.italic,
+                color: _DetailTheme.sectionLabel,
+              ),
+              contentPadding: EdgeInsets.zero,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1491,13 +1532,13 @@ class _DetailMomentsGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const double gap = 8;
-    const double radius = 16;
+    const double radius = 14;
+    const double thumbSize = 112;
 
     if (photos.isEmpty && !editing) {
       return Container(
         width: double.infinity,
-        padding: const EdgeInsets.symmetric(vertical: 36),
+        padding: const EdgeInsets.symmetric(vertical: 28),
         decoration: BoxDecoration(
           color: const Color(0xFFF7F9FC),
           borderRadius: BorderRadius.circular(radius),
@@ -1515,20 +1556,32 @@ class _DetailMomentsGrid extends StatelessWidget {
       );
     }
 
-    if (photos.isEmpty && editing) {
-      return AspectRatio(
-        aspectRatio: 2,
-        child: _PhotoAddTile(
-          uploading: uploading,
-          quotaReached: quotaReached,
-          photoLimit: photoLimit,
-          onTap: quotaReached ? onQuotaReached : onAdd,
-          radius: radius,
+    final List<Widget> tiles = <Widget>[
+      for (final LocationPhoto photo in photos)
+        SizedBox(
+          width: thumbSize,
+          height: thumbSize,
+          child: _PhotoTile(
+            photo: photo,
+            accessToken: accessToken,
+            onTap: () => onPhotoTap(photo),
+            onDelete: editing ? () => onDelete(photo) : null,
+            radius: radius,
+          ),
         ),
-      );
-    }
-
-    final int cellCount = photos.length + (editing ? 1 : 0);
+      if (editing)
+        SizedBox(
+          width: thumbSize,
+          height: thumbSize,
+          child: _PhotoAddTile(
+            uploading: uploading,
+            quotaReached: quotaReached,
+            photoLimit: photoLimit,
+            onTap: quotaReached ? onQuotaReached : onAdd,
+            radius: radius,
+          ),
+        ),
+    ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1545,35 +1598,14 @@ class _DetailMomentsGrid extends StatelessWidget {
               ),
             ),
           ),
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            crossAxisSpacing: gap,
-            mainAxisSpacing: gap,
-            childAspectRatio: 1,
+        SizedBox(
+          height: thumbSize,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: tiles.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 10),
+            itemBuilder: (_, int index) => tiles[index],
           ),
-          itemCount: cellCount,
-          itemBuilder: (BuildContext context, int index) {
-            if (index < photos.length) {
-              final LocationPhoto photo = photos[index];
-              return _PhotoTile(
-                photo: photo,
-                accessToken: accessToken,
-                onTap: () => onPhotoTap(photo),
-                onDelete: editing ? () => onDelete(photo) : null,
-                radius: radius,
-              );
-            }
-            return _PhotoAddTile(
-              uploading: uploading,
-              quotaReached: quotaReached,
-              photoLimit: photoLimit,
-              onTap: quotaReached ? onQuotaReached : onAdd,
-              radius: radius,
-            );
-          },
         ),
       ],
     );
@@ -1646,7 +1678,8 @@ class _PhotoTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool showImage = photo.isPass;
+    // 通过与审核中均展示原图；未通过仍用占位并引导复审。
+    final bool showImage = !photo.isBlocked;
     final String url = ApiConfig.uri(photo.url).toString();
     return Material(
       color: Colors.transparent,
@@ -1678,39 +1711,50 @@ class _PhotoTile extends StatelessWidget {
                   color: const Color(0xFFE8EEF3),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
-                    children: <Widget>[
+                    children: const <Widget>[
                       Icon(
-                        photo.isBlocked
-                            ? Icons.gpp_bad_outlined
-                            : Icons.hourglass_top_rounded,
-                        color: photo.isBlocked
-                            ? const Color(0xFFBA1A1A)
-                            : _DetailTheme.primary,
+                        Icons.gpp_bad_outlined,
+                        color: Color(0xFFBA1A1A),
                         size: 28,
                       ),
-                      const SizedBox(height: 8),
+                      SizedBox(height: 8),
                       Text(
-                        photo.isBlocked ? '未通过审核' : '审核中',
+                        '未通过审核',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
-                          color: photo.isBlocked
-                              ? const Color(0xFFBA1A1A)
-                              : _DetailTheme.sectionLabel,
+                          color: Color(0xFFBA1A1A),
                         ),
                       ),
-                      if (photo.isBlocked) ...<Widget>[
-                        const SizedBox(height: 4),
-                        const Text(
-                          '点击申请复审',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: _DetailTheme.primary,
-                            fontWeight: FontWeight.w600,
-                          ),
+                      SizedBox(height: 4),
+                      Text(
+                        '点击申请复审',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: _DetailTheme.primary,
+                          fontWeight: FontWeight.w600,
                         ),
-                      ],
+                      ),
                     ],
+                  ),
+                ),
+              if (showImage && photo.isPending)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    color: Colors.black.withValues(alpha: 0.45),
+                    alignment: Alignment.center,
+                    child: const Text(
+                      '审核中',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
                   ),
                 ),
               if (onDelete != null)

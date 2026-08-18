@@ -19,8 +19,8 @@ class CityLitSuccessSheet extends StatelessWidget {
   final int litCityCount;
   final String messagePrefix;
 
-  static const Color _navy = Color(0xFF1B3A5C);
-  static const Color _blue = Color(0xFF21638D);
+  static const Color _navy = Color(0xFF111111);
+  static const Color _blue = Color(0xFF111111);
   static const Color _sub = Color(0xFF7A8794);
 
   static Future<CityLitSuccessAction?> show(
@@ -108,7 +108,7 @@ class CityLitSuccessSheet extends StatelessWidget {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE8F2FB),
+                  color: const Color(0xFFF3F4F6),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Row(

@@ -39,10 +39,11 @@ public class PhotoFileController {
         LocationPhoto photo = photoRepository.findByIdAndUser_IdAndDeletedAtIsNull(photoId, userId)
                 .orElseThrow(() -> new ApiException("not_found", "照片不存在", HttpStatus.NOT_FOUND));
 
-        if (!"PASS".equals(photo.getModerationStatus())) {
+        // 本人可查看审核中照片；未通过仍不开放文件流（前端展示占位并引导复审）。
+        if ("BLOCK".equals(photo.getModerationStatus())) {
             throw new ApiException(
-                    "moderation_pending",
-                    "审核中或未通过",
+                    "moderation_blocked",
+                    "照片未通过审核",
                     HttpStatus.FORBIDDEN);
         }
 

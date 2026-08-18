@@ -41,6 +41,12 @@ const Map<String, String> kCityEnglishNames = <String, String>{
   '南宁': 'Nanning',
   '贵阳': 'Guiyang',
   '兰州': 'Lanzhou',
+  '温州': 'Wenzhou',
+  '韶关': 'Shaoguan',
+  '甘南': 'Gannan',
+  '嘉兴': 'Jiaxing',
+  '宁波': 'Ningbo',
+  '金华': 'Jinhua',
 };
 
 String cityEnglishName(String chineseName) {

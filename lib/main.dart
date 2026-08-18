@@ -56,9 +56,34 @@ class TravelMapApp extends StatelessWidget {
       theme: ThemeData(
         useMaterial3: true,
         scaffoldBackgroundColor: const Color(0xFFB2CEFE),
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: AppTheme.primary,
+        colorScheme: const ColorScheme.light(
           primary: AppTheme.primary,
+          onPrimary: Colors.white,
+          secondary: AppTheme.primary,
+          onSecondary: Colors.white,
+          surface: Colors.white,
+          onSurface: AppTheme.title,
+          error: AppTheme.destructive,
+          onError: Colors.white,
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            backgroundColor: AppTheme.primary,
+            foregroundColor: Colors.white,
+            disabledBackgroundColor: const Color(0xFFBDBDBD),
+            disabledForegroundColor: Colors.white,
+          ),
+        ),
+        elevatedButtonTheme: ElevatedButtonThemeData(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppTheme.primary,
+            foregroundColor: Colors.white,
+          ),
+        ),
+        textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(
+            foregroundColor: AppTheme.primary,
+          ),
         ),
         dialogTheme: AppDialogs.dialogTheme(),
         bottomSheetTheme: AppDialogs.bottomSheetTheme(),

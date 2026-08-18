@@ -106,7 +106,7 @@ class _LitChinaMapPreviewState extends State<LitChinaMapPreview> {
         }
 
         return SizedBox(
-          height: 210,
+          height: 230,
           width: double.infinity,
           child: CustomPaint(
             painter: _LitChinaPreviewPainter(
@@ -196,19 +196,21 @@ class _LitChinaPreviewPainter extends CustomPainter {
       }
     }
 
-    // 底图：全市轮廓浅底，无描边（避免网格边框感）
+    // 底图：浅蓝灰轮廓，贴近设计稿
     for (final ChinaGeoRegion r in outline) {
       drawRegion(
         r,
-        fill: const Color(0xFFE8EEF4),
+        fill: const Color(0xFFD7E6F2),
+        stroke: const Color(0xFFF7FBFE),
+        strokeWidth: 0.4,
       );
     }
 
-    // 点亮块：橙色半透明，无描边（避免碎块感）
+    // 点亮块：橙色半透明
     for (final ChinaGeoRegion r in lit) {
       drawRegion(
         r,
-        fill: const Color(0x99FF9800),
+        fill: const Color(0xB3FF9800),
       );
     }
   }

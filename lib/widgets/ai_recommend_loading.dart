@@ -2,12 +2,14 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'app_dialogs.dart';
+
 /// AI 推荐页加载态：轻量雷达寻城动画。
 class AiRecommendLoadingView extends StatefulWidget {
   const AiRecommendLoadingView({
     super.key,
-    this.primary = const Color(0xFF21638D),
-    this.navy = const Color(0xFF1B3A5C),
+    this.primary = AppTheme.primary,
+    this.navy = AppTheme.primary,
     this.muted = const Color(0xFF8A94A0),
   });
 

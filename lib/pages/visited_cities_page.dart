@@ -19,9 +19,9 @@ abstract final class _FootprintUi {
   static const Color border = Color(0xFFD0D7DE);
   static const Color divider = Color(0xFFC5CDD6);
   static const Color timelineLine = Color(0xFFD0D7DE);
-  static const Color timelineDot = Color(0xFF21638D);
-  static const Color titleBlue = Color(0xFF1A3A5C);
-  static const Color badgeBg = Color(0xFFE6F0FF);
+  static const Color timelineDot = AppTheme.primary;
+  static const Color titleBlue = AppTheme.primary;
+  static const Color badgeBg = AppTheme.primarySoft;
   static const Color metaGray = Color(0xFF6C737A);
 }
 
@@ -35,7 +35,7 @@ class VisitedCitiesPage extends StatefulWidget {
 
 class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
   static const Color _pageBg = Color(0xFFF5F7FA);
-  static const Color _primary = Color(0xFF21638D);
+  static const Color _primary = AppTheme.primary;
   static const int _pageSize = 15;
 
   final AuthService _auth = AuthService.instance;
@@ -847,7 +847,7 @@ class _FootprintOverviewCard extends StatelessWidget {
           child: _FootprintStatCard(
             value: '${overview.photoCount}',
             label: '旅行照片',
-            valueColor: const Color(0xFF111827),
+            valueColor: AppTheme.primary,
           ),
         ),
       ],
@@ -1041,7 +1041,7 @@ class _FootprintAchievementTitle extends StatelessWidget {
                   style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w800,
-                    color: Color(0xFF111827),
+                    color: AppTheme.primary,
                   ),
                 ),
               ),
@@ -1084,7 +1084,7 @@ class _FootprintAchievementTitle extends StatelessWidget {
                   style: const TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w800,
-                    color: Color(0xFF111827),
+                    color: AppTheme.primary,
                   ),
                 ),
               ),
@@ -1136,7 +1136,7 @@ class _FootprintAchievementTitle extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w800,
-                    color: Color(0xFF111827),
+                    color: AppTheme.primary,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -1203,7 +1203,7 @@ class _FootprintAchievementTitle extends StatelessWidget {
                                       fontSize: 15,
                                       fontWeight: FontWeight.w800,
                                       color: unlocked
-                                          ? const Color(0xFF111827)
+                                          ? AppTheme.primary
                                           : const Color(0xFF9AA3AE),
                                     ),
                                   ),
@@ -1321,7 +1321,7 @@ class _FootprintYearTrendCard extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFF5B8FA8),
+                  color: Color(0xFF6B7280),
                 ),
               ),
             ],
@@ -1356,8 +1356,8 @@ class _YearTrendPainter extends CustomPainter {
 
   final List<VisitedYearBreakdown> points;
 
-  static const Color _line = Color(0xFF1A3A5C);
-  static const Color _fillTop = Color(0x665B9FD4);
+  static const Color _line = AppTheme.primary;
+  static const Color _fillTop = Color(0x66111111);
   static const Color _fillBottom = Color(0x00FFFFFF);
   static const Color _axis = Color(0xFF9AA3AD);
 
@@ -1847,7 +1847,7 @@ class _FootprintCompanionTag extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: const Color(0xFFB8D4E8)),
+        border: Border.all(color: AppTheme.primarySoftBorder),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

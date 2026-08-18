@@ -30,12 +30,11 @@ class AnnualJourneyPage extends StatefulWidget {
   final int? year;
 
   static const Color _bg = Color(0xFFF7F8FA);
-  static const Color _title = Color(0xFF1A1C1E);
+  static const Color _title = AppTheme.title;
   static const Color _muted = Color(0xFF9AA3AD);
-  static const Color _blue = Color(0xFF3D7EB5);
-  static const Color _blueDeep = Color(0xFF21638D);
+  static const Color _blue = AppTheme.primary;
+  static const Color _blueDeep = AppTheme.primary;
   static const Color _gold = Color(0xFFC9A227);
-  static const Color _footerBg = Color(0xFFEEF5FB);
 
   @override
   State<AnnualJourneyPage> createState() => _AnnualJourneyPageState();
@@ -141,7 +140,7 @@ class _AnnualJourneyPageState extends State<AnnualJourneyPage> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
                         Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
                           child: Column(
                             children: <Widget>[
                               _Header(
@@ -150,24 +149,23 @@ class _AnnualJourneyPageState extends State<AnnualJourneyPage> {
                                 avatarUrl:
                                     AuthService.instance.user?.avatarUrl,
                               ),
-                              const SizedBox(height: 18),
+                              const SizedBox(height: 20),
                               _AchievementCard(
                                 progress: achievement,
                               ),
-                              const SizedBox(height: 22),
+                              const SizedBox(height: 24),
                               LitChinaMapPreview(cities: uniqueCities),
-                              const SizedBox(height: 22),
+                              const SizedBox(height: 28),
                               _YearTrendSection(
                                 points: trend,
                                 cityCount: uniqueCities.length,
                               ),
-                              const SizedBox(height: 28),
+                              const SizedBox(height: 32),
                               _PlacesSection(cities: uniqueCities),
-                              const SizedBox(height: 28),
+                              const SizedBox(height: 12),
                             ],
                           ),
                         ),
-                        const _FooterBrand(),
                       ],
                     ),
                   ),
@@ -190,11 +188,12 @@ class _AnnualJourneyPageState extends State<AnnualJourneyPage> {
               child: FilledButton.icon(
                 onPressed: _saving ? null : _saveToAlbum,
                 style: FilledButton.styleFrom(
-                  backgroundColor: AnnualJourneyPage._blueDeep,
+                  backgroundColor: AppTheme.primary,
                   foregroundColor: Colors.white,
-                  minimumSize: const Size.fromHeight(48),
+                  disabledBackgroundColor: const Color(0xFFBDBDBD),
+                  minimumSize: const Size.fromHeight(52),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(16),
                   ),
                 ),
                 icon: _saving
@@ -319,7 +318,7 @@ class _Header extends StatelessWidget {
           width: 44,
           height: 44,
           decoration: const BoxDecoration(
-            color: Color(0xFFE8F2FB),
+            color: AppTheme.primarySoft,
             shape: BoxShape.circle,
           ),
           child: const Icon(
@@ -345,54 +344,45 @@ class _AchievementCard extends StatelessWidget {
     final Color accent = _accentForLevel(progress.current.level);
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+      padding: const EdgeInsets.fromLTRB(24, 22, 24, 22),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE8ECF0)),
+        borderRadius: BorderRadius.circular(20),
         boxShadow: const <BoxShadow>[
           BoxShadow(
-            color: Color(0x0A000000),
-            blurRadius: 12,
-            offset: Offset(0, 4),
+            color: Color(0x0F000000),
+            blurRadius: 18,
+            offset: Offset(0, 6),
           ),
         ],
       ),
       child: Column(
         children: <Widget>[
           Text(
-            '${progress.shareEyebrow}  ·  足迹成就',
+            '${progress.shareEyebrow} · 足迹成就',
             style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1.2,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.6,
               color: accent,
-              fontFamily: 'serif',
-              fontFamilyFallback: const <String>['Times New Roman', 'Georgia'],
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Text(
             progress.shareTitle,
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 26,
+              fontSize: 28,
               fontWeight: FontWeight.w800,
               color: accent,
               height: 1.2,
-              fontFamily: 'serif',
-              fontFamilyFallback: const <String>[
-                'Times New Roman',
-                'Georgia',
-                'Songti SC',
-              ],
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           Container(
-            width: 36,
+            width: 28,
             height: 1.5,
-            color: accent.withValues(alpha: 0.55),
+            color: accent.withValues(alpha: 0.45),
           ),
           const SizedBox(height: 12),
           Text(
@@ -400,8 +390,8 @@ class _AchievementCard extends StatelessWidget {
             textAlign: TextAlign.center,
             style: const TextStyle(
               fontSize: 13,
-              height: 1.45,
-              color: Color(0xFF5C6570),
+              height: 1.5,
+              color: Color(0xFF8A94A0),
             ),
           ),
         ],
@@ -409,7 +399,7 @@ class _AchievementCard extends StatelessWidget {
     );
   }
 
-  /// 文档色彩成长：浅色 → 蓝绿 → 星空 → 金 → 星球。
+  /// 按等级家族取成就强调色（对齐设计稿青绿系）。
   static Color _accentForLevel(int level) {
     switch (achievementColorFamily(level)) {
       case ColorFamily.planet:
@@ -419,9 +409,9 @@ class _AchievementCard extends StatelessWidget {
       case ColorFamily.starry:
         return const Color(0xFF4A5FBF);
       case ColorFamily.teal:
-        return const Color(0xFF2A8F8A);
+        return const Color(0xFF2F8F8A);
       case ColorFamily.sky:
-        return const Color(0xFF5B8FB8);
+        return const Color(0xFF3D7A9E);
     }
   }
 }
@@ -459,17 +449,17 @@ class _YearTrendSection extends StatelessWidget {
                   '城市数量趋势',
                   style: TextStyle(
                     fontSize: 11,
-                    color: AnnualJourneyPage._blue,
+                    color: AnnualJourneyPage._muted,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
                 Text(
                   '$cityCount',
                   style: const TextStyle(
-                    fontSize: 28,
+                    fontSize: 32,
                     fontWeight: FontWeight.w800,
-                    color: AnnualJourneyPage._blueDeep,
-                    height: 1.1,
+                    color: AnnualJourneyPage._title,
+                    height: 1.05,
                   ),
                 ),
               ],
@@ -534,8 +524,8 @@ class _YearTrendPainter extends CustomPainter {
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: <Color>[
-              Color(0x663D7EB5),
-              Color(0x103D7EB5),
+              Color(0x66111111),
+              Color(0x10111111),
             ],
           ).createShader(Rect.fromLTRB(
             offsets[offsets.length - 2].dx,
@@ -547,7 +537,7 @@ class _YearTrendPainter extends CustomPainter {
     }
 
     final Paint linePaint = Paint()
-      ..color = const Color(0xFF21638D)
+      ..color = AppTheme.primary
       ..strokeWidth = 3
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
@@ -573,7 +563,7 @@ class _YearTrendPainter extends CustomPainter {
       canvas.drawCircle(
         p,
         4,
-        Paint()..color = const Color(0xFF21638D),
+        Paint()..color = AppTheme.primary,
       );
 
       labelStyle.text = TextSpan(
@@ -581,7 +571,7 @@ class _YearTrendPainter extends CustomPainter {
         style: const TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w700,
-          color: Color(0xFF21638D),
+          color: AppTheme.primary,
         ),
       );
       labelStyle.layout();
@@ -626,34 +616,28 @@ class _PlacesSection extends StatelessWidget {
 
     return Column(
       children: <Widget>[
-        SizedBox(
-          height: 28,
-          child: Stack(
-            alignment: Alignment.center,
-            children: <Widget>[
-              Container(height: 1, color: const Color(0xFFE0E4E8)),
-              Container(
-                color: AnnualJourneyPage._bg,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: const Text(
-                  '经行地',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    color: AnnualJourneyPage._title,
-                    fontFamily: 'serif',
-                    fontFamilyFallback: <String>[
-                      'Times New Roman',
-                      'Georgia',
-                      'Songti SC',
-                    ],
-                  ),
+        Row(
+          children: <Widget>[
+            const Expanded(
+              child: Divider(height: 1, thickness: 1, color: Color(0xFFE0E4E8)),
+            ),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 14),
+              child: Text(
+                '经行地',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: AnnualJourneyPage._title,
                 ),
               ),
-            ],
-          ),
+            ),
+            const Expanded(
+              child: Divider(height: 1, thickness: 1, color: Color(0xFFE0E4E8)),
+            ),
+          ],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 18),
         if (shown.isEmpty)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 24),
@@ -667,7 +651,7 @@ class _PlacesSection extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Expanded(child: _CityColumn(cities: left, startIndex: 1)),
-              const SizedBox(width: 12),
+              const SizedBox(width: 16),
               Expanded(
                 child: _CityColumn(cities: right, startIndex: left.length + 1),
               ),
@@ -716,171 +700,51 @@ class _CityRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final String zh =
-        kCityDisplayAliases[city.name] ?? city.name;
+    final String zh = kCityDisplayAliases[city.name] ?? city.name;
     final String en = cityEnglishName(zh);
+    final String secondary = en.trim().isEmpty ? zh : en;
     final String no = index.toString().padLeft(2, '0');
 
-    return RichText(
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      text: TextSpan(
-        children: <InlineSpan>[
-          TextSpan(
-            text: '$no  ',
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFFB0B8C0),
-            ),
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: <Widget>[
+        Text(
+          no,
+          style: const TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: Color(0xFFB0B8C0),
           ),
-          TextSpan(
-            text: '$zh · $en',
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: AnnualJourneyPage._title,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _FooterBrand extends StatelessWidget {
-  const _FooterBrand();
-
-  @override
-  Widget build(BuildContext context) {
-    final double bottom = MediaQuery.paddingOf(context).bottom;
-    return Container(
-      width: double.infinity,
-      color: AnnualJourneyPage._footerBg,
-      padding: EdgeInsets.fromLTRB(20, 22, 20, 22 + bottom),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: <Widget>[
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  '自游记',
-                  style: TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.w800,
-                    color: AnnualJourneyPage._blueDeep,
-                    height: 1.1,
+        ),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text.rich(
+            TextSpan(
+              children: <InlineSpan>[
+                TextSpan(
+                  text: zh,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: AnnualJourneyPage._title,
                   ),
                 ),
-                SizedBox(height: 8),
-                Text(
-                  '让地图成为你的个人叙事。\n记录每一公里的风景。',
-                  style: TextStyle(
+                TextSpan(
+                  text: ' · $secondary',
+                  style: const TextStyle(
                     fontSize: 12,
-                    height: 1.45,
-                    color: Color(0xFF8A94A0),
+                    fontWeight: FontWeight.w500,
+                    color: Color(0xFF9AA3AD),
                   ),
                 ),
               ],
             ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
-          const SizedBox(width: 16),
-          SizedBox(
-            width: 88,
-            height: 88,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: <Widget>[
-                Container(
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFD6E4F0)),
-                  ),
-                  padding: const EdgeInsets.all(8),
-                  child: const CustomPaint(
-                    size: Size.square(72),
-                    painter: _QrPlaceholderPainter(),
-                  ),
-                ),
-                Positioned(
-                  right: -4,
-                  bottom: -4,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AnnualJourneyPage._blueDeep,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: const Text(
-                      'SCAN',
-                      style: TextStyle(
-                        fontSize: 9,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.6,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
-}
-
-class _QrPlaceholderPainter extends CustomPainter {
-  const _QrPlaceholderPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final Paint paint = Paint()..color = const Color(0xFF1A3A5C);
-    const int cells = 11;
-    final double cell = size.width / cells;
-    final math.Random rng = math.Random(26);
-
-    void drawFinder(double ox, double oy) {
-      canvas.drawRect(Rect.fromLTWH(ox, oy, cell * 3, cell * 3), paint);
-      canvas.drawRect(
-        Rect.fromLTWH(ox + cell * 0.55, oy + cell * 0.55, cell * 1.9, cell * 1.9),
-        Paint()..color = Colors.white,
-      );
-      canvas.drawRect(
-        Rect.fromLTWH(ox + cell, oy + cell, cell, cell),
-        paint,
-      );
-    }
-
-    drawFinder(0, 0);
-    drawFinder(size.width - cell * 3, 0);
-    drawFinder(0, size.height - cell * 3);
-
-    for (int y = 0; y < cells; y++) {
-      for (int x = 0; x < cells; x++) {
-        final bool inFinder = (x < 4 && y < 4) ||
-            (x > cells - 5 && y < 4) ||
-            (x < 4 && y > cells - 5);
-        if (inFinder) {
-          continue;
-        }
-        if (rng.nextBool()) {
-          canvas.drawRect(
-            Rect.fromLTWH(x * cell, y * cell, cell * 0.92, cell * 0.92),
-            paint,
-          );
-        }
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

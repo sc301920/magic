@@ -24,11 +24,11 @@ class AiCityRecommendPage extends StatefulWidget {
   final List<TravelCity> wishlist;
   final ValueChanged<TravelCity>? onFocusCity;
 
-  static const Color navy = Color(0xFF1B3A5C);
-  static const Color primary = Color(0xFF21638D);
+  static const Color navy = AppTheme.primary;
+  static const Color primary = AppTheme.primary;
   static const Color muted = Color(0xFF8A94A0);
   static const Color pageBg = Color(0xFFF5F7FA);
-  static const Color tagBg = Color(0xFFE8F2FB);
+  static const Color tagBg = AppTheme.primarySoft;
   static const Color matchBg = Color(0xFFFFE8E4);
   static const Color matchFg = Color(0xFFC45C4A);
 

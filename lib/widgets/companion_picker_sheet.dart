@@ -5,11 +5,11 @@ import 'app_dialogs.dart';
 
 /// 添加同行人弹层：输入 + 快捷选择 + 最近同行。
 abstract final class CompanionPickerSheet {
-  static const Color primary = Color(0xFF1A3A5C);
-  static const Color accent = Color(0xFF21638D);
+  static const Color primary = AppTheme.primary;
+  static const Color accent = AppTheme.primary;
   static const Color label = Color(0xFF9AA3AD);
-  static const Color chipBg = Color(0xFFF0F7FC);
-  static const Color chipSelectedBg = Color(0xFFDDEBF7);
+  static const Color chipBg = AppTheme.primarySoft;
+  static const Color chipSelectedBg = Color(0xFFE5E7EB);
   static const Color border = Color(0xFFE6EAF0);
 
   static const List<String> quickPresets = <String>[

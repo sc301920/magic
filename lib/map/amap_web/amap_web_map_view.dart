@@ -266,7 +266,7 @@ class _AmapWebMapViewState extends State<AmapWebMapView>
 
   Widget _buildMessage(String message, {required bool isError}) {
     return ColoredBox(
-      color: const Color(0xFFE8F2FB),
+      color: const Color(0xFFF3F4F6),
       child: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -276,7 +276,7 @@ class _AmapWebMapViewState extends State<AmapWebMapView>
               Icon(
                 isError ? Icons.map_outlined : Icons.info_outline,
                 size: 40,
-                color: isError ? Colors.orange : Colors.blueGrey,
+                color: isError ? Colors.orange : const Color(0xFF111111),
               ),
               const SizedBox(height: 12),
               Text(
@@ -307,10 +307,10 @@ class _MapLoadingOverlay extends StatelessWidget {
 
   final Animation<double> animation;
 
-  static const Color _bgTop = Color(0xFFE8F2FB);
-  static const Color _bgBottom = Color(0xFFF7FAFD);
-  static const Color _navy = Color(0xFF1B3A5C);
-  static const Color _blue = Color(0xFF21638D);
+  static const Color _bgTop = Color(0xFFF3F4F6);
+  static const Color _bgBottom = Color(0xFFFAFAFA);
+  static const Color _navy = Color(0xFF111111);
+  static const Color _blue = Color(0xFF111111);
 
   @override
   Widget build(BuildContext context) {
@@ -349,7 +349,7 @@ class _MapLoadingOverlay extends StatelessWidget {
                         ),
                       ],
                       border: Border.all(
-                        color: const Color(0xFFD6E8F7),
+                        color: const Color(0xFFE5E7EB),
                         width: 3,
                       ),
                     ),
