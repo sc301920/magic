@@ -829,8 +829,6 @@ class _FootprintOverviewCard extends StatelessWidget {
 
   final VisitedOverview overview;
 
-  static const Color _cityAccent = Color(0xFF7B5CFF);
-
   @override
   Widget build(BuildContext context) {
     return Row(
@@ -839,7 +837,7 @@ class _FootprintOverviewCard extends StatelessWidget {
           child: _FootprintStatCard(
             value: '${overview.cityCount}',
             label: '足迹城市',
-            valueColor: _cityAccent,
+            valueColor: AppTheme.primary,
           ),
         ),
         const SizedBox(width: 12),
@@ -910,8 +908,7 @@ class _FootprintAchievementTitle extends StatelessWidget {
 
   final CityAchievementProgress progress;
 
-  static const Color _violet = Color(0xFF7B5CFF);
-  static const Color _violetDeep = Color(0xFF5B3FE8);
+  static const Color _accent = AppTheme.primary;
 
   @override
   Widget build(BuildContext context) {
@@ -936,8 +933,8 @@ class _FootprintAchievementTitle extends StatelessWidget {
           end: Alignment.bottomRight,
           colors: <Color>[
             Color(0xFFFFFFFF),
-            Color(0xFFFBF7FF),
-            Color(0xFFFFF5F8),
+            AppTheme.primarySoft,
+            Color(0xFFFAFAFA),
           ],
           stops: <double>[0.0, 0.55, 1.0],
         ),
@@ -976,7 +973,7 @@ class _FootprintAchievementTitle extends StatelessWidget {
                         fontWeight: FontWeight.w900,
                         height: 1.05,
                         letterSpacing: -0.5,
-                        color: _violet,
+                        color: _accent,
                       ),
                     ),
                   ],
@@ -1028,7 +1025,7 @@ class _FootprintAchievementTitle extends StatelessWidget {
                 width: 7,
                 height: 7,
                 decoration: const BoxDecoration(
-                  color: _violet,
+                  color: _accent,
                   shape: BoxShape.circle,
                 ),
               ),
@@ -1063,9 +1060,8 @@ class _FootprintAchievementTitle extends StatelessWidget {
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           colors: <Color>[
-                            Color(0xFFFF8A3D),
-                            Color(0xFFFF5C8A),
-                            Color(0xFF8B5CFF),
+                            AppTheme.primary,
+                            Color(0xFF4B5563),
                           ],
                         ),
                       ),
@@ -1160,12 +1156,12 @@ class _FootprintAchievementTitle extends StatelessWidget {
                         padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
                         decoration: BoxDecoration(
                           color: unlocked
-                              ? const Color(0xFFF8F5FF)
+                              ? AppTheme.primarySoft
                               : const Color(0xFFF7F8FA),
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
                             color: unlocked
-                                ? _violet.withValues(alpha: 0.28)
+                                ? AppTheme.primary.withValues(alpha: 0.18)
                                 : const Color(0xFFE8EAED),
                           ),
                         ),
@@ -1177,7 +1173,7 @@ class _FootprintAchievementTitle extends StatelessWidget {
                               alignment: Alignment.center,
                               decoration: BoxDecoration(
                                 color: unlocked
-                                    ? _violet.withValues(alpha: 0.12)
+                                    ? AppTheme.primary.withValues(alpha: 0.08)
                                     : const Color(0xFFECEFF3),
                                 borderRadius: BorderRadius.circular(12),
                               ),
@@ -1187,7 +1183,7 @@ class _FootprintAchievementTitle extends StatelessWidget {
                                   fontSize: 12,
                                   fontWeight: FontWeight.w800,
                                   color: unlocked
-                                      ? _violetDeep
+                                      ? AppTheme.primary
                                       : const Color(0xFF9AA3AE),
                                 ),
                               ),
@@ -1229,7 +1225,7 @@ class _FootprintAchievementTitle extends StatelessWidget {
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
                                 color: unlocked
-                                    ? _violet
+                                    ? AppTheme.primary
                                     : const Color(0xFFB0B7C0),
                               ),
                             ),

@@ -16,7 +16,6 @@ class RegisterCompletePage extends StatefulWidget {
 }
 
 class _RegisterCompletePageState extends State<RegisterCompletePage> {
-  static const Color _navy = Color(0xFF1B3A5C);
 
   late final TextEditingController _nicknameCtrl;
   final TextEditingController _passwordCtrl = TextEditingController();
@@ -118,11 +117,11 @@ class _RegisterCompletePageState extends State<RegisterCompletePage> {
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0xFFE8EAED)),
+        borderSide: const BorderSide(color: AppTheme.border),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: _navy, width: 1.4),
+        borderSide: const BorderSide(color: AppTheme.primary, width: 1.4),
       ),
     );
   }
@@ -137,11 +136,11 @@ class _RegisterCompletePageState extends State<RegisterCompletePage> {
     return PopScope(
       canPop: false,
       child: Scaffold(
-        backgroundColor: const Color(0xFFF2F3F5),
+        backgroundColor: AppTheme.surfaceMuted,
         appBar: AppBar(
           backgroundColor: Colors.transparent,
           elevation: 0,
-          foregroundColor: const Color(0xFF1A1C1E),
+          foregroundColor: AppTheme.title,
           automaticallyImplyLeading: false,
           title: const Text('完善注册信息'),
           actions: <Widget>[
@@ -159,7 +158,7 @@ class _RegisterCompletePageState extends State<RegisterCompletePage> {
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE8EAED)),
+                border: Border.all(color: AppTheme.border),
               ),
               child: Column(
                 children: <Widget>[
@@ -167,13 +166,13 @@ class _RegisterCompletePageState extends State<RegisterCompletePage> {
                     width: 72,
                     height: 72,
                     decoration: const BoxDecoration(
-                      color: Color(0xFFEFF6FC),
+                      color: AppTheme.primarySoft,
                       shape: BoxShape.circle,
                     ),
                     child: const Icon(
                       Icons.travel_explore_rounded,
                       size: 36,
-                      color: _navy,
+                      color: AppTheme.primary,
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -256,7 +255,7 @@ class _RegisterCompletePageState extends State<RegisterCompletePage> {
               child: FilledButton(
                 onPressed: _loading ? null : () => _submit(),
                 style: FilledButton.styleFrom(
-                  backgroundColor: _navy,
+                  backgroundColor: AppTheme.primary,
                   foregroundColor: Colors.white,
                   shape: const StadiumBorder(),
                 ),
@@ -274,7 +273,10 @@ class _RegisterCompletePageState extends State<RegisterCompletePage> {
                 onPressed: _loading ? null : () => _submit(skipPassword: true),
                 child: const Text(
                   '跳过，暂不设置密码',
-                  style: TextStyle(color: _navy, fontWeight: FontWeight.w600),
+                  style: TextStyle(
+                    color: AppTheme.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
           ],

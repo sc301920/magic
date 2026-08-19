@@ -89,7 +89,7 @@ class _SliderCaptchaSheetState extends State<_SliderCaptchaSheet> {
                       decoration: BoxDecoration(
                         color: _passed
                             ? const Color(0xFF2E7D32)
-                            : const Color(0xFF1B3A5C),
+                            : AppTheme.primary,
                         borderRadius: BorderRadius.circular(18),
                         boxShadow: const <BoxShadow>[
                           BoxShadow(
