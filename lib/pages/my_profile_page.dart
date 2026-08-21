@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../services/auth_service.dart';
@@ -6,7 +5,6 @@ import '../services/subscription_service.dart';
 import '../utils/auth_gate.dart';
 import '../utils/home_onboarding_prefs.dart';
 import '../widgets/app_dialogs.dart';
-import '../widgets/map_loading_transition.dart';
 import '../widgets/membership_badge.dart';
 import '../widgets/profile_avatar.dart';
 import 'help_feedback_page.dart';
@@ -103,23 +101,6 @@ class _MyProfilePageState extends State<MyProfilePage> {
   void _openSettingsCenter() {
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(builder: (_) => const SettingsCenterPage()),
-    );
-  }
-
-  /// Debug：全屏预览地图加载过渡，点任意处关闭。
-  void _previewMapLoading() {
-    Navigator.of(context).push<void>(
-      PageRouteBuilder<void>(
-        opaque: true,
-        pageBuilder: (_, __, ___) => GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => Navigator.of(context).pop(),
-          child: const Scaffold(
-            backgroundColor: Colors.white,
-            body: MapLoadingTransition(),
-          ),
-        ),
-      ),
     );
   }
 
@@ -361,21 +342,6 @@ class _MyProfilePageState extends State<MyProfilePage> {
                                 }
                               },
                             ),
-                            if (kDebugMode) ...<Widget>[
-                              const Divider(
-                                height: 1,
-                                thickness: 1,
-                                indent: 52,
-                                endIndent: 16,
-                                color: Color(0xFFF0F2F5),
-                              ),
-                              _MenuRow(
-                                icon: Icons.map_outlined,
-                                iconColor: const Color(0xFF5B8FA8),
-                                title: '预览地图加载',
-                                onTap: _previewMapLoading,
-                              ),
-                            ],
                             const Divider(
                               height: 1,
                               thickness: 1,

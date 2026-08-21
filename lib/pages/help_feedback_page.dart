@@ -24,6 +24,7 @@ class _HelpFeedbackPageState extends State<HelpFeedbackPage>
   final HelpApi _helpApi = HelpApi.instance;
   List<FeedbackItem> _feedbacks = <FeedbackItem>[];
   bool _feedbackLoading = false;
+  bool _feedbackFetching = false;
   String? _feedbackError;
   bool _feedbackLoadedOnce = false;
 
@@ -182,12 +183,13 @@ class _HelpFeedbackPageState extends State<HelpFeedbackPage>
       });
       return;
     }
-    if (_feedbackLoading) {
+    if (_feedbackFetching) {
       return;
     }
     if (_feedbackLoadedOnce && !force) {
       return;
     }
+    _feedbackFetching = true;
     setState(() {
       _feedbackLoading = true;
       _feedbackError = null;
@@ -210,6 +212,7 @@ class _HelpFeedbackPageState extends State<HelpFeedbackPage>
         _feedbackLoadedOnce = true;
       });
     } finally {
+      _feedbackFetching = false;
       if (mounted) {
         setState(() {
           _feedbackLoading = false;
@@ -395,7 +398,8 @@ class _HelpFeedbackPageState extends State<HelpFeedbackPage>
             onOpenFaq: _openFaq,
           ),
           _FeedbackTab(
-            loading: _feedbackLoading,
+            loading: _feedbackLoading ||
+                (!_feedbackLoadedOnce && AuthService.instance.isLoggedIn),
             error: _feedbackError,
             items: _feedbacks,
             loggedIn: AuthService.instance.isLoggedIn,
@@ -497,7 +501,7 @@ class _FeedbackTab extends StatelessWidget {
           child: !loggedIn
               ? _FeedbackLoginGate(onLogin: onLogin)
               : loading && items.isEmpty
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const _FeedbackLoading()
                   : error != null && items.isEmpty
                       ? _FeedbackError(message: error!, onRetry: onRefresh)
                       : RefreshIndicator(
@@ -589,6 +593,35 @@ class _FeedbackTab extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _FeedbackLoading extends StatelessWidget {
+  const _FeedbackLoading();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          SizedBox(
+            width: 28,
+            height: 28,
+            child: CircularProgressIndicator(strokeWidth: 2.6),
+          ),
+          SizedBox(height: 14),
+          Text(
+            '加载反馈中…',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: AppTheme.muted,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -33,6 +33,23 @@ abstract final class TripDateRangeSheet {
 
 DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
+DateTime _today() => _dateOnly(DateTime.now());
+
+/// 出行日期不得晚于今天。
+DateTime _clampToToday(DateTime d) {
+  final DateTime today = _today();
+  return d.isAfter(today) ? today : d;
+}
+
+DateTimeRange _clampRangeToToday(DateTimeRange range) {
+  DateTime start = _clampToToday(_dateOnly(range.start));
+  DateTime end = _clampToToday(_dateOnly(range.end));
+  if (end.isBefore(start)) {
+    end = start;
+  }
+  return DateTimeRange(start: start, end: end);
+}
+
 String _pad2(int n) => n.toString().padLeft(2, '0');
 
 String _formatRange(DateTime start, DateTime end) {
@@ -145,10 +162,16 @@ class _TripDateRangeSheetBodyState extends State<_TripDateRangeSheetBody> {
   @override
   void initState() {
     super.initState();
-    _start = widget.initialStart;
-    _end = widget.initialEnd.isBefore(widget.initialStart)
-        ? widget.initialStart
-        : widget.initialEnd;
+    final DateTimeRange clamped = _clampRangeToToday(
+      DateTimeRange(
+        start: widget.initialStart,
+        end: widget.initialEnd.isBefore(widget.initialStart)
+            ? widget.initialStart
+            : widget.initialEnd,
+      ),
+    );
+    _start = clamped.start;
+    _end = clamped.end;
     _visibleMonth = DateTime(_end.year, _end.month);
     _inputCtrl = TextEditingController(text: _formatRange(_start, _end));
     _inputFocus.addListener(_onInputFocusChanged);
@@ -184,44 +207,71 @@ class _TripDateRangeSheetBodyState extends State<_TripDateRangeSheetBody> {
       _syncInput();
       return;
     }
+    final DateTimeRange clamped = _clampRangeToToday(parsed);
+    final bool truncated =
+        parsed.start.isAfter(_today()) || parsed.end.isAfter(_today());
     setState(() {
-      _start = parsed.start;
-      _end = parsed.end;
+      _start = clamped.start;
+      _end = clamped.end;
       _pickingEnd = false;
       _visibleMonth = DateTime(_end.year, _end.month);
       _syncInput();
     });
+    if (truncated && mounted) {
+      AppDialogs.tip(context, '出行日期不能晚于今天');
+    }
   }
 
   void _onDayTap(DateTime day) {
+    final DateTime d = _dateOnly(day);
+    if (d.isAfter(_today())) {
+      return;
+    }
     setState(() {
       if (!_pickingEnd) {
-        _start = day;
-        _end = day;
+        _start = d;
+        _end = d;
         _pickingEnd = true;
       } else {
-        if (day.isBefore(_start)) {
+        if (d.isBefore(_start)) {
           _end = _start;
-          _start = day;
+          _start = d;
         } else {
-          _end = day;
+          _end = d;
         }
         _pickingEnd = false;
       }
-      _visibleMonth = DateTime(day.year, day.month);
+      _visibleMonth = DateTime(d.year, d.month);
       _syncInput();
     });
   }
 
   void _shiftMonth(int delta) {
+    final DateTime next =
+        DateTime(_visibleMonth.year, _visibleMonth.month + delta);
+    final DateTime today = _today();
+    if (delta > 0 &&
+        (next.year > today.year ||
+            (next.year == today.year && next.month > today.month))) {
+      return;
+    }
     setState(() {
-      _visibleMonth = DateTime(_visibleMonth.year, _visibleMonth.month + delta);
+      _visibleMonth = next;
     });
   }
 
   void _confirm() {
     _applyManualInput();
-    Navigator.of(context).pop(DateTimeRange(start: _start, end: _end));
+    final DateTimeRange clamped =
+        _clampRangeToToday(DateTimeRange(start: _start, end: _end));
+    Navigator.of(context).pop(clamped);
+  }
+
+  bool get _canGoNextMonth {
+    final DateTime today = _today();
+    return _visibleMonth.year < today.year ||
+        (_visibleMonth.year == today.year &&
+            _visibleMonth.month < today.month);
   }
 
   @override
@@ -367,7 +417,7 @@ class _TripDateRangeSheetBodyState extends State<_TripDateRangeSheetBody> {
                 _MonthHeader(
                   month: _visibleMonth,
                   onPrev: () => _shiftMonth(-1),
-                  onNext: () => _shiftMonth(1),
+                  onNext: _canGoNextMonth ? () => _shiftMonth(1) : null,
                 ),
                 const SizedBox(height: 12),
                 const _WeekdayHeader(),
@@ -376,6 +426,7 @@ class _TripDateRangeSheetBodyState extends State<_TripDateRangeSheetBody> {
                   month: _visibleMonth,
                   rangeStart: _start,
                   rangeEnd: _end,
+                  maxDate: _today(),
                   onDayTap: _onDayTap,
                 ),
                 const SizedBox(height: 8),
@@ -397,7 +448,7 @@ class _MonthHeader extends StatelessWidget {
 
   final DateTime month;
   final VoidCallback onPrev;
-  final VoidCallback onNext;
+  final VoidCallback? onNext;
 
   @override
   Widget build(BuildContext context) {
@@ -424,9 +475,11 @@ class _MonthHeader extends StatelessWidget {
         IconButton(
           onPressed: onNext,
           visualDensity: VisualDensity.compact,
-          icon: const Icon(
+          icon: Icon(
             Icons.chevron_right_rounded,
-            color: TripDateRangeSheet.onSurface,
+            color: onNext == null
+                ? TripDateRangeSheet.mutedDay
+                : TripDateRangeSheet.onSurface,
           ),
         ),
       ],
@@ -476,12 +529,14 @@ class _MonthGrid extends StatelessWidget {
     required this.month,
     required this.rangeStart,
     required this.rangeEnd,
+    required this.maxDate,
     required this.onDayTap,
   });
 
   final DateTime month;
   final DateTime rangeStart;
   final DateTime rangeEnd;
+  final DateTime maxDate;
   final ValueChanged<DateTime> onDayTap;
 
   @override
@@ -506,6 +561,8 @@ class _MonthGrid extends StatelessWidget {
                     child: _DayCell(
                       day: days[week * 7 + dow],
                       inMonth: days[week * 7 + dow].month == month.month,
+                      enabled: !_dateOnly(days[week * 7 + dow])
+                          .isAfter(maxDate),
                       role: _roleFor(days[week * 7 + dow]),
                       onTap: onDayTap,
                     ),
@@ -519,6 +576,9 @@ class _MonthGrid extends StatelessWidget {
 
   _DayRole _roleFor(DateTime day) {
     final DateTime d = _dateOnly(day);
+    if (d.isAfter(maxDate)) {
+      return _DayRole.none;
+    }
     final DateTime s = _dateOnly(rangeStart);
     final DateTime e = _dateOnly(rangeEnd);
     if (d.isBefore(s) || d.isAfter(e)) {
@@ -541,12 +601,14 @@ class _DayCell extends StatelessWidget {
   const _DayCell({
     required this.day,
     required this.inMonth,
+    required this.enabled,
     required this.role,
     required this.onTap,
   });
 
   final DateTime day;
   final bool inMonth;
+  final bool enabled;
   final _DayRole role;
   final ValueChanged<DateTime> onTap;
 
@@ -574,7 +636,7 @@ class _DayCell extends StatelessWidget {
         child: Material(
           color: Colors.transparent,
           child: InkWell(
-            onTap: () => onTap(_dateOnly(day)),
+            onTap: enabled ? () => onTap(_dateOnly(day)) : null,
             customBorder: const CircleBorder(),
             child: DecoratedBox(
               decoration: BoxDecoration(
@@ -588,11 +650,13 @@ class _DayCell extends StatelessWidget {
                     fontSize: 15,
                     fontWeight:
                         selected ? FontWeight.w700 : FontWeight.w500,
-                    color: selected
-                        ? Colors.white
-                        : (inMonth
-                            ? TripDateRangeSheet.onSurface
-                            : TripDateRangeSheet.mutedDay),
+                    color: !enabled
+                        ? TripDateRangeSheet.mutedDay.withValues(alpha: 0.55)
+                        : selected
+                            ? Colors.white
+                            : (inMonth
+                                ? TripDateRangeSheet.onSurface
+                                : TripDateRangeSheet.mutedDay),
                   ),
                 ),
               ),
