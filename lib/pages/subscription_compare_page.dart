@@ -50,7 +50,7 @@ class SubscriptionComparePage extends StatelessWidget {
     const Color pageBg = AppTheme.surfaceMuted;
     const Color titleColor = AppTheme.title;
     const Color subColor = AppTheme.subtitle;
-    const Color accent = AppTheme.primary;
+    const Color accent = AppTheme.accent;
 
     return Scaffold(
       backgroundColor: pageBg,
@@ -194,7 +194,7 @@ class SubscriptionComparePage extends StatelessWidget {
                         return OutlinedButton(
                           onPressed: () => _subscribePro(context),
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: AppTheme.primary,
+                            foregroundColor: AppTheme.accent,
                             side: const BorderSide(color: AppTheme.primarySoftBorder),
                             padding: const EdgeInsets.symmetric(vertical: 14),
                             shape: RoundedRectangleBorder(
@@ -212,7 +212,7 @@ class SubscriptionComparePage extends StatelessWidget {
                     FilledButton(
                       onPressed: () => _subscribeMax(context),
                       style: FilledButton.styleFrom(
-                        backgroundColor: AppTheme.primary,
+                        backgroundColor: AppTheme.accent,
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(vertical: 16),
                         shape: RoundedRectangleBorder(

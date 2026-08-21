@@ -255,7 +255,7 @@ class _RegisterCompletePageState extends State<RegisterCompletePage> {
               child: FilledButton(
                 onPressed: _loading ? null : () => _submit(),
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppTheme.primary,
+                  backgroundColor: AppTheme.accent,
                   foregroundColor: Colors.white,
                   shape: const StadiumBorder(),
                 ),
@@ -274,7 +274,7 @@ class _RegisterCompletePageState extends State<RegisterCompletePage> {
                 child: const Text(
                   '跳过，暂不设置密码',
                   style: TextStyle(
-                    color: AppTheme.primary,
+                    color: AppTheme.accent,
                     fontWeight: FontWeight.w600,
                   ),
                 ),

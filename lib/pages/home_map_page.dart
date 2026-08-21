@@ -1,4 +1,5 @@
 ﻿import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -105,7 +106,12 @@ class _HomeMapPageState extends State<HomeMapPage>
   /// 本页生命周期内是否已完成「定位自动点亮」检查。
   bool _autoLightChecked = false;
   bool _autoLightInFlight = false;
-  bool _wishlistSheetOpen = false;
+  /// 底部 Tab：0 地图 / 1 足迹 / 2 心愿 / 3 我的。
+  int _homeTabIndex = 0;
+  /// 足迹 / 心愿 / 我的：首次进入后再构建，减轻首页启动负担。
+  bool _footprintTabBuilt = false;
+  bool _wishlistTabBuilt = false;
+  bool _profileTabBuilt = false;
   /// 专注模式：隐藏底部旅行总览 + AI 推荐，只留导航栏。
   bool _focusMode = false;
   /// 首页首次进入的骨架屏（地理数据 + 地点同步就绪后淡出）。
@@ -377,72 +383,53 @@ class _HomeMapPageState extends State<HomeMapPage>
     final bool isGuestPreview = !isLoggedIn;
     final List<TravelCity> displayVisitedCities = _visitedCities;
 
+    final double tabBottomInset = _HomeBottomNavBar.contentBottomInset(context);
+    final bool onMapTab = _homeTabIndex == 0;
+
     return Scaffold(
-      backgroundColor: Colors.transparent,
-      extendBodyBehindAppBar: true,
+      backgroundColor: onMapTab ? Colors.transparent : AppTheme.surfaceMuted,
       body: Stack(
         children: <Widget>[
           Positioned.fill(
-            child: TravelMapView(
-              camera: _mapCamera,
-              routeSegments: _animatedRouteSegments,
-              routeAnimation: _routeAnimationController,
-              showRoute: _showRoute,
-              // 点亮改由照片标记呈现，不再用行政区橙色填色。
-              litAdcodes: const <String>{},
-              litPolygons: const <ChinaGeoRegion>[],
-              visitedCities: displayVisitedCities,
-              selectedVisitedCity: _selectedVisitedCity,
-              onVisitedMarkerTap: _onVisitedPhotoTap,
-              onViewTravelogue: (TravelCity city) {
-                unawaited(_openCityDetail(city));
-              },
-              onMapTap: _handleMapTap,
-              onZoomChanged: (double zoom) {
-                setState(() => _currentZoom = zoom);
-              },
-              // 仅原生高德叠层需要；WebView 用原生 Marker，不再每帧 setState。
-              onCameraChanged: useAmapWebView
-                  ? null
-                  : () {
-                      if (mounted) {
-                        setState(() {});
-                      }
-                    },
-            ),
-          ),
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: const _HomeBrandHeader(),
-          ),
-          if (isGuestPreview)
-            Positioned(
-              left: 16,
-              right: 16,
-              top: MediaQuery.paddingOf(context).top + 64,
-              child: _GuestSyncBanner(
-                syncing: _syncing,
-                onSync: _openLogin,
-              ),
-            ),
-          Positioned(
-            right: 16,
-            top: 0,
-            bottom: 0,
-            child: Center(
-              child: HomeMapToolsRail(
-                showRoute: _showRoute,
-                focusMode: _focusMode,
-                onToggleRoute: _toggleRouteVisibility,
-                onToggleFocus: () => setState(() => _focusMode = !_focusMode),
-                onResetView: _resetMapView,
-                onFocusMyLocation: _focusOnMyLocation,
-                onSimulateLightAtMapCenter: useAmapWebView
-                    ? () => unawaited(_simulateLightAtMapCenter())
-                    : null,
-              ),
+            child: IndexedStack(
+              index: _homeTabIndex,
+              sizing: StackFit.expand,
+              children: <Widget>[
+                _buildMapTab(
+                  isGuestPreview: isGuestPreview,
+                  displayVisitedCities: displayVisitedCities,
+                ),
+                _footprintTabBuilt
+                    ? _HomeTabScaffold(
+                        color: AppTheme.surfaceMuted,
+                        bottomInset: tabBottomInset,
+                        child: const VisitedCitiesPage(embeddedInTab: true),
+                      )
+                    : const SizedBox.shrink(),
+                _wishlistTabBuilt
+                    ? _HomeTabScaffold(
+                        color: Colors.white,
+                        bottomInset: tabBottomInset,
+                        child: WishlistSheet(
+                          embedded: true,
+                          cityNameOptions: _cityNameOptions,
+                          onFocusCity: (TravelCity city) {
+                            unawaited(_selectHomeTab(0));
+                            _onRecommendedCityTap(city);
+                          },
+                          onRemoveCity: _removeFromWishlist,
+                          onAddCity: _addWishlistCityByName,
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+                _profileTabBuilt
+                    ? _HomeTabScaffold(
+                        color: AppTheme.surfaceMuted,
+                        bottomInset: tabBottomInset,
+                        child: const MyProfilePage(embeddedInTab: true),
+                      )
+                    : const SizedBox.shrink(),
+              ],
             ),
           ),
           Positioned(
@@ -451,22 +438,18 @@ class _HomeMapPageState extends State<HomeMapPage>
             bottom: 0,
             child: _HomeBottomDock(
               visitedCities: displayVisitedCities,
-              showOverview: !_focusMode,
+              showOverview: onMapTab && !_focusMode,
+              selectedTabIndex: _homeTabIndex,
               onFeaturedCityTap: _openCityDetail,
-              onMapTap: () {
-                if (_wishlistSheetOpen) {
-                  Navigator.of(context).maybePop();
-                }
-              },
-              onListTap: _openVisitedCitiesPage,
+              onMapTap: () => unawaited(_selectHomeTab(0)),
+              onListTap: () => unawaited(_selectHomeTab(1)),
               onCheckInTap: _showAddVisitedCityDialog,
-              wishlistActive: _wishlistSheetOpen,
-              onWishlistTap: _openWishlistSheet,
-              onMineTap: _openProfileEntry,
+              onWishlistTap: () => unawaited(_selectHomeTab(2)),
+              onMineTap: () => unawaited(_selectHomeTab(3)),
               onAiRecommendTap: _openAiCityRecommend,
             ),
           ),
-          if (_showOnboarding && !_showHomeSkeleton)
+          if (_showOnboarding && !_showHomeSkeleton && onMapTab)
             Positioned.fill(
               child: HomeOnboardingOverlay(onDismiss: _dismissOnboarding),
             ),
@@ -496,6 +479,115 @@ class _HomeMapPageState extends State<HomeMapPage>
     );
   }
 
+  Widget _buildMapTab({
+    required bool isGuestPreview,
+    required List<TravelCity> displayVisitedCities,
+  }) {
+    return Stack(
+      children: <Widget>[
+        Positioned.fill(
+          child: TravelMapView(
+            camera: _mapCamera,
+            routeSegments: _animatedRouteSegments,
+            routeAnimation: _routeAnimationController,
+            showRoute: _showRoute,
+            // 点亮改由照片标记呈现，不再用行政区橙色填色。
+            litAdcodes: const <String>{},
+            litPolygons: const <ChinaGeoRegion>[],
+            visitedCities: displayVisitedCities,
+            selectedVisitedCity: _selectedVisitedCity,
+            onVisitedMarkerTap: _onVisitedPhotoTap,
+            onViewTravelogue: (TravelCity city) {
+              unawaited(_openCityDetail(city));
+            },
+            onDismissSelectedVisited: () {
+              if (_selectedVisitedCity != null) {
+                setState(() => _selectedVisitedCity = null);
+              }
+            },
+            onMapTap: _handleMapTap,
+            onZoomChanged: (double zoom) {
+              setState(() => _currentZoom = zoom);
+            },
+            // 仅原生高德叠层需要；WebView 用原生 Marker，不再每帧 setState。
+            onCameraChanged: useAmapWebView
+                ? null
+                : () {
+                    if (mounted) {
+                      setState(() {});
+                    }
+                  },
+          ),
+        ),
+        const Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: _HomeBrandHeader(),
+        ),
+        if (isGuestPreview)
+          Positioned(
+            left: 16,
+            right: 16,
+            top: MediaQuery.paddingOf(context).top + 64,
+            child: _GuestSyncBanner(
+              syncing: _syncing,
+              onSync: _openLogin,
+            ),
+          ),
+        Positioned(
+          right: 16,
+          top: 0,
+          bottom: 0,
+          child: Center(
+            child: HomeMapToolsRail(
+              showRoute: _showRoute,
+              focusMode: _focusMode,
+              onToggleRoute: _toggleRouteVisibility,
+              onToggleFocus: () => setState(() => _focusMode = !_focusMode),
+              onResetView: _resetMapView,
+              onFocusMyLocation: _focusOnMyLocation,
+              onSimulateLightAtMapCenter: useAmapWebView
+                  ? () => unawaited(_simulateLightAtMapCenter())
+                  : null,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _selectHomeTab(int index) async {
+    if ((index == 1 || index == 2) && !_auth.isLoggedIn) {
+      await _openLogin();
+      if (!mounted || !_auth.isLoggedIn) {
+        return;
+      }
+    }
+    if (index == _homeTabIndex &&
+        (index == 0 ||
+            (index == 1 && _footprintTabBuilt) ||
+            (index == 2 && _wishlistTabBuilt) ||
+            (index == 3 && _profileTabBuilt))) {
+      return;
+    }
+    if (index == 2 &&
+        _cityNameOptions.isEmpty &&
+        _chinaGeoPolygons.isEmpty) {
+      unawaited(_loadChinaGeoJson());
+    }
+    setState(() {
+      _homeTabIndex = index;
+      if (index == 1) {
+        _footprintTabBuilt = true;
+      } else if (index == 2) {
+        _wishlistTabBuilt = true;
+      } else if (index == 3) {
+        _profileTabBuilt = true;
+      }
+    });
+  }
+
   Future<void> _openLogin() async {
     await Navigator.of(context).push<dynamic>(
       MaterialPageRoute<dynamic>(builder: (_) => const LoginPage()),
@@ -510,50 +602,6 @@ class _HomeMapPageState extends State<HomeMapPage>
       } catch (_) {
         // 后端未就绪时仍可使用本地状态
       }
-    }
-  }
-
-  Future<void> _openProfileEntry() async {
-    if (!_auth.isLoggedIn) {
-      await _openLogin();
-      return;
-    }
-    if (!mounted) {
-      return;
-    }
-    Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => const MyProfilePage(),
-      ),
-    );
-  }
-
-  Future<void> _openVisitedCitiesPage() async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => const VisitedCitiesPage(),
-      ),
-    );
-  }
-
-  Future<void> _openWishlistSheet() async {
-    if (_cityNameOptions.isEmpty && _chinaGeoPolygons.isEmpty) {
-      await _loadChinaGeoJson();
-    }
-    setState(() {
-      _wishlistSheetOpen = true;
-    });
-    await WishlistSheet.show(
-      context,
-      cityNameOptions: _cityNameOptions,
-      onFocusCity: _onRecommendedCityTap,
-      onRemoveCity: _removeFromWishlist,
-      onAddCity: _addWishlistCityByName,
-    );
-    if (mounted) {
-      setState(() {
-        _wishlistSheetOpen = false;
-      });
     }
   }
 
@@ -621,6 +669,7 @@ class _HomeMapPageState extends State<HomeMapPage>
       title: '添加旅行记录',
       subtitle: '说一句，点亮一座城市；也可以手动填写',
       icon: Icons.add_location_alt_outlined,
+      edgeToEdge: true,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
@@ -1830,7 +1879,7 @@ class _HomeMapPageState extends State<HomeMapPage>
       return;
     }
     if (action == CityLitSuccessAction.viewFootprint) {
-      await _openVisitedCitiesPage();
+      unawaited(_selectHomeTab(1));
       return;
     }
     if (action == CityLitSuccessAction.share) {
@@ -1860,15 +1909,38 @@ class _HomeMapPageState extends State<HomeMapPage>
 }
 
 /// 底部：旅行总览（含 AI 推荐）+ 悬浮导航栏。
+class _HomeTabScaffold extends StatelessWidget {
+  const _HomeTabScaffold({
+    required this.color,
+    required this.bottomInset,
+    required this.child,
+  });
+
+  final Color color;
+  final double bottomInset;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: color,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: bottomInset),
+        child: child,
+      ),
+    );
+  }
+}
+
 class _HomeBottomDock extends StatelessWidget {
   const _HomeBottomDock({
     required this.visitedCities,
     required this.showOverview,
+    required this.selectedTabIndex,
     required this.onFeaturedCityTap,
     required this.onMapTap,
     required this.onListTap,
     required this.onCheckInTap,
-    required this.wishlistActive,
     required this.onWishlistTap,
     required this.onMineTap,
     required this.onAiRecommendTap,
@@ -1876,11 +1948,11 @@ class _HomeBottomDock extends StatelessWidget {
 
   final List<TravelCity> visitedCities;
   final bool showOverview;
+  final int selectedTabIndex;
   final ValueChanged<TravelCity> onFeaturedCityTap;
   final VoidCallback onMapTap;
   final VoidCallback onListTap;
   final VoidCallback onCheckInTap;
-  final bool wishlistActive;
   final VoidCallback onWishlistTap;
   final VoidCallback onMineTap;
   final VoidCallback onAiRecommendTap;
@@ -1916,7 +1988,7 @@ class _HomeBottomDock extends StatelessWidget {
               : const SizedBox(width: double.infinity),
         ),
         _HomeBottomNavBar(
-          wishlistActive: wishlistActive,
+          selectedTabIndex: selectedTabIndex,
           onMapTap: onMapTap,
           onListTap: onListTap,
           onCheckInTap: onCheckInTap,
@@ -2019,7 +2091,7 @@ class _HomeOverviewPanel extends StatelessWidget {
                       ),
                       const VerticalDivider(
                         width: 1,
-                        color: Color(0xFFE8EAED),
+                        color: AppTheme.border,
                       ),
                       Expanded(
                         child: _HomeOverviewStatCell(
@@ -2029,7 +2101,7 @@ class _HomeOverviewPanel extends StatelessWidget {
                       ),
                       const VerticalDivider(
                         width: 1,
-                        color: Color(0xFFE8EAED),
+                        color: AppTheme.border,
                       ),
                       Expanded(
                         child: _HomeOverviewStatCell(
@@ -2043,14 +2115,14 @@ class _HomeOverviewPanel extends StatelessWidget {
               ),
             ),
           ),
-          const Divider(height: 1, color: Color(0xFFE8EAED)),
+          const Divider(height: 1, color: AppTheme.border),
           featuredCity == null
               ? const _RecentTripEmptyRow()
               : _RecentTripRow(
                   city: featuredCity!,
                   onTap: onFeaturedTap,
                 ),
-          const Divider(height: 1, color: Color(0xFFE8EAED)),
+          const Divider(height: 1, color: AppTheme.border),
           Material(
             color: Colors.transparent,
             borderRadius:
@@ -2066,7 +2138,7 @@ class _HomeOverviewPanel extends StatelessWidget {
                       width: 36,
                       height: 36,
                       decoration: BoxDecoration(
-                        color: AppTheme.primarySoft,
+                        color: AppTheme.surfaceMuted,
                         borderRadius: BorderRadius.circular(11),
                       ),
                       child: const Icon(
@@ -2085,7 +2157,7 @@ class _HomeOverviewPanel extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w800,
-                              color: Color(0xFF1A1C1E),
+                              color: AppTheme.title,
                             ),
                           ),
                           const SizedBox(height: 2),
@@ -2095,7 +2167,7 @@ class _HomeOverviewPanel extends StatelessWidget {
                                 : '根据你的 $visitedCount 座城市足迹推荐',
                             style: const TextStyle(
                               fontSize: 12,
-                              color: Color(0xFF8A94A0),
+                              color: AppTheme.subtitle,
                             ),
                           ),
                         ],
@@ -2103,7 +2175,7 @@ class _HomeOverviewPanel extends StatelessWidget {
                     ),
                     const Icon(
                       Icons.chevron_right_rounded,
-                      color: Color(0xFF9AA3AD),
+                      color: AppTheme.muted,
                     ),
                   ],
                 ),
@@ -2135,7 +2207,7 @@ class _HomeOverviewStatCell extends StatelessWidget {
           style: const TextStyle(
             fontSize: 24,
             fontWeight: FontWeight.w800,
-            color: Color(0xFF1A1A1A),
+            color: AppTheme.title,
             height: 1.1,
           ),
         ),
@@ -2144,7 +2216,7 @@ class _HomeOverviewStatCell extends StatelessWidget {
           label,
           style: const TextStyle(
             fontSize: 12,
-            color: Color(0xFF6C737A),
+            color: AppTheme.subtitle,
             height: 1.2,
           ),
         ),
@@ -2163,10 +2235,10 @@ class _RecentTripEmptyRow extends StatelessWidget {
       child: Align(
         alignment: Alignment.centerLeft,
         child: Text(
-          '暂无最近旅行，点击「添加游记」开始记录',
+          '暂无最近旅行，点击「打卡」开始记录',
           style: TextStyle(
             fontSize: 13,
-            color: Color(0xFF6C737A),
+            color: AppTheme.subtitle,
             height: 1.4,
           ),
         ),
@@ -2202,7 +2274,7 @@ class _RecentTripRow extends StatelessWidget {
                   '最近一次：',
                   style: TextStyle(
                     fontSize: 12,
-                    color: Color(0xFF9AA3AD),
+                    color: AppTheme.muted,
                     height: 1.2,
                   ),
                 ),
@@ -2217,7 +2289,7 @@ class _RecentTripRow extends StatelessWidget {
                         style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w800,
-                          color: Color(0xFF1A1A1A),
+                          color: AppTheme.title,
                         ),
                       ),
                     ),
@@ -2230,7 +2302,7 @@ class _RecentTripRow extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             fontSize: 13,
-                            color: Color(0xFF6C737A),
+                            color: AppTheme.subtitle,
                           ),
                         ),
                       ),
@@ -2326,7 +2398,7 @@ class _RecentTripThumb extends StatelessWidget {
 
 class _HomeBottomNavBar extends StatelessWidget {
   const _HomeBottomNavBar({
-    required this.wishlistActive,
+    required this.selectedTabIndex,
     required this.onMapTap,
     required this.onListTap,
     required this.onCheckInTap,
@@ -2334,7 +2406,7 @@ class _HomeBottomNavBar extends StatelessWidget {
     required this.onMineTap,
   });
 
-  final bool wishlistActive;
+  final int selectedTabIndex;
   final VoidCallback onMapTap;
   final VoidCallback onListTap;
   final VoidCallback onCheckInTap;
@@ -2349,12 +2421,18 @@ class _HomeBottomNavBar extends StatelessWidget {
   static const double _fabRise = _fabOuter - _fabOverlap;
   static const double _barHeight = 64;
   static const double _topRadius = 20;
+  static const Color _checkInColor = AppTheme.accent;
+
+  /// 非地图 Tab 内容需预留的底部高度（底栏白底 + 安全区）。
+  /// FAB 上探叠在内容之上，由页面底色填满空隙，避免透出黑底。
+  static double contentBottomInset(BuildContext context) {
+    return _barHeight + MediaQuery.paddingOf(context).bottom;
+  }
 
   @override
   Widget build(BuildContext context) {
     final double bottomInset = MediaQuery.paddingOf(context).bottom;
     final double stackHeight = _barHeight + bottomInset + _fabRise;
-    final bool mapSelected = !wishlistActive;
 
     return SizedBox(
       height: stackHeight,
@@ -2392,7 +2470,7 @@ class _HomeBottomNavBar extends StatelessWidget {
                         icon: Icons.map_outlined,
                         selectedIcon: Icons.map_rounded,
                         label: '地图',
-                        selected: mapSelected,
+                        selected: selectedTabIndex == 0,
                         onTap: onMapTap,
                       ),
                     ),
@@ -2401,9 +2479,10 @@ class _HomeBottomNavBar extends StatelessWidget {
                     child: Padding(
                       padding: const EdgeInsets.only(bottom: 8),
                       child: _HomeBottomNavItem(
-                        icon: Icons.view_list_outlined,
-                        selectedIcon: Icons.view_list_rounded,
+                        icon: Icons.directions_walk_outlined,
+                        selectedIcon: Icons.directions_walk_rounded,
                         label: '足迹',
+                        selected: selectedTabIndex == 1,
                         onTap: onListTap,
                       ),
                     ),
@@ -2418,7 +2497,7 @@ class _HomeBottomNavBar extends StatelessWidget {
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
                           height: 1.2,
-                          color: AppTheme.primary,
+                          color: _HomeBottomNavBar._checkInColor,
                         ),
                       ),
                     ),
@@ -2430,7 +2509,7 @@ class _HomeBottomNavBar extends StatelessWidget {
                         icon: Icons.favorite_border_rounded,
                         selectedIcon: Icons.favorite_rounded,
                         label: '心愿',
-                        selected: wishlistActive,
+                        selected: selectedTabIndex == 2,
                         onTap: onWishlistTap,
                       ),
                     ),
@@ -2442,6 +2521,7 @@ class _HomeBottomNavBar extends StatelessWidget {
                         icon: Icons.person_outline_rounded,
                         selectedIcon: Icons.person_rounded,
                         label: '我的',
+                        selected: selectedTabIndex == 3,
                         onTap: onMineTap,
                       ),
                     ),
@@ -2471,7 +2551,7 @@ class _HomeBottomNavBar extends StatelessWidget {
                       color: Colors.white,
                       boxShadow: <BoxShadow>[
                         BoxShadow(
-                          color: AppTheme.primary.withValues(alpha: 0.28),
+                          color: _checkInColor.withValues(alpha: 0.35),
                           blurRadius: 14,
                           offset: const Offset(0, 6),
                         ),
@@ -2488,7 +2568,7 @@ class _HomeBottomNavBar extends StatelessWidget {
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: AppTheme.primary,
+                        color: _checkInColor,
                         border: Border.all(color: Colors.white, width: 3),
                       ),
                       child: const Icon(
@@ -2526,7 +2606,7 @@ class _HomeBottomNavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Color color =
-        selected ? AppTheme.primary : const Color(0xFF8A9199);
+        selected ? AppTheme.accent : AppTheme.subtitle;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
@@ -2565,59 +2645,54 @@ class _HomeBrandHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final double topInset = MediaQuery.paddingOf(context).top;
 
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: <Color>[
-            Color(0xFFF3F4F6),
-            Colors.white,
-          ],
-          stops: <double>[0.0, 0.55],
-        ),
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: Color(0x0F000000),
-            blurRadius: 16,
-            offset: Offset(0, 4),
-          ),
-        ],
-      ),
-      padding: EdgeInsets.fromLTRB(16, topInset + 10, 16, 12),
-      child: Row(
-        children: <Widget>[
-          ClipOval(
-            child: Image.asset(
-              'assets/app_icon.png',
-              width: 36,
-              height: 36,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => Container(
-                width: 36,
-                height: 36,
-                color: AppTheme.primary,
-                alignment: Alignment.center,
-                child: const Icon(
-                  Icons.map_rounded,
-                  size: 20,
-                  color: Colors.white,
-                ),
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+        child: Container(
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.72),
+            border: Border(
+              bottom: BorderSide(
+                color: Colors.white.withValues(alpha: 0.35),
               ),
             ),
           ),
-          const SizedBox(width: 8),
-          const Text(
-            '自游记',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
-              height: 1.1,
-              letterSpacing: 0.5,
-              color: AppTheme.primary,
-            ),
+          padding: EdgeInsets.fromLTRB(16, topInset + 10, 16, 12),
+          child: Row(
+            children: <Widget>[
+              ClipOval(
+                child: Image.asset(
+                  'assets/app_icon.png',
+                  width: 36,
+                  height: 36,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => Container(
+                    width: 36,
+                    height: 36,
+                    color: AppTheme.primary,
+                    alignment: Alignment.center,
+                    child: const Icon(
+                      Icons.map_rounded,
+                      size: 20,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Text(
+                '自游记',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  height: 1.1,
+                  letterSpacing: 0.5,
+                  color: AppTheme.primary,
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -2663,7 +2738,7 @@ class _ZoomControls extends StatelessWidget {
       decoration: BoxDecoration(
         color: const Color(0xF5FFFFFF),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppTheme.primarySoftBorder),
+        border: Border.all(color: AppTheme.border),
         boxShadow: const <BoxShadow>[
           BoxShadow(
             color: Color(0x12000000),
@@ -2707,9 +2782,9 @@ class _RouteToggleButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: const Color(0xF5FFFFFF),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppTheme.primarySoftBorder),
+        border: Border.all(color: AppTheme.border),
         boxShadow: const <BoxShadow>[
           BoxShadow(
             color: Color(0x12000000),
@@ -2749,9 +2824,9 @@ class _ZoomLevelBadge extends StatelessWidget {
       opacity: 0.75,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: const Color(0xF2FFFFFF),
+          color: Colors.white.withValues(alpha: 0.95),
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: AppTheme.primarySoftBorder),
+          border: Border.all(color: AppTheme.border),
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -2760,7 +2835,7 @@ class _ZoomLevelBadge extends StatelessWidget {
             style: const TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF4A5D6E),
+              color: AppTheme.subtitle,
             ),
           ),
         ),
@@ -2845,30 +2920,95 @@ class _GuestSyncBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
       decoration: BoxDecoration(
-        color: const Color(0xF5FFF8F0),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFF2D8AA)),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: const <BoxShadow>[
+          BoxShadow(
+            color: Color(0x1A000000),
+            blurRadius: 16,
+            offset: Offset(0, 4),
+          ),
+        ],
       ),
       child: Row(
         children: <Widget>[
-          const Icon(Icons.cloud_sync_outlined,
-              size: 16, color: Color(0xFF8A6646)),
-          const SizedBox(width: 6),
-          const Expanded(
-            child: Text(
-              '当前为演示地图，登录后保存并同步你的旅行记录',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFF6B563C),
-              ),
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: AppTheme.accent.withValues(alpha: 0.18),
+            ),
+            alignment: Alignment.center,
+            child: Stack(
+              alignment: Alignment.center,
+              children: <Widget>[
+                Icon(
+                  Icons.map_outlined,
+                  size: 22,
+                  color: AppTheme.accent.withValues(alpha: 0.85),
+                ),
+                const Positioned(
+                  right: 8,
+                  top: 8,
+                  child: Icon(
+                    Icons.location_on_rounded,
+                    size: 14,
+                    color: AppTheme.title,
+                  ),
+                ),
+              ],
             ),
           ),
-          TextButton(
+          const SizedBox(width: 12),
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(
+                  '· 当前为演示地图 ·',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                    color: AppTheme.muted,
+                    height: 1.2,
+                  ),
+                ),
+                SizedBox(height: 3),
+                Text(
+                  '登录后保存并同步你的旅行记录',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.title,
+                    height: 1.25,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          FilledButton(
             onPressed: syncing ? null : onSync,
-            child: Text(syncing ? '请稍候…' : '登录'),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppTheme.accent,
+              foregroundColor: Colors.white,
+              disabledBackgroundColor: AppTheme.accent.withValues(alpha: 0.45),
+              disabledForegroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+              minimumSize: const Size(0, 44),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              shape: const StadiumBorder(),
+              elevation: 0,
+              textStyle: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            child: Text(syncing ? '请稍候…' : '登录 >'),
           ),
         ],
       ),
@@ -2912,7 +3052,7 @@ class _AddModeTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: const Color(0xFFF5F8FB),
+      color: AppTheme.surfaceMuted,
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         onTap: onTap,
@@ -2927,7 +3067,7 @@ class _AddModeTile extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE2E8EF)),
+                  border: Border.all(color: AppTheme.border),
                 ),
                 child: Icon(icon, color: AppTheme.primary),
               ),

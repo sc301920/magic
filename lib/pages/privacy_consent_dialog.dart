@@ -52,7 +52,7 @@ Future<bool> ensurePrivacyConsent(BuildContext context) async {
                       LegalDocumentKind.userAgreement,
                     ),
                     style: TextButton.styleFrom(
-                      foregroundColor: AppTheme.primary,
+                      foregroundColor: AppTheme.accent,
                       padding: EdgeInsets.zero,
                       minimumSize: Size.zero,
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -65,7 +65,7 @@ Future<bool> ensurePrivacyConsent(BuildContext context) async {
                       LegalDocumentKind.privacyPolicy,
                     ),
                     style: TextButton.styleFrom(
-                      foregroundColor: AppTheme.primary,
+                      foregroundColor: AppTheme.accent,
                       padding: EdgeInsets.zero,
                       minimumSize: Size.zero,
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,

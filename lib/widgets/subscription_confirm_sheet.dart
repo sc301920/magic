@@ -54,7 +54,7 @@ class SubscriptionConfirmSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const Color accent = AppTheme.primary;
+    const Color accent = AppTheme.accent;
     const Color titleColor = AppTheme.title;
     const Color subColor = AppTheme.subtitle;
 

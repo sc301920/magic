@@ -217,7 +217,7 @@ class _OtpVerifyPageState extends State<OtpVerifyPage> {
             Center(
               child: TextButton(
                 onPressed: _secondsLeft > 0 ? null : _resend,
-                style: TextButton.styleFrom(foregroundColor: _navy),
+                style: TextButton.styleFrom(foregroundColor: AppTheme.accent),
                 child: Text(
                   _secondsLeft > 0
                       ? '未收到？${_secondsLeft}s 后重新发送'
@@ -229,21 +229,14 @@ class _OtpVerifyPageState extends State<OtpVerifyPage> {
             FilledButton(
               onPressed: _loading ? null : _verify,
               style: FilledButton.styleFrom(
-                backgroundColor: _navy,
+                backgroundColor: AppTheme.accent,
                 foregroundColor: Colors.white,
-                disabledBackgroundColor: _navy.withOpacity(0.45),
+                disabledBackgroundColor: AppTheme.accent.withOpacity(0.45),
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 shape: const StadiumBorder(),
               ),
               child: Text(_loading ? '验证中…' : '验证'),
             ),
-            const SizedBox(height: 12),
-            if (widget.purpose == OtpPurpose.login)
-              Text(
-                '新用户验证成功后需完善资料；老用户验证后直接登录',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-              ),
           ],
         ),
       ),

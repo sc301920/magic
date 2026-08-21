@@ -143,7 +143,7 @@ class WelcomePage extends StatelessWidget {
                       child: FilledButton(
                         onPressed: _start,
                         style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFF111111),
+                          backgroundColor: AppTheme.accent,
                           foregroundColor: Colors.white,
                           shape: const StadiumBorder(),
                           elevation: 0,

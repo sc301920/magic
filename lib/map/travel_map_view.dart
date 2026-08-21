@@ -38,6 +38,7 @@ class TravelMapView extends StatefulWidget {
     this.selectedVisitedCity,
     this.onVisitedMarkerTap,
     this.onViewTravelogue,
+    this.onDismissSelectedVisited,
   });
 
   final HomeMapCameraController camera;
@@ -54,6 +55,7 @@ class TravelMapView extends StatefulWidget {
   final TravelCity? selectedVisitedCity;
   final ValueChanged<TravelCity>? onVisitedMarkerTap;
   final ValueChanged<TravelCity>? onViewTravelogue;
+  final VoidCallback? onDismissSelectedVisited;
 
   @override
   State<TravelMapView> createState() => _TravelMapViewState();
@@ -319,6 +321,7 @@ class _TravelMapViewState extends State<TravelMapView> {
       onCameraChanged: widget.onCameraChanged,
       onMarkerTap: _handleMarkerTap,
       onViewTravelogue: _handleViewTravelogue,
+      onDismissSelected: () => widget.onDismissSelectedVisited?.call(),
       onMapReady: () {
         _pushWebRoute(force: true);
         unawaited(_pushWebPhotoMarkers(force: true));
@@ -423,6 +426,7 @@ class _TravelMapViewState extends State<TravelMapView> {
                   size: size,
                   onTap: () => widget.onVisitedMarkerTap?.call(city),
                   onViewTravelogue: () => widget.onViewTravelogue?.call(city),
+                  onDismiss: widget.onDismissSelectedVisited,
                 ),
               );
             }).toList(growable: false),
@@ -452,6 +456,7 @@ class _TravelMapViewState extends State<TravelMapView> {
                         widget.onVisitedMarkerTap?.call(city),
                     onViewTravelogue: (TravelCity city) =>
                         widget.onViewTravelogue?.call(city),
+                    onDismissSelected: widget.onDismissSelectedVisited,
                   ),
                 ),
               ],

@@ -317,9 +317,11 @@ class _RegisterPageState extends State<RegisterPage> {
             ],
             border: Border.all(color: AppTheme.primarySoftBorder, width: 3),
           ),
-          child: const CircleAvatar(
-            backgroundColor: AppTheme.primarySoft,
-            child: Icon(Icons.travel_explore_rounded, size: 34, color: _navy),
+          child: const ClipOval(
+            child: Image(
+              image: AssetImage('assets/app_icon.png'),
+              fit: BoxFit.cover,
+            ),
           ),
         ),
         const SizedBox(height: 18),
@@ -402,7 +404,7 @@ class _RegisterPageState extends State<RegisterPage> {
               OutlinedButton(
                 onPressed: canSend ? _sendOtp : null,
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: _navy,
+                  foregroundColor: AppTheme.accent,
                   side: const BorderSide(color: _border),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
@@ -470,11 +472,11 @@ class _RegisterPageState extends State<RegisterPage> {
             child: FilledButton(
               onPressed: _loading ? null : _submitRegister,
               style: FilledButton.styleFrom(
-                backgroundColor: _navy,
+                backgroundColor: AppTheme.accent,
                 foregroundColor: Colors.white,
-                disabledBackgroundColor: _navy.withOpacity(0.45),
+                disabledBackgroundColor: AppTheme.accent.withOpacity(0.45),
                 elevation: 2,
-                shadowColor: _navy.withOpacity(0.35),
+                shadowColor: AppTheme.accent.withOpacity(0.35),
                 shape: const StadiumBorder(),
               ),
               child: Text(
@@ -572,7 +574,7 @@ class _RegisterPageState extends State<RegisterPage> {
         TextButton(
           onPressed: () => Navigator.pop(context),
           style: TextButton.styleFrom(
-            foregroundColor: _navy,
+            foregroundColor: AppTheme.accent,
             padding: const EdgeInsets.symmetric(horizontal: 4),
             minimumSize: Size.zero,
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,

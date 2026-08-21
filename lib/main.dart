@@ -68,7 +68,7 @@ class TravelMapApp extends StatelessWidget {
         ),
         filledButtonTheme: FilledButtonThemeData(
           style: FilledButton.styleFrom(
-            backgroundColor: AppTheme.primary,
+            backgroundColor: AppTheme.accent,
             foregroundColor: Colors.white,
             disabledBackgroundColor: const Color(0xFFBDBDBD),
             disabledForegroundColor: Colors.white,
@@ -76,13 +76,19 @@ class TravelMapApp extends StatelessWidget {
         ),
         elevatedButtonTheme: ElevatedButtonThemeData(
           style: ElevatedButton.styleFrom(
-            backgroundColor: AppTheme.primary,
+            backgroundColor: AppTheme.accent,
             foregroundColor: Colors.white,
           ),
         ),
         textButtonTheme: TextButtonThemeData(
           style: TextButton.styleFrom(
-            foregroundColor: AppTheme.primary,
+            foregroundColor: AppTheme.accent,
+          ),
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: AppTheme.accent,
+            side: const BorderSide(color: AppTheme.accent),
           ),
         ),
         dialogTheme: AppDialogs.dialogTheme(),

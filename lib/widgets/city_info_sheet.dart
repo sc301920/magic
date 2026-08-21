@@ -72,6 +72,9 @@ class _CityInfoSheetBodyState extends State<_CityInfoSheetBody> {
       constraints: BoxConstraints(maxHeight: maxHeight),
       decoration: const BoxDecoration(
         color: Colors.white,
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(24),
+        ),
         boxShadow: <BoxShadow>[
           BoxShadow(
             color: Color(0x1A2D3436),
@@ -80,6 +83,7 @@ class _CityInfoSheetBodyState extends State<_CityInfoSheetBody> {
           ),
         ],
       ),
+      clipBehavior: Clip.antiAlias,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
@@ -189,16 +193,20 @@ class _CityInfoSheetBodyState extends State<_CityInfoSheetBody> {
                         Navigator.of(context).pop();
                         await widget.onPrimary();
                       },
-                      style: AppDialogs.primaryButtonStyle.copyWith(
-                        padding: const WidgetStatePropertyAll<EdgeInsets>(
-                          EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppTheme.accent,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 14,
+                          horizontal: 12,
                         ),
-                        minimumSize: const WidgetStatePropertyAll<Size>(
-                          Size(0, 48),
+                        minimumSize: const Size(0, 48),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
                         ),
                       ),
                       child: Text(
-                        widget.isVisited ? '查看游记' : '添加游记',
+                        widget.isVisited ? '查看游记' : '打卡',
                         style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w600,
@@ -214,7 +222,7 @@ class _CityInfoSheetBodyState extends State<_CityInfoSheetBody> {
                         await widget.onWishlist();
                       },
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: AppTheme.primary,
+                        foregroundColor: AppTheme.accent,
                         side: const BorderSide(color: AppTheme.border),
                         padding: const EdgeInsets.symmetric(
                           vertical: 14,
@@ -342,7 +350,7 @@ class _AttractionTile extends StatelessWidget {
                     meta.join(' \u00b7 '),
                     style: const TextStyle(
                       fontSize: 12,
-                      color: AppTheme.accent,
+                      color: AppTheme.subtitle,
                     ),
                   ),
                 ],

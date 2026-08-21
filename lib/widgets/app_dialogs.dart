@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
-/// 全局弹窗 / 底栏主题色（Ins 纯黑）。
+/// 全局主题色：正文/图标用 primary，主按钮用 accent。
 abstract final class AppTheme {
   static const Color primary = Color(0xFF111111);
   static const Color navy = Color(0xFF000000);
-  static const Color accent = Color(0xFF8B6914);
+  static const Color accent = Color(0xFFE7C15A);
   static const Color title = Color(0xFF111111);
   static const Color subtitle = Color(0xFF6C737A);
   static const Color muted = Color(0xFF8A94A0);
@@ -23,7 +23,7 @@ abstract final class AppDialogs {
   static ButtonStyle get primaryButtonStyle => _primaryButtonStyle;
 
   static ButtonStyle get _primaryButtonStyle => FilledButton.styleFrom(
-        backgroundColor: AppTheme.primary,
+        backgroundColor: AppTheme.accent,
         foregroundColor: Colors.white,
         disabledBackgroundColor: const Color(0xFFBDBDBD),
         disabledForegroundColor: Colors.white,
@@ -271,6 +271,8 @@ abstract final class AppDialogs {
     Widget? footer,
     bool isScrollControlled = true,
     EdgeInsets? padding,
+    /// 为 true 时贴合左右与底部，无外圈缝隙。
+    bool edgeToEdge = false,
   }) {
     return showModalBottomSheet<T>(
       context: context,
@@ -282,13 +284,19 @@ abstract final class AppDialogs {
               20,
               12,
               20,
-              20 + MediaQuery.viewInsetsOf(ctx).bottom,
+              (edgeToEdge ? 12 : 20) + MediaQuery.viewInsetsOf(ctx).bottom,
             );
         return Container(
-          margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          margin: edgeToEdge
+              ? EdgeInsets.zero
+              : const EdgeInsets.fromLTRB(12, 0, 12, 12),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(AppTheme.sheetRadius),
+            borderRadius: edgeToEdge
+                ? const BorderRadius.vertical(
+                    top: Radius.circular(AppTheme.sheetRadius),
+                  )
+                : BorderRadius.circular(AppTheme.sheetRadius),
             boxShadow: const <BoxShadow>[
               BoxShadow(
                 color: Color(0x1A2D3436),
@@ -297,6 +305,7 @@ abstract final class AppDialogs {
               ),
             ],
           ),
+          clipBehavior: Clip.antiAlias,
           child: SafeArea(
             top: false,
             child: Padding(

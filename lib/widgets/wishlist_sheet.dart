@@ -8,7 +8,7 @@ import '../services/location_service.dart';
 import '../widgets/app_dialogs.dart';
 import '../widgets/city_name_autocomplete_field.dart';
 
-/// 「想去清单」底部弹层。
+/// 「想去清单」底部弹层 / 首页 Tab 页。
 class WishlistSheet extends StatefulWidget {
   const WishlistSheet({
     super.key,
@@ -16,12 +16,16 @@ class WishlistSheet extends StatefulWidget {
     required this.onFocusCity,
     required this.onRemoveCity,
     required this.onAddCity,
+    this.embedded = false,
   });
 
   final List<String> cityNameOptions;
   final ValueChanged<TravelCity> onFocusCity;
   final Future<void> Function(TravelCity city) onRemoveCity;
   final Future<void> Function(String cityName) onAddCity;
+
+  /// 作为首页底部 Tab 嵌入时使用全页布局。
+  final bool embedded;
 
   static Future<void> show(
     BuildContext context, {
@@ -161,7 +165,9 @@ class _WishlistSheetState extends State<WishlistSheet> {
   }
 
   void _viewCityOnMap(TravelCity city) {
-    Navigator.pop(context);
+    if (!widget.embedded) {
+      Navigator.pop(context);
+    }
     widget.onFocusCity(city);
   }
 
@@ -197,8 +203,180 @@ class _WishlistSheetState extends State<WishlistSheet> {
   Widget build(BuildContext context) {
     final List<TravelCity> cities = _visibleCities;
     final bool hasWishlist = _locations.wishlist.isNotEmpty;
-    final double sheetHeight = MediaQuery.sizeOf(context).height * 0.75;
+    final Widget content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            widget.embedded ? 16 : 4,
+            16,
+            0,
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Text(
+                          widget.embedded ? '心愿' : '想去清单',
+                          style: const TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w800,
+                            color: _titleColor,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '${_locations.wishlist.length}座',
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: _primary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      '下一站，想去哪里？',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: _subtitleColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              TextButton.icon(
+                onPressed: _promptAddCity,
+                style: TextButton.styleFrom(
+                  backgroundColor: AppTheme.primarySoft,
+                  foregroundColor: AppTheme.accent,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text(
+                  '添加城市',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+          child: TextField(
+            controller: _searchController,
+            textInputAction: TextInputAction.search,
+            style: const TextStyle(
+              fontSize: 14,
+              color: _titleColor,
+            ),
+            decoration: InputDecoration(
+              hintText: '搜索想去的城市',
+              hintStyle: const TextStyle(
+                fontSize: 14,
+                color: Color(0xFF9AA3AB),
+              ),
+              prefixIcon: const Icon(
+                Icons.search_rounded,
+                size: 22,
+                color: Color(0xFF9AA3AB),
+              ),
+              suffixIcon: _searchQuery.isEmpty
+                  ? null
+                  : IconButton(
+                      onPressed: () {
+                        _searchController.clear();
+                      },
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        size: 18,
+                        color: Color(0xFF9AA3AB),
+                      ),
+                    ),
+              filled: true,
+              fillColor: const Color(0xFFFAFBFC),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 4,
+                vertical: 12,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(999),
+                borderSide: const BorderSide(color: Color(0xFFE8ECF0)),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(999),
+                borderSide: const BorderSide(color: Color(0xFFE8ECF0)),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(999),
+                borderSide: const BorderSide(
+                  color: AppTheme.primary,
+                  width: 1.5,
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Expanded(
+          child: !hasWishlist
+              ? _WishlistEmptyState(onAddCity: _promptAddCity)
+              : cities.isEmpty
+                  ? const Center(
+                      child: Text(
+                        '没有匹配的城市',
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: Color(0xFF8A939C),
+                        ),
+                      ),
+                    )
+                  : ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                      itemCount: cities.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 12),
+                      itemBuilder: (BuildContext context, int index) {
+                        final TravelCity city = cities[index];
+                        return _WishlistCityRow(
+                          city: city,
+                          thumbColor: _thumbColors[index % _thumbColors.length],
+                          subtitle: _citySubtitle(city, index, cities.length),
+                          onView: () => _viewCityOnMap(city),
+                          onRemove: () => _confirmRemoveCity(city),
+                        );
+                      },
+                    ),
+        ),
+      ],
+    );
 
+    if (widget.embedded) {
+      return ColoredBox(
+        color: Colors.white,
+        child: SafeArea(
+          bottom: false,
+          child: content,
+        ),
+      );
+    }
+
+    final double sheetHeight = MediaQuery.sizeOf(context).height * 0.75;
     return Column(
       mainAxisAlignment: MainAxisAlignment.end,
       children: <Widget>[
@@ -244,162 +422,7 @@ class _WishlistSheetState extends State<WishlistSheet> {
                     ),
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 4, 16, 0),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Row(
-                              children: <Widget>[
-                                const Text(
-                                  '想去清单',
-                                  style: TextStyle(
-                                    fontSize: 22,
-                                    fontWeight: FontWeight.w800,
-                                    color: _titleColor,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  '${_locations.wishlist.length}座',
-                                  style: const TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w700,
-                                    color: _primary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            const Text(
-                              '下一站，想去哪里？',
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: _subtitleColor,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      TextButton.icon(
-                        onPressed: _promptAddCity,
-                        style: TextButton.styleFrom(
-                          backgroundColor: AppTheme.primarySoft,
-                          foregroundColor: AppTheme.primary,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                        ),
-                        icon: const Icon(Icons.add, size: 18),
-                        label: const Text(
-                          '添加城市',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-                  child: TextField(
-                    controller: _searchController,
-                    textInputAction: TextInputAction.search,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      color: _titleColor,
-                    ),
-                    decoration: InputDecoration(
-                      hintText: '搜索想去的城市',
-                      hintStyle: const TextStyle(
-                        fontSize: 14,
-                        color: Color(0xFF9AA3AB),
-                      ),
-                      prefixIcon: const Icon(
-                        Icons.search_rounded,
-                        size: 22,
-                        color: Color(0xFF9AA3AB),
-                      ),
-                      suffixIcon: _searchQuery.isEmpty
-                          ? null
-                          : IconButton(
-                              onPressed: () {
-                                _searchController.clear();
-                              },
-                              icon: const Icon(
-                                Icons.close_rounded,
-                                size: 18,
-                                color: Color(0xFF9AA3AB),
-                              ),
-                            ),
-                      filled: true,
-                      fillColor: const Color(0xFFFAFBFC),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 12,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(999),
-                        borderSide: const BorderSide(color: Color(0xFFE8ECF0)),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(999),
-                        borderSide: const BorderSide(color: Color(0xFFE8ECF0)),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(999),
-                        borderSide: const BorderSide(
-                          color: AppTheme.primary,
-                          width: 1.5,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Expanded(
-                  child: !hasWishlist
-                      ? _WishlistEmptyState(onAddCity: _promptAddCity)
-                      : cities.isEmpty
-                          ? const Center(
-                              child: Text(
-                                '没有匹配的城市',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  color: Color(0xFF8A939C),
-                                ),
-                              ),
-                            )
-                          : ListView.separated(
-                              padding:
-                                  const EdgeInsets.fromLTRB(20, 12, 20, 24),
-                              itemCount: cities.length,
-                              separatorBuilder: (_, __) =>
-                                  const SizedBox(height: 12),
-                              itemBuilder: (BuildContext context, int index) {
-                                final TravelCity city = cities[index];
-                                return _WishlistCityRow(
-                                  city: city,
-                                  thumbColor: _thumbColors[
-                                      index % _thumbColors.length],
-                                  subtitle: _citySubtitle(
-                                      city, index, cities.length),
-                                  onView: () => _viewCityOnMap(city),
-                                  onRemove: () => _confirmRemoveCity(city),
-                                );
-                              },
-                            ),
-                ),
+                Expanded(child: content),
               ],
             ),
           ),
@@ -518,7 +541,7 @@ class _WishlistCityRow extends StatelessWidget {
   static const Color _cardBg = Color(0xFFFFFFFF);
   static const Color _cardBorder = Color(0xFFEEF1F5);
   static const Color _btnBg = AppTheme.primarySoft;
-  static const Color _btnFg = AppTheme.primary;
+  static const Color _btnFg = AppTheme.accent;
 
   @override
   Widget build(BuildContext context) {
@@ -658,13 +681,14 @@ class _WishlistCityThumb extends StatelessWidget {
   }
 
   Widget _placeholder() {
-    return Container(
+    return ColoredBox(
       color: color,
-      alignment: Alignment.center,
-      child: const Icon(
-        Icons.landscape_rounded,
-        color: Colors.white,
-        size: 32,
+      child: const Center(
+        child: Icon(
+          Icons.landscape_rounded,
+          color: Colors.white,
+          size: 32,
+        ),
       ),
     );
   }

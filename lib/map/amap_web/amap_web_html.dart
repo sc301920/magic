@@ -70,12 +70,32 @@ abstract final class AmapWebHtml {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     }
     .pm .card .name {
+      flex: 1;
+      min-width: 0;
       font-size: 16px;
       font-weight: 800;
       line-height: 1.2;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+    .pm .card .head {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .pm .card .close {
+      flex: 0 0 auto;
+      width: 22px;
+      height: 22px;
+      border: 0;
+      border-radius: 999px;
+      background: #F2F2F2;
+      color: #6C737A;
+      font-size: 15px;
+      line-height: 22px;
+      padding: 0;
+      cursor: pointer;
     }
     .pm .card .meta {
       margin-top: 6px;
@@ -105,7 +125,7 @@ abstract final class AmapWebHtml {
       height: 36px;
       border: 0;
       border-radius: 10px;
-      background: #111111;
+      background: #E7C15A;
       color: #fff;
       font-size: 13px;
       font-weight: 700;
@@ -214,7 +234,10 @@ abstract final class AmapWebHtml {
             img + '</div>';
           if (selected) {
             html += '<div class="card">' +
-              '<div class="name">' + this.escapeHtml(item.name || item.title || '') + '</div>';
+              '<div class="head">' +
+              '<div class="name">' + this.escapeHtml(item.name || item.title || '') + '</div>' +
+              '<button class="close" type="button" data-action="close" aria-label="关闭">×</button>' +
+              '</div>';
             if (item.dateText) {
               html += '<div class="meta">' + this.iconClock() +
                 '<span>' + this.escapeHtml(item.dateText) + '</span></div>';
@@ -250,11 +273,20 @@ abstract final class AmapWebHtml {
               self.suppressMapClick = true;
               setTimeout(function () { self.suppressMapClick = false; }, 160);
               var target = event && event.originEvent && event.originEvent.target;
-              var action = target && target.getAttribute
-                ? target.getAttribute('data-action')
-                : null;
+              var action = null;
+              var el = target;
+              while (el && !action) {
+                if (el.getAttribute) {
+                  action = el.getAttribute('data-action');
+                }
+                el = el.parentElement;
+              }
               if (action === 'view') {
                 self.postToDart({ type: 'viewTravelogue', id: item.id });
+                return;
+              }
+              if (action === 'close') {
+                self.postToDart({ type: 'closeMarker', id: item.id });
                 return;
               }
               self.postToDart({ type: 'markerTap', id: item.id });
@@ -412,7 +444,7 @@ abstract final class AmapWebHtml {
             jogEnable: false,
             animateEnable: false,
             showOversea: false,
-            mapStyle: 'amap://styles/normal',
+            mapStyle: 'amap://styles/whitesmoke',
             limitBounds: chinaBounds,
           });
           this.map.setLimitBounds(chinaBounds);

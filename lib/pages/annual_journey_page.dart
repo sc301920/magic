@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -9,24 +8,21 @@ import '../data/city_display_aliases.dart';
 import '../data/city_english_names.dart';
 import '../models/city_achievement.dart';
 import '../models/travel_city.dart';
-import '../models/visited_records.dart';
 import '../services/auth_service.dart';
 import '../utils/poster_export.dart';
 import '../widgets/app_dialogs.dart';
 import '../widgets/lit_china_map_preview.dart';
 import '../widgets/profile_avatar.dart';
 
-/// 年度旅程分享页（对齐设计稿：成就卡 + 年度分布 + 经行地 + 品牌页脚）。
+/// 年度旅程分享页（对齐设计稿：成就卡 + 经行地）。
 class AnnualJourneyPage extends StatefulWidget {
   const AnnualJourneyPage({
     super.key,
     required this.cities,
-    this.overview,
     this.year,
   });
 
   final List<TravelCity> cities;
-  final VisitedOverview? overview;
   final int? year;
 
   static const Color _bg = Color(0xFFF7F8FA);
@@ -88,15 +84,12 @@ class _AnnualJourneyPageState extends State<AnnualJourneyPage> {
   Widget build(BuildContext context) {
     final int reportYear = widget.year ?? DateTime.now().year;
     final List<TravelCity> uniqueCities = _uniqueCities(widget.cities);
-    final VisitedOverview stats =
-        widget.overview ?? VisitedOverview.fromCities(uniqueCities);
     final String displayName =
         AuthService.instance.user?.displayName?.trim().isNotEmpty == true
             ? AuthService.instance.user!.displayName!.trim()
             : '旅行者';
     final CityAchievementProgress achievement =
         resolveCityAchievement(uniqueCities.length);
-    final List<_YearPoint> trend = _buildTrend(stats, reportYear);
     final double bottomInset = MediaQuery.paddingOf(context).bottom;
 
     return Scaffold(
@@ -156,11 +149,6 @@ class _AnnualJourneyPageState extends State<AnnualJourneyPage> {
                               const SizedBox(height: 24),
                               LitChinaMapPreview(cities: uniqueCities),
                               const SizedBox(height: 28),
-                              _YearTrendSection(
-                                points: trend,
-                                cityCount: uniqueCities.length,
-                              ),
-                              const SizedBox(height: 32),
                               _PlacesSection(cities: uniqueCities),
                               const SizedBox(height: 12),
                             ],
@@ -188,7 +176,7 @@ class _AnnualJourneyPageState extends State<AnnualJourneyPage> {
               child: FilledButton.icon(
                 onPressed: _saving ? null : _saveToAlbum,
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppTheme.primary,
+                  backgroundColor: AppTheme.accent,
                   foregroundColor: Colors.white,
                   disabledBackgroundColor: const Color(0xFFBDBDBD),
                   minimumSize: const Size.fromHeight(52),
@@ -247,22 +235,6 @@ List<TravelCity> _uniqueCities(List<TravelCity> source) {
       return da.compareTo(db);
     });
   return list;
-}
-
-List<_YearPoint> _buildTrend(VisitedOverview overview, int endYear) {
-  final Map<int, int> byYear = <int, int>{
-    for (final VisitedYearBreakdown y in overview.byYear) y.year: y.cityCount,
-  };
-  return <_YearPoint>[
-    for (int y = endYear - 2; y <= endYear; y++)
-      _YearPoint(year: y, count: byYear[y] ?? 0),
-  ];
-}
-
-class _YearPoint {
-  const _YearPoint({required this.year, required this.count});
-  final int year;
-  final int count;
 }
 
 class _Header extends StatelessWidget {
@@ -413,192 +385,6 @@ class _AchievementCard extends StatelessWidget {
       case ColorFamily.sky:
         return const Color(0xFF3D7A9E);
     }
-  }
-}
-
-class _YearTrendSection extends StatelessWidget {
-  const _YearTrendSection({
-    required this.points,
-    required this.cityCount,
-  });
-
-  final List<_YearPoint> points;
-  final int cityCount;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: <Widget>[
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            const Expanded(
-              child: Text(
-                '年度分布',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  color: AnnualJourneyPage._title,
-                ),
-              ),
-            ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: <Widget>[
-                const Text(
-                  '城市数量趋势',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: AnnualJourneyPage._muted,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                Text(
-                  '$cityCount',
-                  style: const TextStyle(
-                    fontSize: 32,
-                    fontWeight: FontWeight.w800,
-                    color: AnnualJourneyPage._title,
-                    height: 1.05,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        SizedBox(
-          height: 160,
-          width: double.infinity,
-          child: CustomPaint(
-            painter: _YearTrendPainter(points: points),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _YearTrendPainter extends CustomPainter {
-  _YearTrendPainter({required this.points});
-
-  final List<_YearPoint> points;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (points.isEmpty) {
-      return;
-    }
-    final double chartTop = 16;
-    final double chartBottom = size.height - 28;
-    final double chartLeft = 8;
-    final double chartRight = size.width - 8;
-    final double chartHeight = chartBottom - chartTop;
-    final double chartWidth = chartRight - chartLeft;
-
-    final int maxCount =
-        points.map((_YearPoint p) => p.count).fold<int>(0, math.max);
-    final double yMax = math.max(maxCount.toDouble(), 1) * 1.25;
-
-    final List<Offset> offsets = <Offset>[];
-    for (int i = 0; i < points.length; i++) {
-      final double t =
-          points.length == 1 ? 0.5 : i / (points.length - 1);
-      final double x = chartLeft + chartWidth * t;
-      final double y =
-          chartBottom - (points[i].count / yMax) * chartHeight;
-      offsets.add(Offset(x, y));
-    }
-
-    if (offsets.length >= 2) {
-      final Path fill = Path()
-        ..moveTo(offsets[offsets.length - 2].dx, chartBottom)
-        ..lineTo(offsets[offsets.length - 2].dx, offsets[offsets.length - 2].dy)
-        ..lineTo(offsets.last.dx, offsets.last.dy)
-        ..lineTo(offsets.last.dx, chartBottom)
-        ..close();
-      canvas.drawPath(
-        fill,
-        Paint()
-          ..shader = const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: <Color>[
-              Color(0x66111111),
-              Color(0x10111111),
-            ],
-          ).createShader(Rect.fromLTRB(
-            offsets[offsets.length - 2].dx,
-            chartTop,
-            offsets.last.dx,
-            chartBottom,
-          )),
-      );
-    }
-
-    final Paint linePaint = Paint()
-      ..color = AppTheme.primary
-      ..strokeWidth = 3
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final Path line = Path();
-    for (int i = 0; i < offsets.length; i++) {
-      if (i == 0) {
-        line.moveTo(offsets[i].dx, offsets[i].dy);
-      } else {
-        line.lineTo(offsets[i].dx, offsets[i].dy);
-      }
-    }
-    canvas.drawPath(line, linePaint);
-
-    final TextPainter labelStyle = TextPainter(
-      textAlign: TextAlign.center,
-      textDirection: TextDirection.ltr,
-    );
-
-    for (int i = 0; i < points.length; i++) {
-      final Offset p = offsets[i];
-      canvas.drawCircle(p, 5, Paint()..color = Colors.white);
-      canvas.drawCircle(
-        p,
-        4,
-        Paint()..color = AppTheme.primary,
-      );
-
-      labelStyle.text = TextSpan(
-        text: '${points[i].count}',
-        style: const TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-          color: AppTheme.primary,
-        ),
-      );
-      labelStyle.layout();
-      labelStyle.paint(
-        canvas,
-        Offset(p.dx - labelStyle.width / 2, p.dy - 20),
-      );
-
-      labelStyle.text = TextSpan(
-        text: '${points[i].year}',
-        style: const TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: Color(0xFF9AA3AD),
-        ),
-      );
-      labelStyle.layout();
-      labelStyle.paint(
-        canvas,
-        Offset(p.dx - labelStyle.width / 2, chartBottom + 8),
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _YearTrendPainter oldDelegate) {
-    return oldDelegate.points != points;
   }
 }
 

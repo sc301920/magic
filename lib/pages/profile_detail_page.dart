@@ -271,7 +271,7 @@ class _ProfileDetailPageState extends State<ProfileDetailPage> {
                 FilledButton(
                   onPressed: _savingProfile ? null : _saveProfile,
                   style: FilledButton.styleFrom(
-                    backgroundColor: AppTheme.primary,
+                    backgroundColor: AppTheme.accent,
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(
@@ -367,7 +367,7 @@ class _ProfileDetailPageState extends State<ProfileDetailPage> {
                         child: FilledButton(
                           onPressed: _savingPassword ? null : _savePassword,
                           style: FilledButton.styleFrom(
-                            backgroundColor: AppTheme.primary,
+                            backgroundColor: AppTheme.accent,
                             foregroundColor: Colors.white,
                           ),
                           child: Text(_savingPassword ? '保存中…' : '确认'),

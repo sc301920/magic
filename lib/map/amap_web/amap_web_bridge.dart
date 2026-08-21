@@ -112,7 +112,10 @@ class AmapWebBridge {
     var style = document.createElement('style');
     style.id = 'pm-ins-theme';
     style.textContent =
-      '.pm .card .btn{background:#111111!important}' +
+      '.pm .card .btn{background:#E7C15A!important}' +
+      '.pm .card .head{display:flex;align-items:flex-start;gap:8px}' +
+      '.pm .card .name{flex:1;min-width:0}' +
+      '.pm .card .close{flex:0 0 auto;width:22px;height:22px;border:0;border-radius:999px;background:#F2F2F2;color:#6C737A;font-size:15px;line-height:22px;padding:0;cursor:pointer}' +
       '.pm .card .meta{display:flex;align-items:center;gap:4px;overflow:hidden}' +
       '.pm .card .meta svg{flex:0 0 auto;width:14px;height:14px;fill:#757575}' +
       '.pm .card .meta span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}';
@@ -136,8 +139,9 @@ class AmapWebBridge {
       '><div class="thumb" style="width:' + size +
       'px;height:' + size + 'px;">' + img + '</div>';
     if (selected) {
-      html += '<div class="card"><div class="name">' +
-        b.escapeHtml(item.name || item.title || '') + '</div>';
+      html += '<div class="card"><div class="head"><div class="name">' +
+        b.escapeHtml(item.name || item.title || '') +
+        '</div><button class="close" type="button" data-action="close" aria-label="关闭">×</button></div>';
       if (item.dateText) {
         html += '<div class="meta">' + b.iconClock() +
           '<span>' + b.escapeHtml(item.dateText) + '</span></div>';
@@ -171,11 +175,20 @@ class AmapWebBridge {
         b.suppressMapClick = true;
         setTimeout(function(){ b.suppressMapClick = false; }, 160);
         var target = event && event.originEvent && event.originEvent.target;
-        var action = target && target.getAttribute
-          ? target.getAttribute('data-action')
-          : null;
+        var action = null;
+        var el = target;
+        while (el && !action) {
+          if (el.getAttribute) {
+            action = el.getAttribute('data-action');
+          }
+          el = el.parentElement;
+        }
         if (action === 'view') {
           b.postToDart({ type: 'viewTravelogue', id: item.id });
+          return;
+        }
+        if (action === 'close') {
+          b.postToDart({ type: 'closeMarker', id: item.id });
           return;
         }
         b.postToDart({ type: 'markerTap', id: item.id });

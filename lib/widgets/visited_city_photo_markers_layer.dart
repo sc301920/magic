@@ -18,6 +18,7 @@ class VisitedCityPhotoMarkersLayer extends StatelessWidget {
     required this.selectedCity,
     required this.onCityTap,
     required this.onViewTravelogue,
+    this.onDismissSelected,
   });
 
   final List<TravelCity> cities;
@@ -25,6 +26,7 @@ class VisitedCityPhotoMarkersLayer extends StatelessWidget {
   final TravelCity? selectedCity;
   final ValueChanged<TravelCity> onCityTap;
   final ValueChanged<TravelCity> onViewTravelogue;
+  final VoidCallback? onDismissSelected;
 
   static const double _normalSize = 52;
   static const double _selectedSize = 76;
@@ -103,6 +105,7 @@ class VisitedCityPhotoMarkersLayer extends StatelessWidget {
         selected: selected,
         onTap: () => onCityTap(city),
         onViewTravelogue: () => onViewTravelogue(city),
+        onDismiss: onDismissSelected,
       ),
     );
   }
@@ -117,6 +120,7 @@ class VisitedCityPhotoMarkerTile extends StatelessWidget {
     required this.selected,
     required this.onTap,
     required this.onViewTravelogue,
+    this.onDismiss,
   });
 
   final TravelCity city;
@@ -124,6 +128,7 @@ class VisitedCityPhotoMarkerTile extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
   final VoidCallback onViewTravelogue;
+  final VoidCallback? onDismiss;
 
   @override
   Widget build(BuildContext context) {
@@ -158,6 +163,7 @@ class VisitedCityPhotoMarkerTile extends StatelessWidget {
           _SelectedCityCard(
             city: city,
             onViewTravelogue: onViewTravelogue,
+            onDismiss: onDismiss,
           ),
         ],
       ],
@@ -169,10 +175,14 @@ class _SelectedCityCard extends StatelessWidget {
   const _SelectedCityCard({
     required this.city,
     required this.onViewTravelogue,
+    this.onDismiss,
   });
 
   final TravelCity city;
   final VoidCallback onViewTravelogue;
+  final VoidCallback? onDismiss;
+
+  static const Color _actionColor = AppTheme.accent;
 
   @override
   Widget build(BuildContext context) {
@@ -202,15 +212,40 @@ class _SelectedCityCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Text(
-              city.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                color: Color(0xFF1A1A1A),
-              ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    city.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF1A1A1A),
+                    ),
+                  ),
+                ),
+                if (onDismiss != null)
+                  Material(
+                    color: const Color(0xFFF2F2F2),
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: onDismiss,
+                      child: const SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: Icon(
+                          Icons.close_rounded,
+                          size: 16,
+                          color: Color(0xFF6C737A),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
             if (dateText.isNotEmpty) ...<Widget>[
               const SizedBox(height: 6),
@@ -257,7 +292,7 @@ class _SelectedCityCard extends StatelessWidget {
               child: FilledButton(
                 onPressed: onViewTravelogue,
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppTheme.primary,
+                  backgroundColor: _actionColor,
                   foregroundColor: Colors.white,
                   padding: EdgeInsets.zero,
                   shape: RoundedRectangleBorder(

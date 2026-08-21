@@ -182,9 +182,9 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
         FilledButton(
           onPressed: _loading ? null : _sendOtp,
           style: FilledButton.styleFrom(
-            backgroundColor: _navy,
+            backgroundColor: AppTheme.accent,
             foregroundColor: Colors.white,
-            disabledBackgroundColor: _navy.withOpacity(0.45),
+            disabledBackgroundColor: AppTheme.accent.withOpacity(0.45),
             padding: const EdgeInsets.symmetric(vertical: 16),
             shape: const StadiumBorder(),
           ),
@@ -270,9 +270,9 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
           icon: const Icon(Icons.lock_outline, size: 18),
           label: Text(_loading ? '保存中…' : '确认修改密码'),
           style: FilledButton.styleFrom(
-            backgroundColor: _navy,
+            backgroundColor: AppTheme.accent,
             foregroundColor: Colors.white,
-            disabledBackgroundColor: _navy.withOpacity(0.45),
+            disabledBackgroundColor: AppTheme.accent.withOpacity(0.45),
             padding: const EdgeInsets.symmetric(vertical: 16),
             shape: const StadiumBorder(),
           ),

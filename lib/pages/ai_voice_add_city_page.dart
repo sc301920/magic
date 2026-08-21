@@ -678,7 +678,7 @@ class _ListeningView extends StatelessWidget {
             child: FilledButton(
               onPressed: onFinish,
               style: FilledButton.styleFrom(
-                backgroundColor: AiVoiceAddCityPage.primary,
+                backgroundColor: AppTheme.accent,
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(28),
@@ -697,7 +697,7 @@ class _ListeningView extends StatelessWidget {
                     child: const Icon(
                       Icons.check_rounded,
                       size: 16,
-                      color: AiVoiceAddCityPage.primary,
+                      color: AppTheme.accent,
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -1349,7 +1349,7 @@ class _ConfirmView extends StatelessWidget {
             child: FilledButton(
               onPressed: saving ? null : onConfirm,
               style: FilledButton.styleFrom(
-                backgroundColor: AiVoiceAddCityPage.primary,
+                backgroundColor: AppTheme.accent,
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(28),

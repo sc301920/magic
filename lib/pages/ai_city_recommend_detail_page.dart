@@ -331,9 +331,9 @@ class _AiCityRecommendDetailPageState extends State<AiCityRecommendDetailPage> {
                           : const Icon(Icons.refresh_rounded),
                       label: Text(_swapping ? '更换中…' : '换一个'),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: AiCityRecommendDetailPage.primary,
+                        foregroundColor: AppTheme.accent,
                         side: const BorderSide(
-                          color: AiCityRecommendDetailPage.primary,
+                          color: AppTheme.accent,
                         ),
                         minimumSize: const Size.fromHeight(50),
                         shape: RoundedRectangleBorder(
@@ -369,7 +369,7 @@ class _AiCityRecommendDetailPageState extends State<AiCityRecommendDetailPage> {
                       style: FilledButton.styleFrom(
                         backgroundColor: _added
                             ? const Color(0xFF8A94A0)
-                            : AiCityRecommendDetailPage.primary,
+                            : AppTheme.accent,
                         disabledBackgroundColor: _added
                             ? const Color(0xFFB0B8C0)
                             : null,

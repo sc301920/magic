@@ -287,9 +287,11 @@ class _LoginPageState extends State<LoginPage> {
             ],
             border: Border.all(color: AppTheme.primarySoftBorder, width: 3),
           ),
-          child: const CircleAvatar(
-            backgroundColor: AppTheme.primarySoft,
-            child: Icon(Icons.travel_explore_rounded, size: 34, color: _navy),
+          child: const ClipOval(
+            child: Image(
+              image: AssetImage('assets/app_icon.png'),
+              fit: BoxFit.cover,
+            ),
           ),
         ),
         const SizedBox(height: 18),
@@ -491,7 +493,7 @@ class _LoginPageState extends State<LoginPage> {
             TextButton(
               onPressed: _openResetPassword,
               style: TextButton.styleFrom(
-                foregroundColor: _navy,
+                foregroundColor: AppTheme.accent,
                 padding: EdgeInsets.zero,
                 minimumSize: Size.zero,
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -649,7 +651,7 @@ class _LoginPageState extends State<LoginPage> {
             );
           },
           style: TextButton.styleFrom(
-            foregroundColor: _navy,
+            foregroundColor: AppTheme.accent,
             padding: const EdgeInsets.symmetric(horizontal: 4),
             minimumSize: Size.zero,
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -718,11 +720,11 @@ class _PrimaryButton extends StatelessWidget {
       child: FilledButton(
         onPressed: onPressed,
         style: FilledButton.styleFrom(
-          backgroundColor: AppTheme.primary,
+          backgroundColor: AppTheme.accent,
           foregroundColor: Colors.white,
-          disabledBackgroundColor: AppTheme.primary.withValues(alpha: 0.45),
+          disabledBackgroundColor: AppTheme.accent.withValues(alpha: 0.45),
           elevation: 2,
-          shadowColor: AppTheme.primary.withValues(alpha: 0.35),
+          shadowColor: AppTheme.accent.withValues(alpha: 0.35),
           shape: const StadiumBorder(),
         ),
         child: Text(

@@ -26,6 +26,7 @@ class AmapWebMapView extends StatefulWidget {
     this.onCameraChanged,
     this.onMarkerTap,
     this.onViewTravelogue,
+    this.onDismissSelected,
   });
 
   final HomeMapCameraController camera;
@@ -38,6 +39,7 @@ class AmapWebMapView extends StatefulWidget {
   final VoidCallback? onCameraChanged;
   final ValueChanged<String>? onMarkerTap;
   final ValueChanged<String>? onViewTravelogue;
+  final VoidCallback? onDismissSelected;
 
   @override
   State<AmapWebMapView> createState() => _AmapWebMapViewState();
@@ -194,6 +196,8 @@ class _AmapWebMapViewState extends State<AmapWebMapView>
         if (markerId != null && markerId.isNotEmpty) {
           widget.onViewTravelogue?.call(markerId);
         }
+      case 'closeMarker':
+        widget.onDismissSelected?.call();
       case 'hotspotTap':
         final double? lng = _asDouble(payload['lng']);
         final double? lat = _asDouble(payload['lat']);

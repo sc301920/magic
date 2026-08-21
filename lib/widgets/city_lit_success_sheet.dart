@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/city_icon_assets.dart';
 import '../data/city_name_utils.dart';
 import '../models/travel_city.dart';
+import 'app_dialogs.dart';
 
 enum CityLitSuccessAction { viewFootprint, share }
 
@@ -226,7 +227,7 @@ class CityLitSuccessSheet extends StatelessWidget {
                           CityLitSuccessAction.viewFootprint,
                         ),
                         style: FilledButton.styleFrom(
-                          backgroundColor: _navy,
+                          backgroundColor: AppTheme.accent,
                           foregroundColor: Colors.white,
                           shape: const StadiumBorder(),
                           elevation: 0,

@@ -27,7 +27,13 @@ abstract final class _FootprintUi {
 
 /// 足迹页：搜索、年度筛选、总览图表、按年分组的城市记录。
 class VisitedCitiesPage extends StatefulWidget {
-  const VisitedCitiesPage({super.key});
+  const VisitedCitiesPage({
+    super.key,
+    this.embeddedInTab = false,
+  });
+
+  /// 作为首页底部 Tab 嵌入时隐藏「返回主页」，并去掉底部 SafeArea。
+  final bool embeddedInTab;
 
   @override
   State<VisitedCitiesPage> createState() => _VisitedCitiesPageState();
@@ -354,7 +360,6 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
       MaterialPageRoute<void>(
         builder: (_) => AnnualJourneyPage(
           cities: source,
-          overview: _overview,
           year: _filterYear ?? DateTime.now().year,
         ),
       ),
@@ -454,6 +459,7 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
     return Scaffold(
       backgroundColor: _pageBg,
       body: SafeArea(
+        bottom: !widget.embeddedInTab,
         child: RefreshIndicator(
           onRefresh: () => _reload(reset: true),
           child: CustomScrollView(
@@ -468,13 +474,26 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
                     children: <Widget>[
                       Row(
                         children: <Widget>[
-                          IconButton(
-                            tooltip: '返回主页',
-                            icon: const Icon(Icons.home_outlined),
-                            iconSize: 28,
-                            color: const Color(0xFF1A1C1E),
-                            onPressed: () => Navigator.of(context).maybePop(),
-                          ),
+                          if (!widget.embeddedInTab)
+                            IconButton(
+                              tooltip: '返回主页',
+                              icon: const Icon(Icons.home_outlined),
+                              iconSize: 28,
+                              color: const Color(0xFF1A1C1E),
+                              onPressed: () => Navigator.of(context).maybePop(),
+                            )
+                          else
+                            const Padding(
+                              padding: EdgeInsets.only(left: 12, top: 10, bottom: 10),
+                              child: Text(
+                                '足迹',
+                                style: TextStyle(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF1A1C1E),
+                                ),
+                              ),
+                            ),
                           const Spacer(),
                           IconButton(
                             tooltip: '分享年度旅程',
@@ -539,6 +558,7 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                         child: _FootprintAchievementTitle(
                           progress: resolveCityAchievement(_achievementCityCount),
+                          overview: _overview,
                         ),
                       ),
                     ),
@@ -547,13 +567,6 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                           child: _FootprintOverviewCard(overview: _overview!),
-                        ),
-                      ),
-                    if (_overview != null && _overview!.byYear.isNotEmpty)
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                          child: _FootprintYearTrendCard(overview: _overview!),
                         ),
                       ),
                     SliverToBoxAdapter(
@@ -902,13 +915,15 @@ class _FootprintStatCard extends StatelessWidget {
   }
 }
 
-/// 足迹成就称号卡（参考旅行等级卡片样式）。
+/// 足迹成就称号卡：左侧等级信息 + 右侧足迹趋势。
 class _FootprintAchievementTitle extends StatelessWidget {
-  const _FootprintAchievementTitle({required this.progress});
+  const _FootprintAchievementTitle({
+    required this.progress,
+    this.overview,
+  });
 
   final CityAchievementProgress progress;
-
-  static const Color _accent = AppTheme.primary;
+  final VisitedOverview? overview;
 
   @override
   Widget build(BuildContext context) {
@@ -920,7 +935,9 @@ class _FootprintAchievementTitle extends StatelessWidget {
         : '$currentXp / $nextXp 城';
     final String nextHint = progress.isMaxLevel
         ? '已解锁全部足迹成就'
-        : '距下一级还差 ${progress.citiesToNext} 座城市';
+        : '距下一级还差 ${progress.citiesToNext} 城';
+    final List<VisitedYearBreakdown> trendPoints =
+        _footprintTrendSeries(overview);
 
     return Container(
       width: double.infinity,
@@ -928,16 +945,6 @@ class _FootprintAchievementTitle extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: <Color>[
-            Color(0xFFFFFFFF),
-            AppTheme.primarySoft,
-            Color(0xFFFAFAFA),
-          ],
-          stops: <double>[0.0, 0.55, 1.0],
-        ),
         boxShadow: const <BoxShadow>[
           BoxShadow(
             color: Color(0x14000000),
@@ -950,33 +957,15 @@ class _FootprintAchievementTitle extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    const Text(
-                      '旅行等级 · TRAVEL LEVEL',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0.6,
-                        color: Color(0xFF9AA3AE),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'LV.$level',
-                      style: const TextStyle(
-                        fontSize: 34,
-                        fontWeight: FontWeight.w900,
-                        height: 1.05,
-                        letterSpacing: -0.5,
-                        color: _accent,
-                      ),
-                    ),
-                  ],
+              const Expanded(
+                child: Text(
+                  '旅行等级',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF9AA3AE),
+                  ),
                 ),
               ),
               Material(
@@ -990,15 +979,22 @@ class _FootprintAchievementTitle extends StatelessWidget {
                       vertical: 7,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.72),
+                      color: Colors.white,
                       borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: const Color(0xFFE4E7EC)),
+                      border: Border.all(color: const Color(0xFFE8EAED)),
+                      boxShadow: const <BoxShadow>[
+                        BoxShadow(
+                          color: Color(0x0F000000),
+                          blurRadius: 8,
+                          offset: Offset(0, 2),
+                        ),
+                      ],
                     ),
                     child: const Row(
                       mainAxisSize: MainAxisSize.min,
                       children: <Widget>[
                         Icon(
-                          Icons.star_rounded,
+                          Icons.emoji_events_outlined,
                           size: 15,
                           color: Color(0xFF6B7280),
                         ),
@@ -1018,37 +1014,90 @@ class _FootprintAchievementTitle extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Container(
-                width: 7,
-                height: 7,
-                decoration: const BoxDecoration(
-                  color: _accent,
-                  shape: BoxShape.circle,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      'LV.$level',
+                      style: const TextStyle(
+                        fontSize: 36,
+                        fontWeight: FontWeight.w900,
+                        height: 1.05,
+                        letterSpacing: -0.6,
+                        color: AppTheme.title,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: <Widget>[
+                        Container(
+                          width: 6,
+                          height: 6,
+                          decoration: const BoxDecoration(
+                            color: AppTheme.title,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            progress.shareTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.title,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  progress.shareTitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.primary,
-                  ),
+              SizedBox(
+                width: 132,
+                height: 78,
+                child: Stack(
+                  children: <Widget>[
+                    if (trendPoints.isNotEmpty)
+                      Positioned.fill(
+                        child: CustomPaint(
+                          painter: _YearTrendPainter(
+                            points: trendPoints,
+                            compact: true,
+                          ),
+                        ),
+                      ),
+                    const Positioned(
+                      right: 0,
+                      bottom: 0,
+                      child: Text(
+                        '足迹趋势',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF9AA3AE),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           ClipRRect(
             borderRadius: BorderRadius.circular(999),
             child: SizedBox(
-              height: 10,
+              height: 8,
               child: Stack(
                 fit: StackFit.expand,
                 children: <Widget>[
@@ -1056,16 +1105,7 @@ class _FootprintAchievementTitle extends StatelessWidget {
                   FractionallySizedBox(
                     widthFactor: progress.progress.clamp(0.0, 1.0),
                     alignment: Alignment.centerLeft,
-                    child: const DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: <Color>[
-                            AppTheme.primary,
-                            Color(0xFF4B5563),
-                          ],
-                        ),
-                      ),
-                    ),
+                    child: const ColoredBox(color: AppTheme.title),
                   ),
                 ],
               ),
@@ -1079,17 +1119,17 @@ class _FootprintAchievementTitle extends StatelessWidget {
                   xpLabel,
                   style: const TextStyle(
                     fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.primary,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.subtitle,
                   ),
                 ),
               ),
               Text(
                 nextHint,
-                style: TextStyle(
+                style: const TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
-                  color: Colors.grey.shade600,
+                  color: AppTheme.muted,
                 ),
               ),
             ],
@@ -1244,116 +1284,44 @@ class _FootprintAchievementTitle extends StatelessWidget {
   }
 }
 
-/// 年度城市数量趋势（面积折线图）。
-class _FootprintYearTrendCard extends StatelessWidget {
-  const _FootprintYearTrendCard({required this.overview});
-
-  final VisitedOverview overview;
-
-  static List<VisitedYearBreakdown> _series(VisitedOverview overview) {
-    if (overview.byYear.isEmpty) {
-      return const <VisitedYearBreakdown>[];
-    }
-    final List<VisitedYearBreakdown> sorted =
-        List<VisitedYearBreakdown>.from(overview.byYear)
-          ..sort(
-            (VisitedYearBreakdown a, VisitedYearBreakdown b) =>
-                a.year.compareTo(b.year),
-          );
-    final int minYear = sorted.first.year;
-    final int maxYear = math.max(sorted.last.year, DateTime.now().year);
-    // 至少展示 3 年，便于看趋势
-    final int start = math.min(minYear, maxYear - 2);
-    final Map<int, int> countByYear = <int, int>{
-      for (final VisitedYearBreakdown e in sorted) e.year: e.cityCount,
-    };
-    return <VisitedYearBreakdown>[
-      for (int y = start; y <= maxYear; y++)
-        VisitedYearBreakdown(
-          year: y,
-          cityCount: countByYear[y] ?? 0,
-          photoCount: 0,
-        ),
-    ];
+List<VisitedYearBreakdown> _footprintTrendSeries(VisitedOverview? overview) {
+  if (overview == null || overview.byYear.isEmpty) {
+    return const <VisitedYearBreakdown>[];
   }
-
-  @override
-  Widget build(BuildContext context) {
-    final List<VisitedYearBreakdown> points = _series(overview);
-    if (points.isEmpty) {
-      return const SizedBox.shrink();
-    }
-
-    return Container(
-      padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: const <BoxShadow>[
-          BoxShadow(
-            color: Color(0x12000000),
-            blurRadius: 20,
-            offset: Offset(0, 6),
-          ),
-        ],
+  final List<VisitedYearBreakdown> sorted =
+      List<VisitedYearBreakdown>.from(overview.byYear)
+        ..sort(
+          (VisitedYearBreakdown a, VisitedYearBreakdown b) =>
+              a.year.compareTo(b.year),
+        );
+  final int minYear = sorted.first.year;
+  final int maxYear = math.max(sorted.last.year, DateTime.now().year);
+  final int start = math.min(minYear, maxYear - 2);
+  final Map<int, int> countByYear = <int, int>{
+    for (final VisitedYearBreakdown e in sorted) e.year: e.cityCount,
+  };
+  return <VisitedYearBreakdown>[
+    for (int y = start; y <= maxYear; y++)
+      VisitedYearBreakdown(
+        year: y,
+        cityCount: countByYear[y] ?? 0,
+        photoCount: 0,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          const Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  '年度分布',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF1A1C1E),
-                  ),
-                ),
-              ),
-              Text(
-                '城市数量趋势',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF6B7280),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          SizedBox(
-            height: 168,
-            child: _YearTrendChart(points: points),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _YearTrendChart extends StatelessWidget {
-  const _YearTrendChart({required this.points});
-
-  final List<VisitedYearBreakdown> points;
-
-  @override
-  Widget build(BuildContext context) {
-    return CustomPaint(
-      painter: _YearTrendPainter(points: points),
-      child: const SizedBox.expand(),
-    );
-  }
+  ];
 }
 
 class _YearTrendPainter extends CustomPainter {
-  _YearTrendPainter({required this.points});
+  _YearTrendPainter({
+    required this.points,
+    this.compact = false,
+  });
 
   final List<VisitedYearBreakdown> points;
+  final bool compact;
 
-  static const Color _line = AppTheme.primary;
-  static const Color _fillTop = Color(0x66111111);
+  Color get _line => compact ? const Color(0xFF6B7280) : AppTheme.primary;
+  Color get _fillTop =>
+      compact ? const Color(0x336B7280) : const Color(0x66111111);
   static const Color _fillBottom = Color(0x00FFFFFF);
   static const Color _axis = Color(0xFF9AA3AD);
 
@@ -1363,10 +1331,10 @@ class _YearTrendPainter extends CustomPainter {
       return;
     }
 
-    const double leftPad = 8;
-    const double rightPad = 8;
-    const double topPad = 22;
-    const double bottomPad = 28;
+    final double leftPad = compact ? 2 : 8;
+    final double rightPad = compact ? 2 : 8;
+    final double topPad = compact ? 6 : 22;
+    final double bottomPad = compact ? 18 : 28;
     final double chartW = size.width - leftPad - rightPad;
     final double chartH = size.height - topPad - bottomPad;
     if (chartW <= 0 || chartH <= 0) {
@@ -1391,7 +1359,6 @@ class _YearTrendPainter extends CustomPainter {
         pointAt(i, points[i].cityCount),
     ];
 
-    // Area fill
     final Path area = Path()..moveTo(offsets.first.dx, topPad + chartH);
     for (final Offset o in offsets) {
       area.lineTo(o.dx, o.dy);
@@ -1403,11 +1370,10 @@ class _YearTrendPainter extends CustomPainter {
       ..shader = LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
-        colors: const <Color>[_fillTop, _fillBottom],
+        colors: <Color>[_fillTop, _fillBottom],
       ).createShader(Rect.fromLTWH(leftPad, topPad, chartW, chartH));
     canvas.drawPath(area, fillPaint);
 
-    // Line
     final Path line = Path()..moveTo(offsets.first.dx, offsets.first.dy);
     for (int i = 1; i < offsets.length; i++) {
       line.lineTo(offsets[i].dx, offsets[i].dy);
@@ -1417,10 +1383,14 @@ class _YearTrendPainter extends CustomPainter {
       Paint()
         ..color = _line
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.6
+        ..strokeWidth = compact ? 2.0 : 2.6
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round,
     );
+
+    if (compact) {
+      return;
+    }
 
     final TextPainter yearTp = TextPainter(textDirection: TextDirection.ltr);
     final TextPainter valueTp = TextPainter(textDirection: TextDirection.ltr);
@@ -1429,14 +1399,12 @@ class _YearTrendPainter extends CustomPainter {
       final Offset o = offsets[i];
       final int count = points[i].cityCount;
 
-      // Dot
       canvas.drawCircle(o, 5.5, Paint()..color = Colors.white);
       canvas.drawCircle(o, 4.2, Paint()..color = _line);
 
-      // Value label above point
       valueTp.text = TextSpan(
         text: '$count',
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w700,
           color: _line,
@@ -1448,7 +1416,6 @@ class _YearTrendPainter extends CustomPainter {
         Offset(o.dx - valueTp.width / 2, o.dy - valueTp.height - 8),
       );
 
-      // Year label
       yearTp.text = TextSpan(
         text: '${points[i].year}',
         style: const TextStyle(
@@ -1470,7 +1437,8 @@ class _YearTrendPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _YearTrendPainter oldDelegate) {
-    if (oldDelegate.points.length != points.length) {
+    if (oldDelegate.compact != compact ||
+        oldDelegate.points.length != points.length) {
       return true;
     }
     for (int i = 0; i < points.length; i++) {

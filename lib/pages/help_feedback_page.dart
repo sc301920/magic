@@ -571,7 +571,7 @@ class _FeedbackTab extends StatelessWidget {
               child: FilledButton.icon(
                 onPressed: onSubmit,
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppTheme.primary,
+                  backgroundColor: AppTheme.accent,
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(

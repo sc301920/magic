@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'app_dialogs.dart';
+
 /// 主页分步操作指引（聚光灯高亮关键区域）。
 class HomeOnboardingOverlay extends StatefulWidget {
   const HomeOnboardingOverlay({super.key, required this.onDismiss});
@@ -409,14 +411,14 @@ class _GuideCard extends StatelessWidget {
               if (onBack != null)
                 TextButton(
                   onPressed: onBack,
-                  style: TextButton.styleFrom(foregroundColor: navy),
+                  style: TextButton.styleFrom(foregroundColor: AppTheme.accent),
                   child: const Text('上一步'),
                 ),
               const Spacer(),
               FilledButton(
                 onPressed: onNext,
                 style: FilledButton.styleFrom(
-                  backgroundColor: navy,
+                  backgroundColor: AppTheme.accent,
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 22,
