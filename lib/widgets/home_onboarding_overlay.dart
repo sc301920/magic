@@ -22,42 +22,49 @@ class _HomeOnboardingOverlayState extends State<HomeOnboardingOverlay>
   int _step = 0;
   late final AnimationController _pulse;
 
+  /// 文案与锚点对齐当前主页：顶栏搜索、地图点亮、中间添加、总览/AI、底栏、右侧工具。
   static const List<_GuideStep> _steps = <_GuideStep>[
     _GuideStep(
       title: '欢迎来到自游记',
-      body: '在这里点亮去过的城市，记录旅行足迹与照片。接下来带你快速认识主页。',
+      body: '在中国地图上点亮去过的城市，写下随感、留存照片。接下来快速认识主页常用操作。',
       anchor: _GuideAnchor.center,
       icon: Icons.travel_explore_rounded,
     ),
     _GuideStep(
-      title: '点击地图点亮城市',
-      body: '在地图上点选城市，即可添加游记、上传照片，把足迹留在中国地图上。',
+      title: '点亮与查看足迹',
+      body: '在地图上点选城市可添加游记；已点亮的城市会以照片标记展示，点标记可查看详情。',
       anchor: _GuideAnchor.mapCenter,
       icon: Icons.touch_app_outlined,
     ),
     _GuideStep(
-      title: '搜索快速点亮',
-      body: '底部中间的「+」可以搜索城市名，适合快速补录已经去过的地方。',
+      title: '顶部搜索定位',
+      body: '在「自游记」下方的搜索框输入城市或县名，可快速聚焦并高亮地图上的对应位置。',
+      anchor: _GuideAnchor.searchHeader,
+      icon: Icons.search_rounded,
+    ),
+    _GuideStep(
+      title: '添加旅行记录',
+      body: '底部中间的「+」可语音或文字描述行程，由小游帮你解析并点亮城市、补全游记。',
       anchor: _GuideAnchor.addButton,
       icon: Icons.add_circle_outline,
     ),
     _GuideStep(
-      title: '足迹与想去',
-      body: '底部左侧「足迹」查看年度统计；右侧「想去」收藏心仪目的地。',
+      title: '旅行总览与 AI 推荐',
+      body: '底部卡片汇总城市、照片与出行天数；点「AI 推荐下一站」，根据足迹发现下一段旅程。',
+      anchor: _GuideAnchor.overviewCard,
+      icon: Icons.auto_awesome,
+    ),
+    _GuideStep(
+      title: '足迹 · 心愿 · 我的',
+      body: '底栏可切换：足迹看时间线与成就，心愿收藏想去的城市（含 AI 推荐），我的管理账号与订阅。',
       anchor: _GuideAnchor.bottomNav,
       icon: Icons.bookmark_outline,
     ),
     _GuideStep(
-      title: '地图工具',
-      body: '右侧可回到全国视图、开关旅行路线，或定位到你当前所在位置。',
+      title: '右侧地图工具',
+      body: '可回到全国视图、开启专注模式（隐藏底部总览）、开关旅行路线，或定位到当前位置。',
       anchor: _GuideAnchor.toolsRail,
-      icon: Icons.my_location_rounded,
-    ),
-    _GuideStep(
-      title: '个人中心',
-      body: '右上角头像进入「我的」：登录账号、同步云端足迹、管理订阅与资料。',
-      anchor: _GuideAnchor.profile,
-      icon: Icons.person_outline_rounded,
+      icon: Icons.layers_outlined,
     ),
   ];
 
@@ -94,6 +101,11 @@ class _HomeOnboardingOverlayState extends State<HomeOnboardingOverlay>
   }
 
   Rect _spotlightRect(Size size, EdgeInsets padding, _GuideAnchor anchor) {
+    // 与 _HomeBottomNavBar 尺寸大致对齐。
+    const double barHeight = 64;
+    const double fabRise = 30;
+    final double navStackH = barHeight + padding.bottom + fabRise;
+
     switch (anchor) {
       case _GuideAnchor.center:
         return Rect.fromCenter(
@@ -103,40 +115,47 @@ class _HomeOnboardingOverlayState extends State<HomeOnboardingOverlay>
         );
       case _GuideAnchor.mapCenter:
         return Rect.fromCenter(
-          center: Offset(size.width / 2, size.height * 0.38),
+          center: Offset(size.width / 2, size.height * 0.36),
           width: size.width * 0.55,
-          height: size.height * 0.28,
+          height: size.height * 0.26,
+        );
+      case _GuideAnchor.searchHeader:
+        return Rect.fromLTWH(
+          12,
+          padding.top + 6,
+          size.width - 24,
+          112,
         );
       case _GuideAnchor.addButton:
-        final double bottom = padding.bottom + 64;
+        final double bottom = padding.bottom + 52;
         return Rect.fromCenter(
-          center: Offset(size.width / 2, size.height - bottom - 10),
+          center: Offset(size.width / 2, size.height - bottom - 8),
           width: 88,
           height: 88,
         );
-      case _GuideAnchor.bottomNav:
-        final double h = 72 + padding.bottom;
+      case _GuideAnchor.overviewCard:
+        const double cardH = 148;
         return Rect.fromLTWH(
-          20,
-          size.height - h - 8,
-          size.width - 40,
-          h,
+          14,
+          size.height - navStackH - cardH - 10,
+          size.width - 28,
+          cardH,
+        );
+      case _GuideAnchor.bottomNav:
+        final double h = barHeight + padding.bottom;
+        return Rect.fromLTWH(
+          12,
+          size.height - h - 6,
+          size.width - 24,
+          h + 4,
         );
       case _GuideAnchor.toolsRail:
-        // 右侧工具栏：复位 / 路线 / 定位
+        // 复位 / 专注 / 路线 / 定位
         return Rect.fromLTWH(
-          size.width - 16 - 52,
-          size.height * 0.5 - 86,
-          52,
-          172,
-        );
-      case _GuideAnchor.profile:
-        // 右上角头像（54 + 边距）
-        return Rect.fromLTWH(
-          size.width - 14 - 58,
-          padding.top + 12,
-          58,
-          58,
+          size.width - 16 - 54,
+          size.height * 0.42 - 118,
+          54,
+          236,
         );
     }
   }
@@ -154,8 +173,16 @@ class _HomeOnboardingOverlayState extends State<HomeOnboardingOverlay>
           size.width - side,
           size.height - safe.bottom - 16,
         );
+      case _GuideAnchor.searchHeader:
+        return Rect.fromLTRB(
+          side,
+          hole.bottom + 16,
+          size.width - side,
+          size.height - safe.bottom - 16,
+        );
       case _GuideAnchor.addButton:
       case _GuideAnchor.bottomNav:
+      case _GuideAnchor.overviewCard:
         return Rect.fromLTRB(
           side,
           safe.top + 20,
@@ -163,7 +190,6 @@ class _HomeOnboardingOverlayState extends State<HomeOnboardingOverlay>
           hole.top - 16,
         );
       case _GuideAnchor.toolsRail:
-        // 整块放在工具栏左侧空白区
         final double right = hole.left - 14;
         final double left = math.max(side, right - maxCardW);
         final double top = (hole.center.dy - 150).clamp(
@@ -171,13 +197,6 @@ class _HomeOnboardingOverlayState extends State<HomeOnboardingOverlay>
           size.height - 320,
         );
         return Rect.fromLTRB(left, top, right, size.height - safe.bottom - 12);
-      case _GuideAnchor.profile:
-        return Rect.fromLTRB(
-          side,
-          hole.bottom + 14,
-          size.width - side,
-          size.height - safe.bottom - 16,
-        );
     }
   }
 
@@ -185,14 +204,27 @@ class _HomeOnboardingOverlayState extends State<HomeOnboardingOverlay>
     switch (anchor) {
       case _GuideAnchor.toolsRail:
         return Alignment.centerLeft;
-      case _GuideAnchor.profile:
-        return Alignment.topRight;
+      case _GuideAnchor.searchHeader:
+        return Alignment.topCenter;
       case _GuideAnchor.addButton:
       case _GuideAnchor.bottomNav:
+      case _GuideAnchor.overviewCard:
         return Alignment.topCenter;
       case _GuideAnchor.center:
       case _GuideAnchor.mapCenter:
         return Alignment.topCenter;
+    }
+  }
+
+  double _holeRadius(_GuideAnchor anchor) {
+    switch (anchor) {
+      case _GuideAnchor.addButton:
+        return 40;
+      case _GuideAnchor.searchHeader:
+      case _GuideAnchor.overviewCard:
+        return 20;
+      default:
+        return 18;
     }
   }
 
@@ -203,6 +235,7 @@ class _HomeOnboardingOverlayState extends State<HomeOnboardingOverlay>
     final _GuideStep step = _steps[_step];
     final Rect hole = _spotlightRect(size, padding, step.anchor);
     final Rect cardSlot = _cardSlot(size, padding, hole, step.anchor);
+    final double radius = _holeRadius(step.anchor);
 
     return Material(
       color: Colors.transparent,
@@ -216,7 +249,7 @@ class _HomeOnboardingOverlayState extends State<HomeOnboardingOverlay>
               CustomPaint(
                 painter: _SpotlightPainter(
                   hole: hole.inflate(4 + _pulse.value * 6),
-                  holeRadius: step.anchor == _GuideAnchor.profile ? 40 : 18,
+                  holeRadius: radius,
                   dimOpacity: 0.62,
                 ),
                 size: size,
@@ -226,9 +259,7 @@ class _HomeOnboardingOverlayState extends State<HomeOnboardingOverlay>
                 child: IgnorePointer(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(
-                        step.anchor == _GuideAnchor.profile ? 40 : 18,
-                      ),
+                      borderRadius: BorderRadius.circular(radius),
                       border: Border.all(
                         color: _blue.withOpacity(0.35 + pulse * 0.45),
                         width: 2.5,
@@ -272,10 +303,11 @@ class _HomeOnboardingOverlayState extends State<HomeOnboardingOverlay>
 enum _GuideAnchor {
   center,
   mapCenter,
+  searchHeader,
   addButton,
+  overviewCard,
   bottomNav,
   toolsRail,
-  profile,
 }
 
 class _GuideStep {

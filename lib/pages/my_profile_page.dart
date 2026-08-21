@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../services/auth_service.dart';
@@ -5,6 +6,7 @@ import '../services/subscription_service.dart';
 import '../utils/auth_gate.dart';
 import '../utils/home_onboarding_prefs.dart';
 import '../widgets/app_dialogs.dart';
+import '../widgets/map_loading_transition.dart';
 import '../widgets/membership_badge.dart';
 import '../widgets/profile_avatar.dart';
 import 'help_feedback_page.dart';
@@ -101,6 +103,23 @@ class _MyProfilePageState extends State<MyProfilePage> {
   void _openSettingsCenter() {
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(builder: (_) => const SettingsCenterPage()),
+    );
+  }
+
+  /// Debug：全屏预览地图加载过渡，点任意处关闭。
+  void _previewMapLoading() {
+    Navigator.of(context).push<void>(
+      PageRouteBuilder<void>(
+        opaque: true,
+        pageBuilder: (_, __, ___) => GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => Navigator.of(context).pop(),
+          child: const Scaffold(
+            backgroundColor: Colors.white,
+            body: MapLoadingTransition(),
+          ),
+        ),
+      ),
     );
   }
 
@@ -204,66 +223,79 @@ class _MyProfilePageState extends State<MyProfilePage> {
                         ),
                       ),
                     ] else ...<Widget>[
-                      Material(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        child: InkWell(
-                          onTap: _openProfileDetail,
+                      Container(
+                        decoration: BoxDecoration(
+                          color: Colors.white,
                           borderRadius: BorderRadius.circular(16),
-                          child: Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Row(
-                              children: <Widget>[
-                                Stack(
-                                  clipBehavior: Clip.none,
-                                  children: <Widget>[
-                                    ProfileAvatar(
-                                      avatarUrl: _auth.user?.avatarUrl,
-                                      displayName:
-                                          _auth.user?.displayName ?? '旅',
-                                      radius: 28,
-                                    ),
-                                    if (MembershipBadge.shouldShow(
-                                      _subscription.currentTier,
-                                    ))
-                                      Positioned(
-                                        bottom: -4,
-                                        right: -8,
-                                        child: MembershipBadge(
-                                          tier: _subscription.currentTier,
-                                          size: MembershipBadgeSize.small,
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
+                          boxShadow: const <BoxShadow>[
+                            BoxShadow(
+                              color: Color(0x14000000),
+                              blurRadius: 18,
+                              offset: Offset(0, 6),
+                            ),
+                          ],
+                        ),
+                        child: Material(
+                          color: Colors.transparent,
+                          borderRadius: BorderRadius.circular(16),
+                          child: InkWell(
+                            onTap: _openProfileDetail,
+                            borderRadius: BorderRadius.circular(16),
+                            child: Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Row(
+                                children: <Widget>[
+                                  Stack(
+                                    clipBehavior: Clip.none,
                                     children: <Widget>[
-                                      Text(
-                                        _auth.user?.displayName ?? '旅行者',
-                                        style: const TextStyle(
-                                          fontSize: 18,
-                                          fontWeight: FontWeight.w700,
-                                          color: titleColor,
-                                        ),
+                                      ProfileAvatar(
+                                        avatarUrl: _auth.user?.avatarUrl,
+                                        displayName:
+                                            _auth.user?.displayName ?? '旅',
+                                        radius: 28,
                                       ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        _auth.user?.shortMaskedPhone ?? '',
-                                        style: const TextStyle(
-                                          fontSize: 13,
-                                          color: subColor,
+                                      if (MembershipBadge.shouldShow(
+                                        _subscription.currentTier,
+                                      ))
+                                        Positioned(
+                                          bottom: -4,
+                                          right: -8,
+                                          child: MembershipBadge(
+                                            tier: _subscription.currentTier,
+                                            size: MembershipBadgeSize.small,
+                                          ),
                                         ),
-                                      ),
                                     ],
                                   ),
-                                ),
-                                Icon(Icons.chevron_right,
-                                    color: Colors.grey.shade400),
-                              ],
+                                  const SizedBox(width: 14),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: <Widget>[
+                                        Text(
+                                          _auth.user?.displayName ?? '旅行者',
+                                          style: const TextStyle(
+                                            fontSize: 18,
+                                            fontWeight: FontWeight.w700,
+                                            color: titleColor,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          _auth.user?.shortMaskedPhone ?? '',
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            color: subColor,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Icon(Icons.chevron_right,
+                                      color: Colors.grey.shade400),
+                                ],
+                              ),
                             ),
                           ),
                         ),
@@ -320,11 +352,30 @@ class _MyProfilePageState extends State<MyProfilePage> {
                                 if (!mounted) {
                                   return;
                                 }
-                                Navigator.of(context).popUntil(
-                                  (Route<dynamic> r) => r.isFirst,
-                                );
+                                // 嵌入底栏时由首页监听 replay 切到地图；
+                                // 若从个人中心又压了子页，则退回根路由。
+                                if (Navigator.of(context).canPop()) {
+                                  Navigator.of(context).popUntil(
+                                    (Route<dynamic> r) => r.isFirst,
+                                  );
+                                }
                               },
                             ),
+                            if (kDebugMode) ...<Widget>[
+                              const Divider(
+                                height: 1,
+                                thickness: 1,
+                                indent: 52,
+                                endIndent: 16,
+                                color: Color(0xFFF0F2F5),
+                              ),
+                              _MenuRow(
+                                icon: Icons.map_outlined,
+                                iconColor: const Color(0xFF5B8FA8),
+                                title: '预览地图加载',
+                                onTap: _previewMapLoading,
+                              ),
+                            ],
                             const Divider(
                               height: 1,
                               thickness: 1,
@@ -388,68 +439,79 @@ class _SubscriptionStatusCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        onTap: onUpgrade,
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
         borderRadius: BorderRadius.circular(14),
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppTheme.border),
+        boxShadow: const <BoxShadow>[
+          BoxShadow(
+            color: Color(0x14000000),
+            blurRadius: 18,
+            offset: Offset(0, 6),
           ),
-          child: Row(
-            children: <Widget>[
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: AppTheme.primarySoft,
-                  borderRadius: BorderRadius.circular(10),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          onTap: onUpgrade,
+          borderRadius: BorderRadius.circular(14),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: <Widget>[
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: AppTheme.primarySoft,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    isPaid
+                        ? Icons.verified_outlined
+                        : Icons.workspace_premium_outlined,
+                    color: AppTheme.primary,
+                  ),
                 ),
-                child: Icon(
-                  isPaid
-                      ? Icons.verified_outlined
-                      : Icons.workspace_premium_outlined,
-                  color: AppTheme.primary,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      isPaid
-                          ? '自游记 ${SubscriptionService.instance.currentPlan.name}'
-                          : '升级 Pro',
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.title,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        isPaid
+                            ? '自游记 ${SubscriptionService.instance.currentPlan.name}'
+                            : '升级 Pro',
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.title,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      statusLabel,
-                      style:
-                          TextStyle(fontSize: 12, color: Colors.grey.shade700),
-                    ),
-                  ],
+                      const SizedBox(height: 2),
+                      Text(
+                        statusLabel,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.grey.shade700,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              Text(
-                isPaid ? '管理' : '查看',
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.primary,
+                Text(
+                  isPaid ? '管理' : '查看',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.primary,
+                  ),
                 ),
-              ),
-              Icon(Icons.chevron_right, size: 18, color: Colors.grey.shade400),
-            ],
+                Icon(Icons.chevron_right, size: 18, color: Colors.grey.shade400),
+              ],
+            ),
           ),
         ),
       ),

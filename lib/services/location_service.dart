@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -355,6 +358,7 @@ class LocationService extends ChangeNotifier {
     required String filename,
     required List<int> bytes,
     required String mimeType,
+    void Function(double progress)? onSendProgress,
   }) async {
     try {
       await AuthService.instance.withFreshToken(
@@ -365,6 +369,7 @@ class LocationService extends ChangeNotifier {
           bytes: bytes,
           mimeType: mimeType,
           accessToken: token,
+          onSendProgress: onSendProgress,
         ),
       );
       final TravelCity saved = await fetchDetail(id);
@@ -372,10 +377,32 @@ class LocationService extends ChangeNotifier {
       notifyListeners();
       return saved;
     } on ApiException catch (e) {
-      throw LocationException(e.message, code: e.code);
+      throw LocationException(_mapUploadError(e), code: e.code);
     } on AuthException catch (e) {
       throw LocationException(e.message);
+    } on TimeoutException {
+      throw LocationException('上传超时，请检查网络后重试');
+    } on SocketException {
+      throw LocationException('网络异常，请检查网络后重试');
+    } on HttpException {
+      throw LocationException('网络连接中断，请重试');
     }
+  }
+
+  String _mapUploadError(ApiException e) {
+    if (e.statusCode == 413) {
+      return '图片过大，请换一张更小的照片或稍后再试';
+    }
+    if (e.statusCode == 408 || e.statusCode == 504) {
+      return '上传超时，请检查网络后重试';
+    }
+    if (e.statusCode != null && e.statusCode! >= 500) {
+      return '服务器繁忙，上传失败，请稍后重试';
+    }
+    if (e.message.trim().isEmpty) {
+      return '上传失败，请重试';
+    }
+    return e.message;
   }
 
   /// 高风险拒绝后申请人工复审。

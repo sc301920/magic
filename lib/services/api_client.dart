@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
@@ -127,6 +128,7 @@ class ApiClient {
     required List<int> bytes,
     String? mimeType,
     String? accessToken,
+    void Function(double progress)? onSendProgress,
   }) async {
     final Uri uri = ApiConfig.uri(path);
     final http.MultipartRequest request = http.MultipartRequest('POST', uri)
@@ -134,17 +136,37 @@ class ApiClient {
     if (accessToken != null && accessToken.isNotEmpty) {
       request.headers['Authorization'] = 'Bearer $accessToken';
     }
+
+    final int total = bytes.length;
+    int sent = 0;
+    final Stream<List<int>> byteStream = Stream<List<int>>.fromIterable(
+      <List<int>>[
+        for (int i = 0; i < bytes.length; i += 64 * 1024)
+          bytes.sublist(i, math.min(i + 64 * 1024, bytes.length)),
+      ],
+    ).map((List<int> chunk) {
+      sent += chunk.length;
+      if (onSendProgress != null && total > 0) {
+        onSendProgress((sent / total).clamp(0.0, 1.0));
+      }
+      return chunk;
+    });
+
     request.files.add(
-      http.MultipartFile.fromBytes(
+      http.MultipartFile(
         fieldName,
-        bytes,
+        http.ByteStream(byteStream),
+        total,
         filename: filename,
         contentType: mimeType == null ? null : MediaType.parse(mimeType),
       ),
     );
 
-    final http.StreamedResponse streamed = await _http.send(request);
-    final http.Response response = await http.Response.fromStream(streamed);
+    final http.StreamedResponse streamed = await _http
+        .send(request)
+        .timeout(const Duration(minutes: 2));
+    final http.Response response = await http.Response.fromStream(streamed)
+        .timeout(const Duration(seconds: 30));
 
     Map<String, dynamic>? json;
     if (response.body.isNotEmpty) {
@@ -154,6 +176,7 @@ class ApiClient {
       }
     }
     if (response.statusCode >= 200 && response.statusCode < 300) {
+      onSendProgress?.call(1);
       return json ?? <String, dynamic>{};
     }
     throw _parseError(response.statusCode, json);

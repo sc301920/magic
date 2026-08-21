@@ -9,20 +9,18 @@ import '../services/location_service.dart';
 import '../utils/auth_gate.dart';
 import '../widgets/app_dialogs.dart';
 
-/// AI 推荐详情：推荐理由 / 概览 / 最佳季节。
+/// AI 推荐详情轮播：左右滑动切换，一次 3 个，不足时再拉不重复的一批。
 class AiCityRecommendDetailPage extends StatefulWidget {
   const AiCityRecommendDetailPage({
     super.key,
-    required this.recommendation,
+    required this.recommendations,
     required this.visited,
     required this.wishlist,
-    this.siblings = const <CityRecommendation>[],
   });
 
-  final CityRecommendation recommendation;
+  final List<CityRecommendation> recommendations;
   final List<TravelCity> visited;
   final List<TravelCity> wishlist;
-  final List<CityRecommendation> siblings;
 
   static const Color navy = AppTheme.primary;
   static const Color primary = AppTheme.primary;
@@ -36,17 +34,33 @@ class AiCityRecommendDetailPage extends StatefulWidget {
 }
 
 class _AiCityRecommendDetailPageState extends State<AiCityRecommendDetailPage> {
-  late CityRecommendation _item;
+  late final PageController _pageController;
+  late List<CityRecommendation> _items;
+  late final Set<String> _addedNames;
+  int _index = 0;
   bool _saving = false;
   bool _swapping = false;
-  bool _added = false;
 
   @override
   void initState() {
     super.initState();
-    _item = widget.recommendation;
-    _added = _isInWishlist(_item.cityName) || _item.fromWishlist;
+    _items = List<CityRecommendation>.of(widget.recommendations);
+    _pageController = PageController();
+    _addedNames = <String>{
+      for (final CityRecommendation item in _items)
+        if (item.fromWishlist || _isInWishlist(item.cityName)) item.cityName,
+    };
   }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  CityRecommendation get _current => _items[_index];
+
+  bool get _currentAdded => _addedNames.contains(_current.cityName);
 
   bool _isInWishlist(String cityName) {
     final TravelCity? existing = LocationService.instance.findByName(
@@ -56,34 +70,69 @@ class _AiCityRecommendDetailPageState extends State<AiCityRecommendDetailPage> {
     return existing != null;
   }
 
-  Future<void> _swap() async {
-    if (_swapping) {
+  Future<void> _goPrev() async {
+    if (_swapping || _index <= 0) {
       return;
     }
+    await _pageController.animateToPage(
+      _index - 1,
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  Future<void> _goNext() async {
+    if (_swapping || _items.isEmpty) {
+      return;
+    }
+    if (_index < _items.length - 1) {
+      await _pageController.animateToPage(
+        _index + 1,
+        duration: const Duration(milliseconds: 320),
+        curve: Curves.easeOutCubic,
+      );
+      return;
+    }
+
     setState(() => _swapping = true);
     try {
-      final CityRecommendation? next =
-          await AiCityRecommendApi.instance.replaceSlot(
-        slot: _item.slot,
-        current: <CityRecommendation>[
-          ...widget.siblings
-              .where((CityRecommendation e) => e.cityName != _item.cityName),
-          _item,
-        ],
+      final Set<String> exclude = _items
+          .map((CityRecommendation e) => e.cityName)
+          .toSet();
+      final AiRecommendResult result =
+          await AiCityRecommendApi.instance.recommend(
         visited: widget.visited,
         wishlist: widget.wishlist,
+        excludeNames: exclude,
       );
       if (!mounted) {
         return;
       }
-      if (next == null) {
-        AppDialogs.tip(context, '暂时没有更多可替换的城市');
+      final List<CityRecommendation> fresh = result.items
+          .where((CityRecommendation e) => !exclude.contains(e.cityName))
+          .take(3)
+          .toList();
+      if (fresh.isEmpty) {
+        AppDialogs.tip(context, '暂时没有更多可推荐的城市');
         return;
       }
       setState(() {
-        _item = next;
-        _added = _isInWishlist(next.cityName) || next.fromWishlist;
+        _items = <CityRecommendation>[..._items, ...fresh];
+        for (final CityRecommendation item in fresh) {
+          if (item.fromWishlist || _isInWishlist(item.cityName)) {
+            _addedNames.add(item.cityName);
+          }
+        }
       });
+      await Future<void>.delayed(const Duration(milliseconds: 16));
+      if (!mounted) {
+        return;
+      }
+      await _pageController.animateToPage(
+        _index + 1,
+        duration: const Duration(milliseconds: 320),
+        curve: Curves.easeOutCubic,
+      );
     } finally {
       if (mounted) {
         setState(() => _swapping = false);
@@ -91,51 +140,34 @@ class _AiCityRecommendDetailPageState extends State<AiCityRecommendDetailPage> {
     }
   }
 
-  CityRecommendation get _resultItem {
-    if (!_added || _item.fromWishlist) {
-      return _item;
-    }
-    return CityRecommendation(
-      profile: _item.profile,
-      slot: _item.slot,
-      matchPercent: _item.matchPercent,
-      headline: _item.headline,
-      subtitle: _item.subtitle,
-      bottomTag: _item.bottomTag,
-      reasonSpans: _item.reasonSpans,
-      fromWishlist: true,
-      matchedThemes: _item.matchedThemes,
-      visitedRefs: _item.visitedRefs,
-    );
-  }
-
   Future<void> _addToPlan() async {
-    if (_saving || _added) {
+    if (_saving || _currentAdded) {
       return;
     }
     if (!await AuthGate.requireLogin(context)) {
       return;
     }
+    final CityRecommendation item = _current;
     setState(() => _saving = true);
     try {
-      if (_isInWishlist(_item.profile.name)) {
+      if (_isInWishlist(item.profile.name)) {
         if (!mounted) {
           return;
         }
-        setState(() => _added = true);
-        AppDialogs.tip(context, '「${_item.profile.name}」已在想去清单');
+        setState(() => _addedNames.add(item.cityName));
+        AppDialogs.tip(context, '「${item.profile.name}」已在想去清单');
         return;
       }
       await LocationService.instance.create(
-        name: _item.profile.name,
-        coordinate: _item.profile.coordinate,
+        name: item.profile.name,
+        coordinate: item.profile.coordinate,
         status: 'wishlist',
-        adcodePrefix: _item.profile.adcodePrefix,
+        adcodePrefix: item.profile.adcodePrefix,
       );
       if (!mounted) {
         return;
       }
-      setState(() => _added = true);
+      setState(() => _addedNames.add(item.cityName));
       AppDialogs.tip(context, '已成功加入想去清单');
     } on LocationException catch (e) {
       if (!mounted) {
@@ -151,166 +183,23 @@ class _AiCityRecommendDetailPageState extends State<AiCityRecommendDetailPage> {
 
   @override
   Widget build(BuildContext context) {
-    final RecommendCityProfile p = _item.profile;
-    final String? icon = cityIconAssetPathForName(_item.cityName);
-
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (bool didPop, Object? result) {
-        if (didPop) {
-          return;
-        }
-        Navigator.of(context).pop(_resultItem);
-      },
-      child: Scaffold(
+    return Scaffold(
       backgroundColor: AiCityRecommendDetailPage.pageBg,
       body: Column(
         children: <Widget>[
           Expanded(
-            child: CustomScrollView(
-              slivers: <Widget>[
-                SliverAppBar(
-                  pinned: true,
-                  backgroundColor: AiCityRecommendDetailPage.pageBg,
-                  surfaceTintColor: Colors.transparent,
-                  leading: Padding(
-                    padding: const EdgeInsets.only(left: 8),
-                    child: Center(
-                      child: Material(
-                        color: Colors.white,
-                        shape: const CircleBorder(),
-                        elevation: 0.5,
-                        child: InkWell(
-                          customBorder: const CircleBorder(),
-                          onTap: () => Navigator.of(context).pop(_resultItem),
-                          child: const SizedBox(
-                            width: 40,
-                            height: 40,
-                            child: Icon(
-                              Icons.arrow_back_ios_new_rounded,
-                              size: 16,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  title: const Text(
-                    'AI 推荐',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: AiCityRecommendDetailPage.navy,
-                    ),
-                  ),
-                  centerTitle: true,
-                ),
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-                    child: Column(
-                      children: <Widget>[
-                        _HeroCard(
-                          cityName: _item.cityName,
-                          tagline: p.tagline,
-                          matchPercent: _item.matchPercent,
-                          themes: p.themes.take(2).toList(),
-                          imageAsset: icon,
-                        ),
-                        const SizedBox(height: 14),
-                        _SectionCard(
-                          title: '推荐理由',
-                          titleIcon: Icons.auto_awesome,
-                          child: _ReasonText(spans: _item.reasonSpans),
-                        ),
-                        const SizedBox(height: 12),
-                        _SectionCard(
-                          title: '旅行概览',
-                          child: Column(
-                            children: <Widget>[
-                              _OverviewRow(
-                                icon: Icons.schedule_rounded,
-                                value: '${p.minDays}-${p.maxDays} 天',
-                                desc: '建议深度体验的游玩时长',
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        _SectionCard(
-                          title: '最佳季节',
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Text.rich(
-                                TextSpan(
-                                  style: const TextStyle(
-                                    fontSize: 22,
-                                    fontWeight: FontWeight.w800,
-                                    color: Color(0xFF1A1C1E),
-                                  ),
-                                  children: <InlineSpan>[
-                                    TextSpan(text: _seasonStartLabel(p.bestMonths)),
-                                    const TextSpan(
-                                      text: ' 至 ',
-                                      style: TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w500,
-                                        color: AiCityRecommendDetailPage.muted,
-                                      ),
-                                    ),
-                                    TextSpan(
-                                      text: _seasonEndLabel(p.bestMonths),
-                                      style: const TextStyle(fontSize: 18),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                p.seasonNote ?? '该时段气候与人流更友好，体验更舒适。',
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  height: 1.45,
-                                  color: AiCityRecommendDetailPage.muted,
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: <Widget>[
-                                  for (final String tag in (p.seasonTags.isEmpty
-                                      ? const <String>['气候适宜', '出行友好']
-                                      : p.seasonTags))
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 5,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: AiCityRecommendDetailPage.tagBg,
-                                        borderRadius: BorderRadius.circular(999),
-                                      ),
-                                      child: Text(
-                                        tag,
-                                        style: const TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                          color:
-                                              AiCityRecommendDetailPage.primary,
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
+            child: PageView.builder(
+              controller: _pageController,
+              itemCount: _items.length,
+              onPageChanged: (int i) {
+                setState(() => _index = i);
+              },
+              itemBuilder: (BuildContext context, int index) {
+                return _RecommendDetailScroll(
+                  item: _items[index],
+                  onBack: () => Navigator.of(context).maybePop(),
+                );
+              },
             ),
           ),
           SafeArea(
@@ -319,34 +208,23 @@ class _AiCityRecommendDetailPageState extends State<AiCityRecommendDetailPage> {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
               child: Row(
                 children: <Widget>[
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _swapping ? null : _swap,
-                      icon: _swapping
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.refresh_rounded),
-                      label: Text(_swapping ? '更换中…' : '换一个'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppTheme.accent,
-                        side: const BorderSide(
-                          color: AppTheme.accent,
-                        ),
-                        minimumSize: const Size.fromHeight(50),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(28),
-                        ),
-                      ),
-                    ),
+                  _NavArrowButton(
+                    icon: Icons.chevron_left_rounded,
+                    enabled: !_swapping && _index > 0,
+                    onPressed: _goPrev,
+                  ),
+                  const SizedBox(width: 8),
+                  _NavArrowButton(
+                    icon: Icons.chevron_right_rounded,
+                    enabled: !_swapping,
+                    loading: _swapping,
+                    onPressed: _goNext,
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    flex: 2,
                     child: FilledButton.icon(
-                      onPressed: (_saving || _added) ? null : _addToPlan,
+                      onPressed:
+                          (_saving || _currentAdded) ? null : _addToPlan,
                       icon: _saving
                           ? const SizedBox(
                               width: 18,
@@ -357,20 +235,20 @@ class _AiCityRecommendDetailPageState extends State<AiCityRecommendDetailPage> {
                               ),
                             )
                           : Icon(
-                              _added
+                              _currentAdded
                                   ? Icons.check_rounded
                                   : Icons.add_location_alt_outlined,
                             ),
                       label: Text(
                         _saving
                             ? '加入中…'
-                            : (_added ? '已添加' : '加入想去'),
+                            : (_currentAdded ? '已添加' : '加入想去'),
                       ),
                       style: FilledButton.styleFrom(
-                        backgroundColor: _added
+                        backgroundColor: _currentAdded
                             ? const Color(0xFF8A94A0)
                             : AppTheme.accent,
-                        disabledBackgroundColor: _added
+                        disabledBackgroundColor: _currentAdded
                             ? const Color(0xFFB0B8C0)
                             : null,
                         foregroundColor: Colors.white,
@@ -388,7 +266,210 @@ class _AiCityRecommendDetailPageState extends State<AiCityRecommendDetailPage> {
           ),
         ],
       ),
-    ),
+    );
+  }
+}
+
+class _NavArrowButton extends StatelessWidget {
+  const _NavArrowButton({
+    required this.icon,
+    required this.enabled,
+    required this.onPressed,
+    this.loading = false,
+  });
+
+  final IconData icon;
+  final bool enabled;
+  final VoidCallback onPressed;
+  final bool loading;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 50,
+      height: 50,
+      child: OutlinedButton(
+        onPressed: enabled ? onPressed : null,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppTheme.accent,
+          disabledForegroundColor: const Color(0xFFB0B8C0),
+          side: BorderSide(
+            color: enabled ? AppTheme.accent : const Color(0xFFD0D5DB),
+          ),
+          padding: EdgeInsets.zero,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(28),
+          ),
+        ),
+        child: loading
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : Icon(icon, size: 28),
+      ),
+    );
+  }
+}
+
+class _RecommendDetailScroll extends StatelessWidget {
+  const _RecommendDetailScroll({
+    required this.item,
+    required this.onBack,
+  });
+
+  final CityRecommendation item;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final RecommendCityProfile p = item.profile;
+    final String? icon = cityIconAssetPathForName(item.cityName);
+
+    return CustomScrollView(
+      slivers: <Widget>[
+        SliverAppBar(
+          pinned: true,
+          backgroundColor: AiCityRecommendDetailPage.pageBg,
+          surfaceTintColor: Colors.transparent,
+          leading: Padding(
+            padding: const EdgeInsets.only(left: 8),
+            child: Center(
+              child: Material(
+                color: Colors.white,
+                shape: const CircleBorder(),
+                elevation: 0.5,
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: onBack,
+                  child: const SizedBox(
+                    width: 40,
+                    height: 40,
+                    child: Icon(
+                      Icons.arrow_back_ios_new_rounded,
+                      size: 16,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          title: const Text(
+            'AI 推荐',
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              color: AiCityRecommendDetailPage.navy,
+            ),
+          ),
+          centerTitle: true,
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+            child: Column(
+              children: <Widget>[
+                _HeroCard(
+                  cityName: item.cityName,
+                  tagline: p.tagline,
+                  matchPercent: item.matchPercent,
+                  themes: p.themes.take(2).toList(),
+                  imageAsset: icon,
+                ),
+                const SizedBox(height: 14),
+                _SectionCard(
+                  title: '推荐理由',
+                  titleIcon: Icons.auto_awesome,
+                  child: _ReasonText(spans: item.reasonSpans),
+                ),
+                const SizedBox(height: 12),
+                _SectionCard(
+                  title: '旅行概览',
+                  child: Column(
+                    children: <Widget>[
+                      _OverviewRow(
+                        icon: Icons.schedule_rounded,
+                        value: '${p.minDays}-${p.maxDays} 天',
+                        desc: '建议深度体验的游玩时长',
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _SectionCard(
+                  title: '最佳季节',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text.rich(
+                        TextSpan(
+                          style: const TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF1A1C1E),
+                          ),
+                          children: <InlineSpan>[
+                            TextSpan(text: _seasonStartLabel(p.bestMonths)),
+                            const TextSpan(
+                              text: ' 至 ',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w500,
+                                color: AiCityRecommendDetailPage.muted,
+                              ),
+                            ),
+                            TextSpan(
+                              text: _seasonEndLabel(p.bestMonths),
+                              style: const TextStyle(fontSize: 18),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        p.seasonNote ?? '该时段气候与人流更友好，体验更舒适。',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          height: 1.45,
+                          color: AiCityRecommendDetailPage.muted,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: <Widget>[
+                          for (final String tag in (p.seasonTags.isEmpty
+                              ? const <String>['气候适宜', '出行友好']
+                              : p.seasonTags))
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AiCityRecommendDetailPage.tagBg,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                tag,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: AiCityRecommendDetailPage.primary,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 

@@ -1,4 +1,5 @@
 ﻿import 'dart:async';
+import 'dart:collection';
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
@@ -27,16 +28,14 @@ import '../utils/device_location.dart';
 import '../utils/home_onboarding_prefs.dart';
 import '../utils/viewed_recommended_prefs.dart';
 import '../widgets/app_dialogs.dart';
-import '../widgets/city_info_sheet.dart';
-import 'ai_city_recommend_page.dart';
-import 'ai_voice_add_city_page.dart';
 import '../widgets/city_lit_success_sheet.dart';
-import '../widgets/city_name_autocomplete_field.dart';
-import '../widgets/home_loading_skeleton.dart';
 import '../widgets/home_map_tools_rail.dart';
 import '../widgets/home_onboarding_overlay.dart';
 import '../widgets/wishlist_sheet.dart';
+import 'ai_city_recommend_page.dart';
+import 'ai_voice_add_city_page.dart';
 import 'city_detail_page.dart';
+import 'city_info_page.dart';
 import 'login_page.dart';
 import 'my_profile_page.dart';
 import 'travel_poster_page.dart';
@@ -112,11 +111,8 @@ class _HomeMapPageState extends State<HomeMapPage>
   bool _footprintTabBuilt = false;
   bool _wishlistTabBuilt = false;
   bool _profileTabBuilt = false;
-  /// 专注模式：隐藏底部旅行总览 + AI 推荐，只留导航栏。
-  bool _focusMode = false;
-  /// 首页首次进入的骨架屏（地理数据 + 地点同步就绪后淡出）。
-  bool _showHomeSkeleton = true;
-  bool _homeSkeletonMounted = true;
+  /// 专注模式：隐藏底部旅行总览 + AI 推荐，只留导航栏。默认开启。
+  bool _focusMode = true;
   List<String> _cityNameOptions = <String>[];
   final AuthService _auth = AuthService.instance;
   final LocationService _locations = LocationService.instance;
@@ -132,6 +128,23 @@ class _HomeMapPageState extends State<HomeMapPage>
   };
 
   List<TravelCity> get _visitedCities => _locations.displayVisited;
+
+  /// 地图搜索联想：已点亮优先，再补行政区名。
+  List<String> get _mapSearchSuggestions {
+    final LinkedHashSet<String> names = LinkedHashSet<String>();
+    for (final TravelCity city in _visitedCities) {
+      final String n = city.name.trim();
+      if (n.isNotEmpty) {
+        names.add(n);
+      }
+    }
+    for (final String n in _cityNameOptions) {
+      if (n.trim().isNotEmpty) {
+        names.add(n.trim());
+      }
+    }
+    return names.toList(growable: false);
+  }
 
   Set<String> get _wishlistCityNames => _locations.wishlistNames;
 
@@ -185,63 +198,29 @@ class _HomeMapPageState extends State<HomeMapPage>
     _initOnboarding();
     _loadViewedRecommended();
     HomeOnboardingPrefs.replayTicket.addListener(_onOnboardingReplay);
-    unawaited(_bootstrapHomeSkeleton());
-  }
-
-  /// 等会话/地点就绪后收起骨架；地理数据后台加载，不阻塞收起。
-  Future<void> _bootstrapHomeSkeleton() async {
-    final Stopwatch sw = Stopwatch()..start();
-    // 地理数据很大，只后台加载；骨架只等登录与地点同步（带硬超时）。
     unawaited(_loadChinaGeoJson());
-    try {
-      await _awaitInitialLocations().timeout(
-        const Duration(seconds: 2),
-      );
-    } catch (_) {
-      // 超时或异常也继续收起，避免一直转骨架
-    }
-    const int minMs = 400;
-    final int remain = minMs - sw.elapsedMilliseconds;
-    if (remain > 0) {
-      await Future<void>.delayed(Duration(milliseconds: remain));
-    }
-    if (!mounted) {
-      return;
-    }
-    setState(() {
-      _showHomeSkeleton = false;
-    });
-  }
-
-  /// 等待登录态恢复后的地点同步；游客或超时则放行。
-  Future<void> _awaitInitialLocations() async {
-    final DateTime deadline =
-        DateTime.now().add(const Duration(seconds: 2));
-    // 热重载后 sessionReady 可能被重置，已登录也视为可放行
-    while (!_auth.sessionReady &&
-        !_auth.isLoggedIn &&
-        DateTime.now().isBefore(deadline)) {
-      await Future<void>.delayed(const Duration(milliseconds: 40));
-    }
-    if (!_auth.isLoggedIn) {
-      return;
-    }
-    // restore 与 refresh 之间可能有空档，稍等 loading 拉起
-    if (!_locations.loading) {
-      await Future<void>.delayed(const Duration(milliseconds: 120));
-    }
-    while (_locations.loading && DateTime.now().isBefore(deadline)) {
-      await Future<void>.delayed(const Duration(milliseconds: 40));
-    }
   }
 
   void _onOnboardingReplay() {
     if (!mounted) {
       return;
     }
+    // 先切回地图并退出专注，让底部总览参与布局，再弹出指引。
     setState(() {
-      _showOnboarding = true;
+      _homeTabIndex = 0;
+      _focusMode = false;
+      _showOnboarding = false;
       _onboardingResolved = true;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _homeTabIndex = 0;
+        _focusMode = false;
+        _showOnboarding = true;
+      });
     });
   }
 
@@ -260,6 +239,10 @@ class _HomeMapPageState extends State<HomeMapPage>
     setState(() {
       _showOnboarding = !seen;
       _onboardingResolved = true;
+      if (!seen) {
+        _homeTabIndex = 0;
+        _focusMode = false;
+      }
     });
     if (seen) {
       unawaited(_maybeAutoLightCurrentCity());
@@ -271,6 +254,7 @@ class _HomeMapPageState extends State<HomeMapPage>
     if (mounted) {
       setState(() {
         _showOnboarding = false;
+        _focusMode = true;
       });
       unawaited(_maybeAutoLightCurrentCity());
     }
@@ -408,17 +392,19 @@ class _HomeMapPageState extends State<HomeMapPage>
                     : const SizedBox.shrink(),
                 _wishlistTabBuilt
                     ? _HomeTabScaffold(
-                        color: Colors.white,
+                        color: const Color(0xFFF2F4F7),
                         bottomInset: tabBottomInset,
                         child: WishlistSheet(
                           embedded: true,
                           cityNameOptions: _cityNameOptions,
                           onFocusCity: (TravelCity city) {
-                            unawaited(_selectHomeTab(0));
-                            _onRecommendedCityTap(city);
+                            unawaited(_showCityBottomSheet(city));
                           },
                           onRemoveCity: _removeFromWishlist,
                           onAddCity: _addWishlistCityByName,
+                          onAiRecommend: () {
+                            unawaited(_openAiCityRecommend());
+                          },
                         ),
                       )
                     : const SizedBox.shrink(),
@@ -438,7 +424,7 @@ class _HomeMapPageState extends State<HomeMapPage>
             bottom: 0,
             child: _HomeBottomDock(
               visitedCities: displayVisitedCities,
-              showOverview: onMapTab && !_focusMode,
+              showOverview: onMapTab && (!_focusMode || _showOnboarding),
               selectedTabIndex: _homeTabIndex,
               onFeaturedCityTap: _openCityDetail,
               onMapTap: () => unawaited(_selectHomeTab(0)),
@@ -449,30 +435,9 @@ class _HomeMapPageState extends State<HomeMapPage>
               onAiRecommendTap: _openAiCityRecommend,
             ),
           ),
-          if (_showOnboarding && !_showHomeSkeleton && onMapTab)
+          if (_showOnboarding && onMapTab)
             Positioned.fill(
               child: HomeOnboardingOverlay(onDismiss: _dismissOnboarding),
-            ),
-          if (_homeSkeletonMounted)
-            Positioned.fill(
-              child: IgnorePointer(
-                ignoring: !_showHomeSkeleton,
-                child: AnimatedOpacity(
-                  opacity: _showHomeSkeleton ? 1 : 0,
-                  duration: const Duration(milliseconds: 320),
-                  curve: Curves.easeOutCubic,
-                  onEnd: () {
-                    if (!_showHomeSkeleton &&
-                        _homeSkeletonMounted &&
-                        mounted) {
-                      setState(() {
-                        _homeSkeletonMounted = false;
-                      });
-                    }
-                  },
-                  child: const HomeLoadingSkeleton(),
-                ),
-              ),
             ),
         ],
       ),
@@ -519,17 +484,20 @@ class _HomeMapPageState extends State<HomeMapPage>
                   },
           ),
         ),
-        const Positioned(
+        Positioned(
           top: 0,
           left: 0,
           right: 0,
-          child: _HomeBrandHeader(),
+          child: _HomeBrandHeader(
+            cityNames: _mapSearchSuggestions,
+            onSearchSubmitted: _onMapPlaceSearch,
+          ),
         ),
         if (isGuestPreview)
           Positioned(
             left: 16,
             right: 16,
-            top: MediaQuery.paddingOf(context).top + 64,
+            top: MediaQuery.paddingOf(context).top + 118,
             child: _GuestSyncBanner(
               syncing: _syncing,
               onSync: _openLogin,
@@ -547,9 +515,6 @@ class _HomeMapPageState extends State<HomeMapPage>
               onToggleFocus: () => setState(() => _focusMode = !_focusMode),
               onResetView: _resetMapView,
               onFocusMyLocation: _focusOnMyLocation,
-              onSimulateLightAtMapCenter: useAmapWebView
-                  ? () => unawaited(_simulateLightAtMapCenter())
-                  : null,
             ),
           ),
         ),
@@ -667,7 +632,7 @@ class _HomeMapPageState extends State<HomeMapPage>
     final String? mode = await AppDialogs.sheet<String>(
       context,
       title: '添加旅行记录',
-      subtitle: '说一句，点亮一座城市；也可以手动填写',
+      subtitle: '说一句，点亮一座城市',
       icon: Icons.add_location_alt_outlined,
       edgeToEdge: true,
       child: Column(
@@ -678,13 +643,6 @@ class _HomeMapPageState extends State<HomeMapPage>
             title: '说一句添加',
             subtitle: '例如：去年国庆我和朋友去了成都，玩了4天',
             onTap: () => Navigator.pop(context, 'voice'),
-          ),
-          const SizedBox(height: 10),
-          _AddModeTile(
-            icon: Icons.keyboard_alt_outlined,
-            title: '手动填写',
-            subtitle: '搜索城市名后直接点亮',
-            onTap: () => Navigator.pop(context, 'manual'),
           ),
           const SizedBox(height: 10),
           _AddModeTile(
@@ -706,9 +664,7 @@ class _HomeMapPageState extends State<HomeMapPage>
     }
     if (mode == 'text') {
       await _openAiVoiceAddCity(textOnly: true);
-      return;
     }
-    await _showManualAddCityDialog();
   }
 
   Future<void> _openAiVoiceAddCity({required bool textOnly}) async {
@@ -742,94 +698,6 @@ class _HomeMapPageState extends State<HomeMapPage>
     }
     _onRecommendedCityTap(lit);
     await _presentLitSuccess(lit, messagePrefix: '语音点亮');
-  }
-
-  Future<void> _showManualAddCityDialog() async {
-    final TextEditingController cityCtrl = TextEditingController();
-    final GlobalKey<FormState> formKey = GlobalKey<FormState>();
-
-    await AppDialogs.dialog<void>(
-      context,
-      title: '添加去过城市',
-      content: Form(
-        key: formKey,
-        child: CityNameAutocompleteField(
-          controller: cityCtrl,
-          cityNames: _cityNameOptions,
-          validator: (String? value) {
-            if (value == null || value.trim().isEmpty) {
-              return '请输入或选择城市或县名';
-            }
-            return null;
-          },
-        ),
-      ),
-      actions: <Widget>[
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          style: AppDialogs.cancelButtonStyle,
-          child: const Text('取消'),
-        ),
-        FilledButton(
-          onPressed: () async {
-            if (formKey.currentState?.validate() != true) {
-              return;
-            }
-            final String cityName = cityCtrl.text.trim();
-            if (cityName.isEmpty) {
-              return;
-            }
-            Navigator.of(context).pop();
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (!mounted) {
-                return;
-              }
-              _startAddMemoryByCityName(cityName);
-            });
-          },
-          style: AppDialogs.primaryButtonStyle,
-          child: const Text('添加'),
-        ),
-      ],
-    );
-  }
-
-  Future<void> _startAddMemoryByCityName(String cityName) async {
-    if (!await AuthGate.requireLogin(context)) {
-      return;
-    }
-    if (_chinaGeoPolygons.isEmpty) {
-      await _loadChinaGeoJson();
-    }
-    final _AdminMatchResult? matched = _resolveAdminPlace(cityName);
-    if (matched == null) {
-      AppDialogs.tip(
-        context,
-        '未找到「$cityName」。请输入地级市或县名',
-      );
-      return;
-    }
-    TravelCity city = TravelCity(
-      name: matched.displayCityName,
-      coordinate: matched.displayCenter,
-      days: 0,
-      photos: 0,
-      adcodePrefix: matched.adcodePrefix,
-    );
-    try {
-      city = await _locations.ensureVisited(city);
-    } on LocationException catch (e) {
-      if (!mounted) {
-        return;
-      }
-      AppDialogs.tip(context, e.message);
-      return;
-    }
-    _onRecommendedCityTap(city);
-    if (!mounted) {
-      return;
-    }
-    await _presentLitSuccess(city);
   }
 
   /// 本地 GeoJSON / 兜底表解析行政区。
@@ -1081,6 +949,80 @@ class _HomeMapPageState extends State<HomeMapPage>
     unawaited(ViewedRecommendedPrefs.markViewed(city.name));
   }
 
+  Future<void> _onMapPlaceSearch(String raw) async {
+    final String query = raw.trim();
+    if (query.isEmpty) {
+      return;
+    }
+    FocusManager.instance.primaryFocus?.unfocus();
+
+    TravelCity? hit;
+    for (final TravelCity city in _visitedCities) {
+      if (_nameLooseMatch(city.name, query) || city.name.contains(query)) {
+        hit = city;
+        break;
+      }
+    }
+    if (hit == null) {
+      if (_chinaGeoPolygons.isEmpty) {
+        await _loadChinaGeoJson();
+      }
+      final _AdminMatchResult? matched = _resolveAdminPlace(query);
+      if (matched == null) {
+        if (!mounted) {
+          return;
+        }
+        AppDialogs.tip(context, '未找到「$query」');
+        return;
+      }
+      hit = TravelCity(
+        name: matched.displayCityName,
+        coordinate: matched.displayCenter,
+        days: 0,
+        photos: 0,
+        adcodePrefix: matched.adcodePrefix,
+      );
+      final TravelCity? visited = _findVisitedCity(hit);
+      if (visited != null) {
+        hit = visited;
+      }
+    }
+
+    await _highlightCityOnMap(hit);
+  }
+
+  /// 聚焦城市并高亮地图上方主图标记（不切换取消选中）。
+  Future<void> _highlightCityOnMap(TravelCity city) async {
+    TravelCity selected = _findVisitedCity(city) ?? city;
+    setState(() => _selectedVisitedCity = selected);
+
+    final double targetZoom = _mapCamera.zoom < 6.2 ? 6.8 : _mapCamera.zoom;
+    await _mapCamera.move(selected.coordinate, targetZoom);
+    if (!mounted) {
+      return;
+    }
+    setState(() => _currentZoom = targetZoom);
+
+    if (selected.isPersisted &&
+        (selected.companions.isEmpty ||
+            selected.photoItems.isEmpty ||
+            selected.visitStartDate == null)) {
+      try {
+        selected = await _locations.fetchDetail(selected.id!);
+        if (!mounted) {
+          return;
+        }
+        if (_selectedVisitedCity != null &&
+            (_selectedVisitedCity!.id == selected.id ||
+                _nameLooseMatch(_selectedVisitedCity!.name, selected.name))) {
+          setState(() => _selectedVisitedCity = selected);
+        }
+      } catch (_) {
+        // 详情失败仍保留列表摘要高亮
+      }
+    }
+  }
+
   Future<void> _openAiCityRecommend() async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
@@ -1156,7 +1098,12 @@ class _HomeMapPageState extends State<HomeMapPage>
   }
 
   void _resetMapView() {
-    _mapCamera.resetView();
+    unawaited(
+      _mapCamera.move(
+        HomeMapCameraController.initialCenter,
+        HomeMapCameraController.initialZoom,
+      ),
+    );
     setState(() {
       _currentZoom = HomeMapCameraController.initialZoom;
       _focusedProvincePrefix = null;
@@ -1650,7 +1597,7 @@ class _HomeMapPageState extends State<HomeMapPage>
     final TravelCity? visitedRecord = _findVisitedCity(city);
     final bool isVisited = visitedRecord != null;
     final TravelCity displayCity = visitedRecord ?? city;
-    await CityInfoSheet.show(
+    await CityInfoPage.open(
       context,
       city: displayCity,
       isVisited: isVisited,
@@ -1666,7 +1613,26 @@ class _HomeMapPageState extends State<HomeMapPage>
         await _openCityDetailToCreateMemory(city);
       },
       onWishlist: () async {
-        await _toggleWishlist(city);
+        final bool wasInList = _wishlistCityNames.contains(city.name);
+        if (!await AuthGate.requireLogin(this.context)) {
+          return false;
+        }
+        try {
+          await _locations.toggleWishlist(city);
+          if (!mounted) {
+            return false;
+          }
+          AppDialogs.tip(
+            this.context,
+            wasInList ? '已移出想去' : '已加入想去',
+          );
+          return true;
+        } on LocationException catch (e) {
+          if (mounted) {
+            AppDialogs.tip(this.context, e.message);
+          }
+          return false;
+        }
       },
     );
   }
@@ -1779,33 +1745,6 @@ class _HomeMapPageState extends State<HomeMapPage>
       _autoLightChecked = true;
     } finally {
       _autoLightInFlight = false;
-    }
-  }
-
-  /// Windows 调试：长按定位按钮，按当前地图中心城市点亮并弹窗。
-  Future<void> _simulateLightAtMapCenter() async {
-    if (!await AuthGate.requireLogin(context)) {
-      return;
-    }
-    if (_chinaGeoPolygons.isEmpty) {
-      await _loadChinaGeoJson();
-    }
-    if (!mounted) {
-      return;
-    }
-    // 缩放过小会匹配不到城市，临时用市级缩放解析
-    final LatLng point = _mapCamera.center;
-    try {
-      await _lightCityAtPoint(
-        point,
-        skipIfAlreadyLit: false,
-        messagePrefix: '（地图中心模拟）',
-      );
-    } on LocationException catch (e) {
-      if (!mounted) {
-        return;
-      }
-      AppDialogs.tip(context, e.message);
     }
   }
 
@@ -2138,12 +2077,12 @@ class _HomeOverviewPanel extends StatelessWidget {
                       width: 36,
                       height: 36,
                       decoration: BoxDecoration(
-                        color: AppTheme.surfaceMuted,
+                        color: AppTheme.accent.withValues(alpha: 0.18),
                         borderRadius: BorderRadius.circular(11),
                       ),
                       child: const Icon(
                         Icons.auto_awesome,
-                        color: AppTheme.primary,
+                        color: AppTheme.accent,
                         size: 18,
                       ),
                     ),
@@ -2639,58 +2578,187 @@ class _HomeBottomNavItem extends StatelessWidget {
 }
 
 class _HomeBrandHeader extends StatelessWidget {
-  const _HomeBrandHeader();
+  const _HomeBrandHeader({
+    required this.cityNames,
+    required this.onSearchSubmitted,
+  });
+
+  final List<String> cityNames;
+  final ValueChanged<String> onSearchSubmitted;
 
   @override
   Widget build(BuildContext context) {
     final double topInset = MediaQuery.paddingOf(context).top;
 
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-        child: Container(
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.72),
-            border: Border(
-              bottom: BorderSide(
-                color: Colors.white.withValues(alpha: 0.35),
+    return Material(
+      color: Colors.transparent,
+      child: ClipRect(
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+          child: Container(
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.72),
+              border: Border(
+                bottom: BorderSide(
+                  color: Colors.white.withValues(alpha: 0.35),
+                ),
               ),
             ),
-          ),
-          padding: EdgeInsets.fromLTRB(16, topInset + 10, 16, 12),
-          child: Row(
-            children: <Widget>[
-              ClipOval(
-                child: Image.asset(
-                  'assets/app_icon.png',
-                  width: 36,
-                  height: 36,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => Container(
-                    width: 36,
-                    height: 36,
-                    color: AppTheme.primary,
-                    alignment: Alignment.center,
-                    child: const Icon(
-                      Icons.map_rounded,
-                      size: 20,
-                      color: Colors.white,
+            padding: EdgeInsets.fromLTRB(16, topInset + 10, 16, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    ClipOval(
+                      child: Image.asset(
+                        'assets/app_icon.png',
+                        width: 36,
+                        height: 36,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => Container(
+                          width: 36,
+                          height: 36,
+                          color: AppTheme.primary,
+                          alignment: Alignment.center,
+                          child: const Icon(
+                            Icons.map_rounded,
+                            size: 20,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: 8),
+                    const Text(
+                      '自游记',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        height: 1.1,
+                        letterSpacing: 0.5,
+                        color: AppTheme.primary,
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(width: 8),
-              const Text(
-                '自游记',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  height: 1.1,
-                  letterSpacing: 0.5,
-                  color: AppTheme.primary,
+                const SizedBox(height: 12),
+                Autocomplete<String>(
+                  optionsBuilder: (TextEditingValue value) {
+                    final String query = value.text.trim();
+                    if (query.isEmpty) {
+                      return const Iterable<String>.empty();
+                    }
+                    final String q = query.toLowerCase();
+                    return cityNames.where((String name) {
+                      final String n = name.toLowerCase();
+                      return n.contains(q) || n.startsWith(q);
+                    }).take(12);
+                  },
+                  onSelected: onSearchSubmitted,
+                  fieldViewBuilder: (
+                    BuildContext context,
+                    TextEditingController fieldController,
+                    FocusNode fieldFocusNode,
+                    VoidCallback onFieldSubmitted,
+                  ) {
+                    return TextField(
+                      controller: fieldController,
+                      focusNode: fieldFocusNode,
+                      textInputAction: TextInputAction.search,
+                      onSubmitted: (String v) => onSearchSubmitted(v),
+                      style: const TextStyle(
+                        fontSize: 14,
+                        color: AppTheme.title,
+                      ),
+                      decoration: InputDecoration(
+                        hintText: '搜索地图上的城市 / 县名',
+                        hintStyle: TextStyle(
+                          fontSize: 14,
+                          color: Colors.grey.shade500,
+                        ),
+                        prefixIcon: Icon(
+                          Icons.search_rounded,
+                          color: Colors.grey.shade500,
+                        ),
+                        filled: true,
+                        fillColor: Colors.white.withValues(alpha: 0.92),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide:
+                              const BorderSide(color: Color(0xFFE8EAED)),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide:
+                              const BorderSide(color: Color(0xFFE8EAED)),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: const BorderSide(
+                            color: AppTheme.accent,
+                            width: 1.4,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                  optionsViewBuilder: (
+                    BuildContext context,
+                    AutocompleteOnSelected<String> onSelected,
+                    Iterable<String> options,
+                  ) {
+                    final List<String> list = options.toList();
+                    if (list.isEmpty) {
+                      return const SizedBox.shrink();
+                    }
+                    return Align(
+                      alignment: Alignment.topLeft,
+                      child: Material(
+                        elevation: 6,
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            maxHeight: 240,
+                            minWidth: 280,
+                          ),
+                          child: ListView.separated(
+                            padding: EdgeInsets.zero,
+                            shrinkWrap: true,
+                            itemCount: list.length,
+                            separatorBuilder: (_, __) =>
+                                const Divider(height: 1),
+                            itemBuilder: (BuildContext context, int index) {
+                              final String name = list[index];
+                              return ListTile(
+                                dense: true,
+                                leading: const Icon(
+                                  Icons.location_on_outlined,
+                                  size: 20,
+                                  color: AppTheme.accent,
+                                ),
+                                title: Text(
+                                  name,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                onTap: () => onSelected(name),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    );
+                  },
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -3008,7 +3076,7 @@ class _GuestSyncBanner extends StatelessWidget {
                 fontWeight: FontWeight.w800,
               ),
             ),
-            child: Text(syncing ? '请稍候…' : '登录 >'),
+            child: Text(syncing ? '请稍候…' : '登录'),
           ),
         ],
       ),
@@ -3051,56 +3119,68 @@ class _AddModeTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: AppTheme.surfaceMuted,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        onTap: onTap,
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
         borderRadius: BorderRadius.circular(14),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
-          child: Row(
-            children: <Widget>[
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppTheme.border),
+        boxShadow: const <BoxShadow>[
+          BoxShadow(
+            color: Color(0x14000000),
+            blurRadius: 18,
+            offset: Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+            child: Row(
+              children: <Widget>[
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: AppTheme.primarySoft,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(icon, color: AppTheme.accent),
                 ),
-                child: Icon(icon, color: AppTheme.primary),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.title,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.title,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      subtitle,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        height: 1.35,
-                        color: AppTheme.subtitle,
+                      const SizedBox(height: 4),
+                      Text(
+                        subtitle,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          height: 1.35,
+                          color: AppTheme.subtitle,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              const Icon(
-                Icons.chevron_right_rounded,
-                color: AppTheme.subtitle,
-              ),
-            ],
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: AppTheme.subtitle,
+                ),
+              ],
+            ),
           ),
         ),
       ),

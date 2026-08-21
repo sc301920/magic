@@ -1,17 +1,21 @@
 import 'dart:async';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:latlong2/latlong.dart' show LatLng;
 
 import '../config/api_config.dart';
 import '../data/city_icon_assets.dart';
 import '../models/travel_city.dart';
+import '../services/amap_city_guide_service.dart';
 import '../services/auth_service.dart';
 import '../services/location_service.dart';
 import '../services/subscription_service.dart';
 import '../utils/auth_gate.dart';
 import '../utils/companion_history_prefs.dart';
+import '../utils/photo_upload_prepare.dart';
 import '../utils/subscription_quota_dialogs.dart';
 import '../widgets/app_dialogs.dart';
 import '../widgets/companion_picker_sheet.dart';
@@ -84,6 +88,12 @@ class _CityDetailPageState extends State<CityDetailPage> {
   final FocusNode _thoughtFocusNode = FocusNode();
   bool _saving = false;
   bool _uploadingPhoto = false;
+  /// 0~1：准备阶段占前 30%，上传占后 70%。
+  double _uploadProgress = 0;
+  String _uploadStatusText = '';
+  String? _uploadError;
+  Uint8List? _uploadPreviewBytes;
+  XFile? _pendingUploadFile;
   bool _momentsEditing = false;
   /// 从地图「添加游记」进入时尚未点亮；首次保存成功后标记，返回时交给首页弹成功窗。
   late final bool _startedAsDraft;
@@ -366,24 +376,8 @@ class _CityDetailPageState extends State<CityDetailPage> {
                                 ],
                               ),
                             ),
-                            Icon(
-                              Icons.chevron_right_rounded,
-                              color: Colors.grey.shade400,
-                            ),
                           ],
                         ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  TextButton(
-                    onPressed: () => Navigator.pop(ctx),
-                    child: const Text(
-                      '取消',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.subtitle,
                       ),
                     ),
                   ),
@@ -693,7 +687,9 @@ class _CityDetailPageState extends State<CityDetailPage> {
   Future<void> _replacePhoto(LocationPhoto photo) async {
     final XFile? picked = await _imagePicker.pickImage(
       source: ImageSource.gallery,
-      imageQuality: 88,
+      maxWidth: 4096,
+      maxHeight: 4096,
+      imageQuality: 92,
     );
     if (picked == null) {
       return;
@@ -702,20 +698,55 @@ class _CityDetailPageState extends State<CityDetailPage> {
     if (!saved || _city.id == null || !mounted) {
       return;
     }
+    _pendingUploadFile = picked;
     setState(() {
       _uploadingPhoto = true;
+      _uploadProgress = 0;
+      _uploadStatusText = '处理图片…';
+      _uploadError = null;
     });
     try {
-      final List<int> bytes = await picked.readAsBytes();
-      final String mime =
-          picked.mimeType ?? _guessImageMimeType(picked.name);
+      final List<int> raw = await picked.readAsBytes();
+      if (mounted) {
+        setState(() => _uploadPreviewBytes = Uint8List.fromList(raw));
+      }
+      final PreparedPhotoUpload prepared = await PhotoUploadPrepare.prepare(
+        sourceBytes: raw,
+        filename: picked.name,
+        mimeType: picked.mimeType ?? _guessImageMimeType(picked.name),
+        onProgress: (double p) {
+          if (!mounted) {
+            return;
+          }
+          setState(() {
+            _uploadProgress = p * 0.3;
+            _uploadStatusText = preparedLabel(p);
+          });
+        },
+      );
       // 先删后传，避免额度已满时无法替换
       await _locations.deletePhoto(_city.id!, photo.id);
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _uploadStatusText = '上传中…';
+        _uploadProgress = 0.3;
+      });
       final TravelCity updated = await _locations.uploadPhoto(
         _city.id!,
-        filename: picked.name,
-        bytes: bytes,
-        mimeType: mime,
+        filename: prepared.filename,
+        bytes: prepared.bytes,
+        mimeType: prepared.mimeType,
+        onSendProgress: (double p) {
+          if (!mounted) {
+            return;
+          }
+          setState(() {
+            _uploadProgress = 0.3 + p * 0.7;
+            _uploadStatusText = '上传中… ${(_uploadProgress * 100).round()}%';
+          });
+        },
       );
       if (!mounted) {
         return;
@@ -723,18 +754,36 @@ class _CityDetailPageState extends State<CityDetailPage> {
       setState(() {
         _city = updated;
         _applyCityFields(_city);
+        _clearUploadUi();
       });
-      AppDialogs.tip(context, '照片已更换');
+      AppDialogs.tip(
+        context,
+        prepared.compressed ? '照片已压缩并更换' : '照片已更换',
+      );
+    } on PhotoPrepareException catch (e) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _uploadingPhoto = false;
+        _uploadError = e.message;
+        _uploadStatusText = '处理失败';
+      });
+      AppDialogs.tip(context, e.message);
     } on LocationException catch (e) {
       if (!mounted) {
         return;
       }
+      setState(() {
+        _uploadingPhoto = false;
+        _uploadError = e.message;
+        _uploadStatusText = '上传失败';
+      });
       if (e.isQuotaExceeded) {
         await SubscriptionQuotaDialogs.showPhotoLimitExceeded(context);
       } else {
         AppDialogs.tip(context, e.message);
       }
-      // 删除成功但上传失败时刷新详情，避免本地与云端不一致
       try {
         if (_city.id != null) {
           final TravelCity refreshed = await _locations.fetchDetail(_city.id!);
@@ -746,12 +795,113 @@ class _CityDetailPageState extends State<CityDetailPage> {
           }
         }
       } catch (_) {}
-    } finally {
-      if (mounted) {
-        setState(() {
-          _uploadingPhoto = false;
-        });
+    } catch (e) {
+      if (!mounted) {
+        return;
       }
+      setState(() {
+        _uploadingPhoto = false;
+        _uploadError = '上传异常，请重试';
+        _uploadStatusText = '上传失败';
+      });
+      AppDialogs.tip(context, '上传异常：$e');
+    }
+  }
+
+  void _clearUploadUi() {
+    _uploadingPhoto = false;
+    _uploadProgress = 0;
+    _uploadStatusText = '';
+    _uploadError = null;
+    _uploadPreviewBytes = null;
+    _pendingUploadFile = null;
+  }
+
+  Future<void> _retryPendingUpload() async {
+    final XFile? pending = _pendingUploadFile;
+    if (pending == null || _city.id == null) {
+      return;
+    }
+    setState(() {
+      _uploadingPhoto = true;
+      _uploadProgress = 0;
+      _uploadStatusText = '重新上传…';
+      _uploadError = null;
+    });
+    try {
+      final List<int> raw = await pending.readAsBytes();
+      final PreparedPhotoUpload prepared = await PhotoUploadPrepare.prepare(
+        sourceBytes: raw,
+        filename: pending.name,
+        mimeType: pending.mimeType ?? _guessImageMimeType(pending.name),
+        onProgress: (double p) {
+          if (!mounted) {
+            return;
+          }
+          setState(() {
+            _uploadProgress = p * 0.3;
+            _uploadStatusText = '压缩大图… ${(p * 100).round()}%';
+          });
+        },
+      );
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _uploadStatusText = '上传中…';
+        _uploadProgress = 0.3;
+      });
+      final TravelCity updated = await _locations.uploadPhoto(
+        _city.id!,
+        filename: prepared.filename,
+        bytes: prepared.bytes,
+        mimeType: prepared.mimeType,
+        onSendProgress: (double p) {
+          if (!mounted) {
+            return;
+          }
+          setState(() {
+            _uploadProgress = 0.3 + p * 0.7;
+            _uploadStatusText = '上传中… ${(_uploadProgress * 100).round()}%';
+          });
+        },
+      );
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _city = updated;
+        _applyCityFields(_city);
+        _clearUploadUi();
+      });
+      AppDialogs.tip(context, '上传成功');
+    } on PhotoPrepareException catch (e) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _uploadingPhoto = false;
+        _uploadError = e.message;
+      });
+      AppDialogs.tip(context, e.message);
+    } on LocationException catch (e) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _uploadingPhoto = false;
+        _uploadError = e.message;
+      });
+      AppDialogs.tip(context, e.message);
+    } catch (e) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _uploadingPhoto = false;
+        _uploadError = '上传异常，请重试';
+      });
+      AppDialogs.tip(context, '上传异常：$e');
     }
   }
 
@@ -815,7 +965,9 @@ class _CityDetailPageState extends State<CityDetailPage> {
     }
     final XFile? picked = await _imagePicker.pickImage(
       source: ImageSource.gallery,
-      imageQuality: 88,
+      maxWidth: 4096,
+      maxHeight: 4096,
+      imageQuality: 92,
     );
     if (picked == null) {
       return;
@@ -824,16 +976,54 @@ class _CityDetailPageState extends State<CityDetailPage> {
     if (!saved || _city.id == null || !mounted) {
       return;
     }
+    _pendingUploadFile = picked;
     setState(() {
       _uploadingPhoto = true;
+      _uploadProgress = 0;
+      _uploadStatusText = '处理图片…';
+      _uploadError = null;
     });
     try {
-      final List<int> bytes = await picked.readAsBytes();
+      final List<int> raw = await picked.readAsBytes();
+      if (mounted) {
+        setState(() => _uploadPreviewBytes = Uint8List.fromList(raw));
+      }
+      final PreparedPhotoUpload prepared = await PhotoUploadPrepare.prepare(
+        sourceBytes: raw,
+        filename: picked.name,
+        mimeType: picked.mimeType ?? _guessImageMimeType(picked.name),
+        onProgress: (double p) {
+          if (!mounted) {
+            return;
+          }
+          setState(() {
+            _uploadProgress = p * 0.3;
+            _uploadStatusText = preparedLabel(p);
+          });
+        },
+      );
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _uploadStatusText = '上传中… 0%';
+        _uploadProgress = 0.3;
+      });
       final TravelCity updated = await _locations.uploadPhoto(
         _city.id!,
-        filename: picked.name,
-        bytes: bytes,
-        mimeType: picked.mimeType ?? _guessImageMimeType(picked.name),
+        filename: prepared.filename,
+        bytes: prepared.bytes,
+        mimeType: prepared.mimeType,
+        onSendProgress: (double p) {
+          if (!mounted) {
+            return;
+          }
+          setState(() {
+            _uploadProgress = 0.3 + p * 0.7;
+            _uploadStatusText =
+                '上传中… ${(_uploadProgress * 100).round()}%';
+          });
+        },
       );
       if (!mounted) {
         return;
@@ -841,6 +1031,7 @@ class _CityDetailPageState extends State<CityDetailPage> {
       setState(() {
         _city = updated;
         _applyCityFields(_city);
+        _clearUploadUi();
       });
       final LocationPhoto? latest = updated.photoItems.isEmpty
           ? null
@@ -853,24 +1044,55 @@ class _CityDetailPageState extends State<CityDetailPage> {
           AppDialogs.tip(context, '照片未通过审核，点击可申请人工复审');
         } else if (latest.isPending) {
           AppDialogs.tip(context, '照片审核中，通过后将自动展示');
+        } else if (prepared.compressed) {
+          AppDialogs.tip(context, '大图已自动压缩并上传');
         }
       }
+    } on PhotoPrepareException catch (e) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _uploadingPhoto = false;
+        _uploadError = e.message;
+        _uploadStatusText = '处理失败';
+      });
+      AppDialogs.tip(context, e.message);
     } on LocationException catch (e) {
       if (!mounted) {
         return;
       }
+      setState(() {
+        _uploadingPhoto = false;
+        _uploadError = e.message;
+        _uploadStatusText = '上传失败';
+      });
       if (e.isQuotaExceeded) {
         await SubscriptionQuotaDialogs.showPhotoLimitExceeded(context);
       } else {
         AppDialogs.tip(context, e.message);
       }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _uploadingPhoto = false;
-        });
+    } catch (e) {
+      if (!mounted) {
+        return;
       }
+      setState(() {
+        _uploadingPhoto = false;
+        _uploadError = '上传异常，请重试';
+        _uploadStatusText = '上传失败';
+      });
+      AppDialogs.tip(context, '上传异常：$e');
     }
+  }
+
+  String preparedLabel(double p) {
+    if (p < 0.4) {
+      return '读取图片…';
+    }
+    if (p < 0.85) {
+      return '压缩大图… ${(p * 100).round()}%';
+    }
+    return '即将上传…';
   }
 
   String _guessImageMimeType(String filename) {
@@ -889,31 +1111,15 @@ class _CityDetailPageState extends State<CityDetailPage> {
 
   static const double _heroCardOverlap = 36;
 
-  LocationPhoto? get _coverPhoto {
-    for (final LocationPhoto photo in _city.photoItems) {
-      if (photo.isCover && photo.url.isNotEmpty && !photo.isBlocked) {
-        return photo;
-      }
-    }
-    for (final LocationPhoto photo in _city.photoItems) {
-      if (photo.url.isNotEmpty && !photo.isBlocked) {
-        return photo;
-      }
-    }
-    return null;
-  }
-
   Widget _buildHeroSection({
     required double heroHeight,
-    required String? token,
   }) {
     return SizedBox(
       height: heroHeight,
       width: double.infinity,
       child: _DetailHeroImage(
         cityName: _city.name,
-        coverPhoto: _coverPhoto,
-        accessToken: token,
+        coordinate: _city.coordinate,
       ),
     );
   }
@@ -1010,10 +1216,15 @@ class _CityDetailPageState extends State<CityDetailPage> {
               photos: _city.photoItems,
               accessToken: token,
               uploading: _uploadingPhoto,
+              uploadProgress: _uploadProgress,
+              uploadStatusText: _uploadStatusText,
+              uploadError: _uploadError,
+              uploadPreviewBytes: _uploadPreviewBytes,
               editing: _momentsEditing,
               quotaReached: _photoQuotaReached,
               photoLimit: _subscription.maxPhotosPerLocation,
               onAdd: _pickAndUploadPhoto,
+              onRetryUpload: _retryPendingUpload,
               onQuotaReached: () {
                 unawaited(
                   SubscriptionQuotaDialogs.showPhotoLimitExceeded(context),
@@ -1079,7 +1290,6 @@ class _CityDetailPageState extends State<CityDetailPage> {
                     height: heroHeight,
                     child: _buildHeroSection(
                       heroHeight: heroHeight,
-                      token: token,
                     ),
                   ),
                   Column(
@@ -1131,34 +1341,70 @@ class _CityDetailPageState extends State<CityDetailPage> {
   }
 }
 
-/// 顶部城市主图：优先用户封面，其次本地城市图标。
-class _DetailHeroImage extends StatelessWidget {
+/// 顶部城市主图：本地城市图标优先，否则拉高德城市封面；不用用户上传图。
+class _DetailHeroImage extends StatefulWidget {
   const _DetailHeroImage({
     required this.cityName,
-    this.coverPhoto,
-    this.accessToken,
+    this.coordinate,
   });
 
   final String cityName;
-  final LocationPhoto? coverPhoto;
-  final String? accessToken;
+  final LatLng? coordinate;
+
+  @override
+  State<_DetailHeroImage> createState() => _DetailHeroImageState();
+}
+
+class _DetailHeroImageState extends State<_DetailHeroImage> {
+  String? _networkUrl;
+  bool _loadingNetwork = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _maybeLoadNetworkCover();
+  }
+
+  @override
+  void didUpdateWidget(covariant _DetailHeroImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.cityName != widget.cityName) {
+      _networkUrl = null;
+      _maybeLoadNetworkCover();
+    }
+  }
+
+  Future<void> _maybeLoadNetworkCover() async {
+    final String? assetPath = cityIconAssetPathForName(widget.cityName);
+    if (assetPath != null || _loadingNetwork) {
+      return;
+    }
+    _loadingNetwork = true;
+    final String? url = await AmapCityGuideService.fetchCityCoverUrl(
+      cityName: widget.cityName,
+      location: widget.coordinate,
+    );
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _networkUrl = url;
+      _loadingNetwork = false;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    final String? assetPath = cityIconAssetPathForName(cityName);
-    Widget background;
-    if (coverPhoto != null) {
-      background = Image.network(
-        ApiConfig.uri(coverPhoto!.url).toString(),
+    final String? assetPath = cityIconAssetPathForName(widget.cityName);
+    late final Widget background;
+    if (assetPath != null) {
+      background = Image.asset(
+        assetPath,
         fit: BoxFit.cover,
-        headers: <String, String>{
-          if (accessToken != null && accessToken!.isNotEmpty)
-            'Authorization': 'Bearer $accessToken',
-        },
-        errorBuilder: (_, __, ___) => _assetOrPlaceholder(assetPath),
+        errorBuilder: (_, __, ___) => _networkOrPlaceholder(),
       );
     } else {
-      background = _assetOrPlaceholder(assetPath);
+      background = _networkOrPlaceholder();
     }
 
     return ClipRect(
@@ -1185,10 +1431,11 @@ class _DetailHeroImage extends StatelessWidget {
     );
   }
 
-  Widget _assetOrPlaceholder(String? assetPath) {
-    if (assetPath != null) {
-      return Image.asset(
-        assetPath,
+  Widget _networkOrPlaceholder() {
+    final String? url = _networkUrl;
+    if (url != null && url.isNotEmpty) {
+      return Image.network(
+        url,
         fit: BoxFit.cover,
         errorBuilder: (_, __, ___) => _placeholder(),
       );
@@ -1586,16 +1833,21 @@ class _DetailReflectionBox extends StatelessWidget {
   }
 }
 
-/// 两列等宽照片网格。
+/// 精彩瞬间横向照片列表。
 class _DetailMomentsGrid extends StatelessWidget {
   const _DetailMomentsGrid({
     required this.photos,
     required this.accessToken,
     required this.uploading,
+    required this.uploadProgress,
+    required this.uploadStatusText,
+    required this.uploadError,
+    required this.uploadPreviewBytes,
     required this.editing,
     required this.quotaReached,
     required this.photoLimit,
     required this.onAdd,
+    required this.onRetryUpload,
     required this.onQuotaReached,
     required this.onPhotoTap,
     required this.onDelete,
@@ -1604,10 +1856,15 @@ class _DetailMomentsGrid extends StatelessWidget {
   final List<LocationPhoto> photos;
   final String? accessToken;
   final bool uploading;
+  final double uploadProgress;
+  final String uploadStatusText;
+  final String? uploadError;
+  final Uint8List? uploadPreviewBytes;
   final bool editing;
   final bool quotaReached;
   final int? photoLimit;
   final VoidCallback onAdd;
+  final VoidCallback onRetryUpload;
   final VoidCallback onQuotaReached;
   final void Function(LocationPhoto photo) onPhotoTap;
   final void Function(LocationPhoto photo) onDelete;
@@ -1617,7 +1874,7 @@ class _DetailMomentsGrid extends StatelessWidget {
     const double radius = 14;
     const double thumbSize = 112;
 
-    if (photos.isEmpty && !editing) {
+    if (photos.isEmpty && !editing && !uploading && uploadError == null) {
       return Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(vertical: 28),
@@ -1651,12 +1908,25 @@ class _DetailMomentsGrid extends StatelessWidget {
             radius: radius,
           ),
         ),
-      if (editing)
+      if (uploading || uploadError != null)
+        SizedBox(
+          width: thumbSize,
+          height: thumbSize,
+          child: _PhotoUploadProgressTile(
+            progress: uploadProgress,
+            statusText: uploadStatusText,
+            error: uploadError,
+            previewBytes: uploadPreviewBytes,
+            onRetry: uploadError != null ? onRetryUpload : null,
+            radius: radius,
+          ),
+        ),
+      if (editing && !uploading)
         SizedBox(
           width: thumbSize,
           height: thumbSize,
           child: _PhotoAddTile(
-            uploading: uploading,
+            uploading: false,
             quotaReached: quotaReached,
             photoLimit: photoLimit,
             onTap: quotaReached ? onQuotaReached : onAdd,
@@ -1863,6 +2133,113 @@ class _PhotoTile extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _PhotoUploadProgressTile extends StatelessWidget {
+  const _PhotoUploadProgressTile({
+    required this.progress,
+    required this.statusText,
+    required this.error,
+    required this.previewBytes,
+    required this.onRetry,
+    this.radius = 10,
+  });
+
+  final double progress;
+  final String statusText;
+  final String? error;
+  final Uint8List? previewBytes;
+  final VoidCallback? onRetry;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool failed = error != null;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          if (previewBytes != null)
+            Image.memory(previewBytes!, fit: BoxFit.cover)
+          else
+            const ColoredBox(color: Color(0xFFE8ECF0)),
+          ColoredBox(
+            color: Colors.black.withValues(alpha: failed ? 0.55 : 0.42),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(10),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                if (failed)
+                  const Icon(
+                    Icons.error_outline_rounded,
+                    color: Colors.white,
+                    size: 26,
+                  )
+                else
+                  SizedBox(
+                    width: 34,
+                    height: 34,
+                    child: CircularProgressIndicator(
+                      value: progress.clamp(0.05, 1.0),
+                      strokeWidth: 3,
+                      color: Colors.white,
+                      backgroundColor: Colors.white24,
+                    ),
+                  ),
+                const SizedBox(height: 8),
+                Text(
+                  failed ? (error ?? '上传失败') : statusText,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    height: 1.25,
+                  ),
+                ),
+                if (!failed) ...<Widget>[
+                  const SizedBox(height: 6),
+                  Text(
+                    '${(progress * 100).clamp(0, 100).round()}%',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+                if (failed && onRetry != null) ...<Widget>[
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: onRetry,
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      backgroundColor: Colors.white24,
+                      minimumSize: const Size(0, 28),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: const Text(
+                      '重试',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

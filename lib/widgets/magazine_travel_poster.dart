@@ -26,6 +26,7 @@ class MagazineTravelPoster extends StatelessWidget {
     this.avatarBytes,
     this.achievementTitle = '准备出发',
     this.achievementEyebrow = 'Lv.0',
+    this.coverPhotoId,
   });
 
   final String cityName;
@@ -41,6 +42,8 @@ class MagazineTravelPoster extends StatelessWidget {
   final Uint8List? avatarBytes;
   final String achievementTitle;
   final String achievementEyebrow;
+  /// 杂志风主图；为空则用行程第一张。
+  final String? coverPhotoId;
 
   static const Color _navy = AppTheme.primary;
   static const Color _ink = AppTheme.title;
@@ -50,28 +53,45 @@ class MagazineTravelPoster extends StatelessWidget {
   static const Color _divider = Color(0xFFE6E9EE);
   static const Color _placeholder = Color(0xFF9E9E9E);
 
-  /// 封面优先，最多取 6 张。
-  static List<LocationPhoto> pickPhotos(List<LocationPhoto> source) {
+  /// 按行程顺序取图；[coverPhotoId] 指定的照片置为主图（默认第一张）。
+  static List<LocationPhoto> pickPhotos(
+    List<LocationPhoto> source, {
+    String? coverPhotoId,
+  }) {
     if (source.isEmpty) {
       return const <LocationPhoto>[];
     }
     final List<LocationPhoto> sorted = List<LocationPhoto>.of(source)
-      ..sort((LocationPhoto a, LocationPhoto b) {
-        if (a.isCover != b.isCover) {
-          return a.isCover ? -1 : 1;
+      ..sort((LocationPhoto a, LocationPhoto b) =>
+          a.sortOrder.compareTo(b.sortOrder));
+
+    LocationPhoto? cover;
+    if (coverPhotoId != null && coverPhotoId.isNotEmpty) {
+      for (final LocationPhoto p in sorted) {
+        if (p.id == coverPhotoId) {
+          cover = p;
+          break;
         }
-        return a.sortOrder.compareTo(b.sortOrder);
-      });
-    return sorted.take(6).toList();
+      }
+    }
+    cover ??= sorted.first;
+
+    final List<LocationPhoto> rest = sorted
+        .where((LocationPhoto p) => p.id != cover!.id)
+        .take(5)
+        .toList();
+    return <LocationPhoto>[cover, ...rest];
   }
 
   @override
   Widget build(BuildContext context) {
-    final List<LocationPhoto> selected = pickPhotos(photos);
+    final List<LocationPhoto> selected = pickPhotos(
+      photos,
+      coverPhotoId: coverPhotoId,
+    );
     final String displayCity = normalizeCityDisplayName(cityName);
     final DateTime seasonDate = visitDate ?? DateTime.now();
     final String seasonCn = _seasonCn(seasonDate);
-    final String heroEn = _seasonEn(seasonDate);
     final String companionsLabel =
         companions.isEmpty ? '独行' : companions.join('、');
     final String quote = thought.trim().isEmpty
@@ -86,7 +106,6 @@ class MagazineTravelPoster extends StatelessWidget {
           _PhotoLayout(
             photos: selected,
             imageHeaders: imageHeaders,
-            heroTitle: heroEn,
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
@@ -221,20 +240,6 @@ class MagazineTravelPoster extends StatelessWidget {
       return '秋日漫游';
     }
     return '冬日漫游';
-  }
-
-  static String _seasonEn(DateTime d) {
-    final int m = d.month;
-    if (m >= 3 && m <= 5) {
-      return 'Spring Wanderlust';
-    }
-    if (m >= 6 && m <= 8) {
-      return 'Summer Wanderlust';
-    }
-    if (m >= 9 && m <= 11) {
-      return 'Autumn Wanderlust';
-    }
-    return 'Winter Wanderlust';
   }
 
   static String _formatCoord(LatLng c) {
@@ -396,13 +401,10 @@ class _PhotoLayout extends StatelessWidget {
   const _PhotoLayout({
     required this.photos,
     required this.imageHeaders,
-    required this.heroTitle,
   });
 
   final List<LocationPhoto> photos;
   final Map<String, String> imageHeaders;
-  final String heroTitle;
-
   @override
   Widget build(BuildContext context) {
     final int n = photos.length;
@@ -410,7 +412,6 @@ class _PhotoLayout extends StatelessWidget {
       return _HeroPhoto(
         photo: null,
         imageHeaders: imageHeaders,
-        heroTitle: heroTitle,
         height: 200,
       );
     }
@@ -418,7 +419,6 @@ class _PhotoLayout extends StatelessWidget {
       return _HeroPhoto(
         photo: photos[0],
         imageHeaders: imageHeaders,
-        heroTitle: heroTitle,
         height: 260,
       );
     }
@@ -428,8 +428,7 @@ class _PhotoLayout extends StatelessWidget {
           _HeroPhoto(
             photo: photos[0],
             imageHeaders: imageHeaders,
-            heroTitle: heroTitle,
-            height: 180,
+                height: 180,
           ),
           const SizedBox(height: 8),
           Padding(
@@ -452,8 +451,7 @@ class _PhotoLayout extends StatelessWidget {
           _HeroPhoto(
             photo: photos[0],
             imageHeaders: imageHeaders,
-            heroTitle: heroTitle,
-            height: 190,
+                height: 190,
           ),
           const SizedBox(height: 8),
           Padding(
@@ -491,8 +489,7 @@ class _PhotoLayout extends StatelessWidget {
           _HeroPhoto(
             photo: photos[0],
             imageHeaders: imageHeaders,
-            heroTitle: heroTitle,
-            height: 170,
+                height: 170,
           ),
           const SizedBox(height: 8),
           Padding(
@@ -524,8 +521,7 @@ class _PhotoLayout extends StatelessWidget {
           _HeroPhoto(
             photo: photos[0],
             imageHeaders: imageHeaders,
-            heroTitle: heroTitle,
-            height: 200,
+                height: 200,
           ),
           const SizedBox(height: 10),
           Padding(
@@ -601,8 +597,7 @@ class _PhotoLayout extends StatelessWidget {
                   child: _HeroPhoto(
                     photo: photos[0],
                     imageHeaders: imageHeaders,
-                    heroTitle: heroTitle,
-                    height: 210,
+                                height: 210,
                     borderRadius: 0,
                   ),
                 ),
@@ -663,14 +658,12 @@ class _HeroPhoto extends StatelessWidget {
   const _HeroPhoto({
     required this.photo,
     required this.imageHeaders,
-    required this.heroTitle,
     required this.height,
     this.borderRadius = 0,
   });
 
   final LocationPhoto? photo;
   final Map<String, String> imageHeaders;
-  final String heroTitle;
   final double height;
   final double borderRadius;
 
@@ -695,81 +688,11 @@ class _HeroPhoto extends StatelessWidget {
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: <Color>[
-                    Color(0x33000000),
+                    Color(0x22000000),
                     Color(0x00000000),
-                    Color(0x66000000),
+                    Color(0x14000000),
                   ],
                   stops: <double>[0, 0.45, 1],
-                ),
-              ),
-            ),
-            Positioned(
-              left: 16,
-              top: 16,
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: MagazineTravelPoster._navy,
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: const Text(
-                  'FEATURED JOURNEY',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1.0,
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              left: 16,
-              bottom: 18,
-              right: 56,
-              child: Text(
-                heroTitle,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 26,
-                  fontWeight: FontWeight.w800,
-                  height: 1.15,
-                  fontFamily: 'serif',
-                  fontFamilyFallback: <String>[
-                    'Times New Roman',
-                    'Georgia',
-                    'Songti SC',
-                  ],
-                  shadows: <Shadow>[
-                    Shadow(
-                      color: Color(0x66000000),
-                      blurRadius: 8,
-                      offset: Offset(0, 2),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            Positioned(
-              right: 14,
-              bottom: 14,
-              child: Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.22),
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.55),
-                  ),
-                ),
-                child: const Icon(
-                  Icons.favorite_border_rounded,
-                  size: 18,
-                  color: Colors.white,
                 ),
               ),
             ),

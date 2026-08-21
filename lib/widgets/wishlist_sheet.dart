@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 
 import '../data/city_icon_assets.dart';
 import '../models/travel_city.dart';
@@ -8,7 +9,7 @@ import '../services/location_service.dart';
 import '../widgets/app_dialogs.dart';
 import '../widgets/city_name_autocomplete_field.dart';
 
-/// 「想去清单」底部弹层 / 首页 Tab 页。
+/// 「想去清单」底部弹层 / 首页 Tab 页（探探式卡片滑动浏览）。
 class WishlistSheet extends StatefulWidget {
   const WishlistSheet({
     super.key,
@@ -16,6 +17,7 @@ class WishlistSheet extends StatefulWidget {
     required this.onFocusCity,
     required this.onRemoveCity,
     required this.onAddCity,
+    this.onAiRecommend,
     this.embedded = false,
   });
 
@@ -23,6 +25,7 @@ class WishlistSheet extends StatefulWidget {
   final ValueChanged<TravelCity> onFocusCity;
   final Future<void> Function(TravelCity city) onRemoveCity;
   final Future<void> Function(String cityName) onAddCity;
+  final VoidCallback? onAiRecommend;
 
   /// 作为首页底部 Tab 嵌入时使用全页布局。
   final bool embedded;
@@ -33,6 +36,7 @@ class WishlistSheet extends StatefulWidget {
     required ValueChanged<TravelCity> onFocusCity,
     required Future<void> Function(TravelCity city) onRemoveCity,
     required Future<void> Function(String cityName) onAddCity,
+    VoidCallback? onAiRecommend,
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -47,6 +51,7 @@ class WishlistSheet extends StatefulWidget {
           onFocusCity: onFocusCity,
           onRemoveCity: onRemoveCity,
           onAddCity: onAddCity,
+          onAiRecommend: onAiRecommend,
         );
       },
     );
@@ -72,6 +77,7 @@ class _WishlistSheetState extends State<WishlistSheet> {
   final LocationService _locations = LocationService.instance;
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
+  int _cardIndex = 0;
 
   @override
   void initState() {
@@ -89,9 +95,17 @@ class _WishlistSheetState extends State<WishlistSheet> {
   }
 
   void _onLocationsChanged() {
-    if (mounted) {
-      setState(() {});
+    if (!mounted) {
+      return;
     }
+    final int len = _visibleCities.length;
+    setState(() {
+      if (len == 0) {
+        _cardIndex = 0;
+      } else if (_cardIndex >= len) {
+        _cardIndex = len - 1;
+      }
+    });
   }
 
   void _onSearchChanged() {
@@ -99,7 +113,10 @@ class _WishlistSheetState extends State<WishlistSheet> {
     if (next == _searchQuery) {
       return;
     }
-    setState(() => _searchQuery = next);
+    setState(() {
+      _searchQuery = next;
+      _cardIndex = 0;
+    });
   }
 
   List<TravelCity> get _visibleCities {
@@ -243,7 +260,7 @@ class _WishlistSheetState extends State<WishlistSheet> {
                     ),
                     const SizedBox(height: 4),
                     const Text(
-                      '下一站，想去哪里？',
+                      '左右滑动，翻看下一站',
                       style: TextStyle(
                         fontSize: 13,
                         color: _subtitleColor,
@@ -252,27 +269,23 @@ class _WishlistSheetState extends State<WishlistSheet> {
                   ],
                 ),
               ),
-              TextButton.icon(
-                onPressed: _promptAddCity,
-                style: TextButton.styleFrom(
-                  backgroundColor: AppTheme.primarySoft,
-                  foregroundColor: AppTheme.accent,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  if (widget.onAiRecommend != null) ...<Widget>[
+                    _HeaderActionChip(
+                      icon: Icons.auto_awesome,
+                      label: 'AI 推荐',
+                      onTap: widget.onAiRecommend!,
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  _HeaderActionChip(
+                    icon: Icons.add,
+                    label: '添加',
+                    onTap: _promptAddCity,
                   ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text(
-                  '添加城市',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+                ],
               ),
             ],
           ),
@@ -347,20 +360,16 @@ class _WishlistSheetState extends State<WishlistSheet> {
                         ),
                       ),
                     )
-                  : ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-                      itemCount: cities.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 12),
-                      itemBuilder: (BuildContext context, int index) {
-                        final TravelCity city = cities[index];
-                        return _WishlistCityRow(
-                          city: city,
-                          thumbColor: _thumbColors[index % _thumbColors.length],
-                          subtitle: _citySubtitle(city, index, cities.length),
-                          onView: () => _viewCityOnMap(city),
-                          onRemove: () => _confirmRemoveCity(city),
-                        );
+                  : _WishlistSwipeDeck(
+                      cities: cities,
+                      index: _cardIndex,
+                      thumbColors: _thumbColors,
+                      subtitleBuilder: _citySubtitle,
+                      onIndexChanged: (int next) {
+                        setState(() => _cardIndex = next);
                       },
+                      onView: _viewCityOnMap,
+                      onRemove: _confirmRemoveCity,
                     ),
         ),
       ],
@@ -368,7 +377,7 @@ class _WishlistSheetState extends State<WishlistSheet> {
 
     if (widget.embedded) {
       return ColoredBox(
-        color: Colors.white,
+        color: const Color(0xFFF2F4F7),
         child: SafeArea(
           bottom: false,
           child: content,
@@ -392,7 +401,7 @@ class _WishlistSheetState extends State<WishlistSheet> {
           child: Container(
             height: sheetHeight,
             decoration: const BoxDecoration(
-              color: Colors.white,
+              color: Color(0xFFF2F4F7),
               borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
               boxShadow: <BoxShadow>[
                 BoxShadow(
@@ -433,12 +442,28 @@ class _WishlistSheetState extends State<WishlistSheet> {
 
   String _citySubtitle(TravelCity city, int index, int total) {
     final String province = _provinceLabel(city.adcodePrefix);
-    final int daysAgo = math.max(1, (total - index) * 3);
-    final String agoLabel = daysAgo < 7
-        ? '$daysAgo天前添加'
-        : daysAgo < 30
-            ? '${(daysAgo / 7).ceil()}周前添加'
-            : '1个月前添加';
+    final DateTime? added = city.visitStartDate;
+    final String agoLabel;
+    if (added != null) {
+      final int days = math.max(
+        1,
+        DateTime.now().difference(added).inDays,
+      );
+      agoLabel = days < 7
+          ? '$days天前添加'
+          : days < 30
+              ? '${(days / 7).ceil()}周前添加'
+              : days < 365
+                  ? '${(days / 30).ceil()}个月前添加'
+                  : '1年前添加';
+    } else {
+      final int daysAgo = math.max(1, (total - index) * 3);
+      agoLabel = daysAgo < 7
+          ? '$daysAgo天前添加'
+          : daysAgo < 30
+              ? '${(daysAgo / 7).ceil()}周前添加'
+              : '1个月前添加';
+    }
     if (province.isEmpty) {
       return agoLabel;
     }
@@ -486,6 +511,61 @@ class _WishlistSheetState extends State<WishlistSheet> {
   }
 }
 
+class _HeaderActionChip extends StatelessWidget {
+  const _HeaderActionChip({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 8,
+          ),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(999),
+            boxShadow: const <BoxShadow>[
+              BoxShadow(
+                color: Color(0x14000000),
+                blurRadius: 18,
+                offset: Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(icon, size: 18, color: AppTheme.accent),
+              const SizedBox(width: 4),
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.accent,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _WishlistEmptyState extends StatelessWidget {
   const _WishlistEmptyState({
     required this.onAddCity,
@@ -521,128 +601,212 @@ class _WishlistEmptyState extends StatelessWidget {
   }
 }
 
-class _WishlistCityRow extends StatelessWidget {
-  const _WishlistCityRow({
-    required this.city,
-    required this.thumbColor,
-    required this.subtitle,
+/// 探探式卡片堆：上图下文，左右滑动切换。
+class _WishlistSwipeDeck extends StatefulWidget {
+  const _WishlistSwipeDeck({
+    required this.cities,
+    required this.index,
+    required this.thumbColors,
+    required this.subtitleBuilder,
+    required this.onIndexChanged,
     required this.onView,
     required this.onRemove,
   });
 
-  final TravelCity city;
-  final Color thumbColor;
-  final String subtitle;
-  final VoidCallback onView;
-  final VoidCallback onRemove;
+  final List<TravelCity> cities;
+  final int index;
+  final List<Color> thumbColors;
+  final String Function(TravelCity city, int index, int total) subtitleBuilder;
+  final ValueChanged<int> onIndexChanged;
+  final ValueChanged<TravelCity> onView;
+  final ValueChanged<TravelCity> onRemove;
 
-  static const Color _titleColor = AppTheme.title;
-  static const Color _subtitleColor = Color(0xFF8A939C);
-  static const Color _cardBg = Color(0xFFFFFFFF);
-  static const Color _cardBorder = Color(0xFFEEF1F5);
-  static const Color _btnBg = AppTheme.primarySoft;
-  static const Color _btnFg = AppTheme.accent;
+  @override
+  State<_WishlistSwipeDeck> createState() => _WishlistSwipeDeckState();
+}
 
-  static const double _cardHeight = 108;
-  static const double _thumbWidth = 96;
+class _WishlistSwipeDeckState extends State<_WishlistSwipeDeck>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  Offset _dragOffset = Offset.zero;
+  int? _pendingIndex;
+
+  static const double _swipeThreshold = 110;
+  static const double _maxRotation = 0.18;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController.unbounded(vsync: this)
+      ..addListener(() {
+        setState(() {
+          _dragOffset = Offset(_controller.value, _dragOffset.dy * 0.92);
+        });
+      });
+  }
+
+  @override
+  void didUpdateWidget(covariant _WishlistSwipeDeck oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.index != widget.index ||
+        oldWidget.cities.length != widget.cities.length) {
+      _dragOffset = Offset.zero;
+      _controller.stop();
+      _controller.value = 0;
+      _pendingIndex = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _onPanStart(DragStartDetails details) {
+    _controller.stop();
+  }
+
+  void _onPanUpdate(DragUpdateDetails details) {
+    setState(() {
+      _dragOffset += details.delta;
+    });
+  }
+
+  void _onPanEnd(DragEndDetails details) {
+    final double vx = details.velocity.pixelsPerSecond.dx;
+    final bool goNext =
+        _dragOffset.dx <= -_swipeThreshold || vx <= -700;
+    final bool goPrev = _dragOffset.dx >= _swipeThreshold || vx >= 700;
+
+    if (!goNext && !goPrev) {
+      _springBack();
+      return;
+    }
+
+    final int len = widget.cities.length;
+    final int nextIndex = goNext
+        ? (widget.index + 1) % len
+        : (widget.index - 1 + len) % len;
+    final double direction = goNext ? -1.0 : 1.0;
+    _flyOut(direction, nextIndex);
+  }
+
+  void _springBack() {
+    _controller.value = _dragOffset.dx;
+    final SpringSimulation sim = SpringSimulation(
+      const SpringDescription(mass: 1, stiffness: 280, damping: 22),
+      _dragOffset.dx,
+      0,
+      0,
+    );
+    _controller.animateWith(sim);
+  }
+
+  Future<void> _flyOut(double direction, int nextIndex) async {
+    _pendingIndex = nextIndex;
+    final double width = MediaQuery.sizeOf(context).width;
+    final double endX = direction * (width * 1.35);
+    final double startX = _dragOffset.dx;
+    _controller.value = startX;
+    await _controller.animateTo(
+      endX,
+      duration: Duration(
+        milliseconds: (220 + (endX - startX).abs() / 8).clamp(180, 320).toInt(),
+      ),
+      curve: Curves.easeOutCubic,
+    );
+    if (!mounted) {
+      return;
+    }
+    _dragOffset = Offset.zero;
+    _controller.value = 0;
+    final int? pending = _pendingIndex;
+    _pendingIndex = null;
+    if (pending != null) {
+      widget.onIndexChanged(pending);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onView,
-        onLongPress: onRemove,
-        borderRadius: BorderRadius.circular(16),
-        child: Ink(
-          height: _cardHeight,
-          decoration: BoxDecoration(
-            color: _cardBg,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: _cardBorder),
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: Row(
-              children: <Widget>[
-                SizedBox(
-                  width: _thumbWidth,
-                  height: _cardHeight,
-                  child: _WishlistCityThumb(
-                    cityName: city.name,
-                    color: thumbColor,
-                  ),
-                ),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+    final List<TravelCity> cities = widget.cities;
+    final int len = cities.length;
+    final int current = widget.index.clamp(0, len - 1);
+    final double progress =
+        (_dragOffset.dx.abs() / _swipeThreshold).clamp(0.0, 1.0);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(22, 4, 22, 8),
+      child: Column(
+        children: <Widget>[
+          Expanded(
+            child: LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints constraints) {
+                // 底部预留叠层露边，让后方卡片更明显。
+                const double stackPeek = 28;
+                final double cardW = constraints.maxWidth;
+                final double cardH = math.min(
+                  constraints.maxHeight - stackPeek - 8,
+                  cardW * 1.32,
+                );
+                return Align(
+                  alignment: Alignment.topCenter,
+                  child: SizedBox(
+                    width: cardW,
+                    height: cardH + stackPeek,
+                    child: Stack(
+                      alignment: Alignment.topCenter,
+                      clipBehavior: Clip.none,
                       children: <Widget>[
-                        Row(
-                          children: <Widget>[
-                            Expanded(
-                              child: Text(
-                                city.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w800,
-                                  color: _titleColor,
-                                  height: 1.2,
-                                ),
-                              ),
-                            ),
-                            IconButton(
-                              onPressed: onRemove,
-                              tooltip: '取消想去',
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(
-                                minWidth: 32,
-                                minHeight: 32,
-                              ),
-                              visualDensity: VisualDensity.compact,
-                              icon: const Icon(
-                                Icons.star_rounded,
-                                size: 22,
-                                color: Color(0xFFFFC107),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          subtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: _subtitleColor,
-                            height: 1.3,
+                        if (len > 2)
+                          _backCard(
+                            depth: 2,
+                            width: cardW,
+                            height: cardH,
+                            progress: progress,
+                            city: cities[(current + 2) % len],
+                            colorIndex:
+                                (current + 2) % widget.thumbColors.length,
                           ),
-                        ),
-                        const Spacer(),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: Material(
-                            color: _btnBg,
-                            borderRadius: BorderRadius.circular(999),
-                            child: InkWell(
-                              onTap: onView,
-                              borderRadius: BorderRadius.circular(999),
-                              child: const Padding(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 7,
-                                ),
-                                child: Text(
-                                  '查看位置',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: _btnFg,
+                        if (len > 1)
+                          _backCard(
+                            depth: 1,
+                            width: cardW,
+                            height: cardH,
+                            progress: progress,
+                            city: cities[(current + 1) % len],
+                            colorIndex:
+                                (current + 1) % widget.thumbColors.length,
+                          ),
+                        Positioned(
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          height: cardH,
+                          child: GestureDetector(
+                            onPanStart: _onPanStart,
+                            onPanUpdate: _onPanUpdate,
+                            onPanEnd: _onPanEnd,
+                            onTap: () => widget.onView(cities[current]),
+                            child: Transform.translate(
+                              offset: _dragOffset,
+                              child: Transform.rotate(
+                                angle: (_dragOffset.dx / 420)
+                                    .clamp(-_maxRotation, _maxRotation),
+                                child: _WishlistSwipeCard(
+                                  city: cities[current],
+                                  thumbColor: widget.thumbColors[
+                                      current % widget.thumbColors.length],
+                                  subtitle: widget.subtitleBuilder(
+                                    cities[current],
+                                    current,
+                                    len,
                                   ),
+                                  onView: () =>
+                                      widget.onView(cities[current]),
+                                  onRemove: () =>
+                                      widget.onRemove(cities[current]),
                                 ),
                               ),
                             ),
@@ -651,9 +815,224 @@ class _WishlistCityRow extends StatelessWidget {
                       ],
                     ),
                   ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            '${current + 1} / $len  ·  左右滑动切换',
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF8A939C),
+              letterSpacing: 0.3,
+            ),
+          ),
+          // 避开底部打卡 FAB 遮挡
+          const SizedBox(height: 36),
+        ],
+      ),
+    );
+  }
+
+  Widget _backCard({
+    required int depth,
+    required double width,
+    required double height,
+    required double progress,
+    required TravelCity city,
+    required int colorIndex,
+  }) {
+    final double inset = depth * 16.0 - progress * 10;
+    final double y = depth * 18.0 - progress * 12;
+    final double scale = 1 - depth * 0.06 + progress * 0.04;
+    return Positioned(
+      top: y,
+      left: inset.clamp(0, 36),
+      right: inset.clamp(0, 36),
+      child: Transform.scale(
+        scale: scale,
+        alignment: Alignment.topCenter,
+        child: Opacity(
+          opacity: depth == 1 ? 0.92 : 0.7,
+          child: IgnorePointer(
+            child: SizedBox(
+              height: height,
+              child: _WishlistSwipeCard(
+                city: city,
+                thumbColor: widget.thumbColors[colorIndex],
+                subtitle: widget.subtitleBuilder(
+                  city,
+                  colorIndex,
+                  widget.cities.length,
+                ),
+                onView: () {},
+                onRemove: () {},
+                interactive: false,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WishlistSwipeCard extends StatelessWidget {
+  const _WishlistSwipeCard({
+    required this.city,
+    required this.thumbColor,
+    required this.subtitle,
+    required this.onView,
+    required this.onRemove,
+    this.interactive = true,
+  });
+
+  final TravelCity city;
+  final Color thumbColor;
+  final String subtitle;
+  final VoidCallback onView;
+  final VoidCallback onRemove;
+  final bool interactive;
+
+  static const Color _titleColor = AppTheme.title;
+  static const Color _subtitleColor = Color(0xFF8A939C);
+  static const Color _btnBg = AppTheme.primarySoft;
+  static const Color _btnFg = AppTheme.accent;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: interactive
+            ? const <BoxShadow>[
+                BoxShadow(
+                  color: Color(0x33000000),
+                  blurRadius: 24,
+                  offset: Offset(0, 12),
+                ),
+                BoxShadow(
+                  color: Color(0x1A000000),
+                  blurRadius: 6,
+                  offset: Offset(0, 2),
+                ),
+              ]
+            : const <BoxShadow>[
+                BoxShadow(
+                  color: Color(0x1A000000),
+                  blurRadius: 10,
+                  offset: Offset(0, 4),
                 ),
               ],
-            ),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: ColoredBox(
+          color: Colors.white,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Expanded(
+                flex: 7,
+                child: _WishlistCityThumb(
+                  cityName: city.name,
+                  color: thumbColor,
+                ),
+              ),
+              Expanded(
+                flex: 3,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 16, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Expanded(
+                            child: Text(
+                              city.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 28,
+                                fontWeight: FontWeight.w800,
+                                color: _titleColor,
+                                height: 1.15,
+                              ),
+                            ),
+                          ),
+                          if (interactive)
+                            IconButton(
+                              onPressed: onRemove,
+                              tooltip: '取消想去',
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(
+                                minWidth: 36,
+                                minHeight: 36,
+                              ),
+                              icon: const Icon(
+                                Icons.star_rounded,
+                                size: 26,
+                                color: Color(0xFFFFC107),
+                              ),
+                            )
+                          else
+                            const Padding(
+                              padding: EdgeInsets.only(top: 6, right: 6),
+                              child: Icon(
+                                Icons.star_rounded,
+                                size: 22,
+                                color: Color(0xFFFFC107),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: _subtitleColor,
+                          height: 1.3,
+                        ),
+                      ),
+                      const Spacer(),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: Material(
+                          color: _btnBg,
+                          borderRadius: BorderRadius.circular(999),
+                          child: InkWell(
+                            onTap: interactive ? onView : null,
+                            borderRadius: BorderRadius.circular(999),
+                            child: const Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 9,
+                              ),
+                              child: Text(
+                                '查看详情',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: _btnFg,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -692,7 +1071,7 @@ class _WishlistCityThumb extends StatelessWidget {
         child: Icon(
           Icons.landscape_rounded,
           color: Colors.white,
-          size: 32,
+          size: 56,
         ),
       ),
     );

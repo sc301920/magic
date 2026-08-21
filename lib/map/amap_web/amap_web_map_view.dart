@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:webview_windows/webview_windows.dart';
 
 import '../../config/amap_config.dart';
+import '../../widgets/map_loading_transition.dart';
 import '../home_map_camera.dart';
 import 'amap_web_bridge.dart';
 import 'amap_web_html.dart';
@@ -45,8 +46,7 @@ class AmapWebMapView extends StatefulWidget {
   State<AmapWebMapView> createState() => _AmapWebMapViewState();
 }
 
-class _AmapWebMapViewState extends State<AmapWebMapView>
-    with SingleTickerProviderStateMixin {
+class _AmapWebMapViewState extends State<AmapWebMapView> {
   final WebviewController _controller = WebviewController();
   StreamSubscription<dynamic>? _webMessageSub;
   StreamSubscription<LoadingState>? _loadingSub;
@@ -54,15 +54,10 @@ class _AmapWebMapViewState extends State<AmapWebMapView>
   bool _mapReady = false;
   String? _errorMessage;
   String? _lastSceneSignature;
-  late final AnimationController _loadAnim;
 
   @override
   void initState() {
     super.initState();
-    _loadAnim = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1600),
-    )..repeat(reverse: true);
     unawaited(_initWebView());
   }
 
@@ -89,7 +84,6 @@ class _AmapWebMapViewState extends State<AmapWebMapView>
 
   @override
   void dispose() {
-    _loadAnim.dispose();
     _webMessageSub?.cancel();
     _loadingSub?.cancel();
     widget.bridge.detach();
@@ -170,7 +164,6 @@ class _AmapWebMapViewState extends State<AmapWebMapView>
         _pushSceneIfNeeded(force: true);
         if (mounted && !_mapReady) {
           setState(() => _mapReady = true);
-          _loadAnim.stop();
         }
         widget.onMapReady?.call();
       case 'camera':
@@ -249,7 +242,7 @@ class _AmapWebMapViewState extends State<AmapWebMapView>
       return _buildMessage(_errorMessage!, isError: true);
     }
     if (!_initialized) {
-      return _MapLoadingOverlay(animation: _loadAnim);
+      return const MapLoadingTransition();
     }
     return Stack(
       fit: StackFit.expand,
@@ -261,7 +254,7 @@ class _AmapWebMapViewState extends State<AmapWebMapView>
             opacity: _mapReady ? 0 : 1,
             duration: const Duration(milliseconds: 420),
             curve: Curves.easeOut,
-            child: _MapLoadingOverlay(animation: _loadAnim),
+            child: const MapLoadingTransition(),
           ),
         ),
       ],
@@ -301,105 +294,6 @@ class _AmapWebMapViewState extends State<AmapWebMapView>
           ),
         ),
       ),
-    );
-  }
-}
-
-/// 高德 Web 地图加载占位动画。
-class _MapLoadingOverlay extends StatelessWidget {
-  const _MapLoadingOverlay({required this.animation});
-
-  final Animation<double> animation;
-
-  static const Color _bgTop = Color(0xFFF3F4F6);
-  static const Color _bgBottom = Color(0xFFFAFAFA);
-  static const Color _navy = Color(0xFF111111);
-  static const Color _blue = Color(0xFF111111);
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: animation,
-      builder: (BuildContext context, Widget? child) {
-        final double t = animation.value;
-        final double scale = 0.92 + t * 0.08;
-        final double glow = 0.25 + t * 0.35;
-        return DecoratedBox(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: <Color>[_bgTop, _bgBottom, Colors.white],
-              stops: <double>[0.0, 0.55, 1.0],
-            ),
-          ),
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Transform.scale(
-                  scale: scale,
-                  child: Container(
-                    width: 88,
-                    height: 88,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Colors.white,
-                      boxShadow: <BoxShadow>[
-                        BoxShadow(
-                          color: _blue.withOpacity(glow),
-                          blurRadius: 22,
-                          spreadRadius: 2,
-                        ),
-                      ],
-                      border: Border.all(
-                        color: const Color(0xFFE5E7EB),
-                        width: 3,
-                      ),
-                    ),
-                    child: const Icon(
-                      Icons.travel_explore_rounded,
-                      size: 40,
-                      color: _navy,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 22),
-                const Text(
-                  '地图加载中',
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    color: _navy,
-                    letterSpacing: 0.3,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  '正在准备高德底图，首次进入可能稍慢',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: Colors.grey.shade600,
-                    height: 1.35,
-                  ),
-                ),
-                const SizedBox(height: 20),
-                SizedBox(
-                  width: 148,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: LinearProgressIndicator(
-                      minHeight: 4,
-                      backgroundColor: const Color(0xFFD6E3EF),
-                      color: _blue.withOpacity(0.55 + t * 0.45),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
     );
   }
 }

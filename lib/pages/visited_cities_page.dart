@@ -814,12 +814,12 @@ class _FootprintFilterChip extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           decoration: BoxDecoration(
             color: selected
-                ? _VisitedCitiesPageState._primary
+                ? AppTheme.accent
                 : Colors.white,
             borderRadius: BorderRadius.circular(999),
             border: Border.all(
               color: selected
-                  ? _VisitedCitiesPageState._primary
+                  ? AppTheme.accent
                   : _FootprintUi.border,
             ),
           ),
@@ -885,7 +885,13 @@ class _FootprintStatCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE8EAED)),
+        boxShadow: const <BoxShadow>[
+          BoxShadow(
+            color: Color(0x14000000),
+            blurRadius: 18,
+            offset: Offset(0, 6),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1062,33 +1068,54 @@ class _FootprintAchievementTitle extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              SizedBox(
-                width: 132,
-                height: 78,
-                child: Stack(
-                  children: <Widget>[
-                    if (trendPoints.isNotEmpty)
-                      Positioned.fill(
-                        child: CustomPaint(
-                          painter: _YearTrendPainter(
-                            points: trendPoints,
-                            compact: true,
+              Material(
+                color: Colors.transparent,
+                borderRadius: BorderRadius.circular(12),
+                child: InkWell(
+                  onTap: () => _showFootprintTrendDetail(
+                    context,
+                    points: trendPoints,
+                    overview: overview,
+                  ),
+                  borderRadius: BorderRadius.circular(12),
+                  child: SizedBox(
+                    width: 132,
+                    height: 78,
+                    child: Stack(
+                      children: <Widget>[
+                        if (trendPoints.isNotEmpty)
+                          Positioned.fill(
+                            child: CustomPaint(
+                              painter: _YearTrendPainter(
+                                points: trendPoints,
+                                compact: true,
+                              ),
+                            ),
+                          ),
+                        const Positioned(
+                          right: 0,
+                          bottom: 0,
+                          child: Text(
+                            '足迹趋势',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF9AA3AE),
+                            ),
                           ),
                         ),
-                      ),
-                    const Positioned(
-                      right: 0,
-                      bottom: 0,
-                      child: Text(
-                        '足迹趋势',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF9AA3AE),
+                        const Positioned(
+                          right: 0,
+                          top: 0,
+                          child: Icon(
+                            Icons.chevron_right_rounded,
+                            size: 16,
+                            color: Color(0xFFB0B8C0),
+                          ),
                         ),
-                      ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ],
@@ -1103,9 +1130,12 @@ class _FootprintAchievementTitle extends StatelessWidget {
                 children: <Widget>[
                   const ColoredBox(color: Color(0xFFEEF1F5)),
                   FractionallySizedBox(
-                    widthFactor: progress.progress.clamp(0.0, 1.0),
+                    // 与文案「当前城数 / 下一级门槛」对齐，例如 3/5 → 60%。
+                    widthFactor: progress.isMaxLevel
+                        ? 1.0
+                        : (currentXp / nextXp).clamp(0.0, 1.0),
                     alignment: Alignment.centerLeft,
-                    child: const ColoredBox(color: AppTheme.title),
+                    child: const ColoredBox(color: AppTheme.accent),
                   ),
                 ],
               ),
@@ -1201,8 +1231,9 @@ class _FootprintAchievementTitle extends StatelessWidget {
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
                             color: unlocked
-                                ? AppTheme.primary.withValues(alpha: 0.18)
+                                ? AppTheme.accent
                                 : const Color(0xFFE8EAED),
+                            width: unlocked ? 1.5 : 1,
                           ),
                         ),
                         child: Row(
@@ -1310,6 +1341,257 @@ List<VisitedYearBreakdown> _footprintTrendSeries(VisitedOverview? overview) {
   ];
 }
 
+void _showFootprintTrendDetail(
+  BuildContext context, {
+  required List<VisitedYearBreakdown> points,
+  VisitedOverview? overview,
+}) {
+  if (points.isEmpty) {
+    AppDialogs.tip(context, '暂无足迹趋势数据，点亮城市后即可查看');
+    return;
+  }
+
+  final int totalCities = overview?.cityCount ??
+      points.fold<int>(0, (int s, VisitedYearBreakdown e) => s + e.cityCount);
+  final VisitedYearBreakdown peak = points.reduce(
+    (VisitedYearBreakdown a, VisitedYearBreakdown b) =>
+        a.cityCount >= b.cityCount ? a : b,
+  );
+  final int activeYears =
+      points.where((VisitedYearBreakdown e) => e.cityCount > 0).length;
+
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.white,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
+    builder: (BuildContext context) {
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE5E7EB),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                '足迹趋势',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: AppTheme.title,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '按年份统计你点亮的城市数量',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: Colors.grey.shade600,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: _TrendStatChip(
+                      label: '累计城市',
+                      value: '$totalCities',
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _TrendStatChip(
+                      label: '活跃年份',
+                      value: '$activeYears',
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _TrendStatChip(
+                      label: '高峰年',
+                      value: '${peak.year}',
+                      subValue: '${peak.cityCount} 城',
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              Container(
+                width: double.infinity,
+                height: 200,
+                padding: const EdgeInsets.fromLTRB(8, 12, 8, 8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF7F8FA),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: CustomPaint(
+                  painter: _YearTrendPainter(points: points),
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                '年份明细',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: AppTheme.title,
+                ),
+              ),
+              const SizedBox(height: 10),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(context).height * 0.28,
+                ),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: points.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 8),
+                  itemBuilder: (BuildContext context, int index) {
+                    final VisitedYearBreakdown item =
+                        points[points.length - 1 - index];
+                    final bool isPeak = item.year == peak.year &&
+                        item.cityCount == peak.cityCount &&
+                        item.cityCount > 0;
+                    return Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isPeak
+                            ? AppTheme.accent.withValues(alpha: 0.12)
+                            : const Color(0xFFF7F8FA),
+                        borderRadius: BorderRadius.circular(12),
+                        border: isPeak
+                            ? Border.all(color: AppTheme.accent, width: 1.2)
+                            : null,
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          Text(
+                            '${item.year}',
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              color: AppTheme.title,
+                            ),
+                          ),
+                          if (isPeak) ...<Widget>[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppTheme.accent,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: const Text(
+                                '高峰',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ],
+                          const Spacer(),
+                          Text(
+                            '${item.cityCount} 座城市',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: item.cityCount > 0
+                                  ? AppTheme.title
+                                  : const Color(0xFF9AA3AE),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class _TrendStatChip extends StatelessWidget {
+  const _TrendStatChip({
+    required this.label,
+    required this.value,
+    this.subValue,
+  });
+
+  final String label;
+  final String value;
+  final String? subValue;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF7F8FA),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF9AA3AE),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              color: AppTheme.title,
+              height: 1.1,
+            ),
+          ),
+          if (subValue != null) ...<Widget>[
+            const SizedBox(height: 2),
+            Text(
+              subValue!,
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.subtitle,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _YearTrendPainter extends CustomPainter {
   _YearTrendPainter({
     required this.points,
@@ -1359,25 +1641,24 @@ class _YearTrendPainter extends CustomPainter {
         pointAt(i, points[i].cityCount),
     ];
 
-    final Path area = Path()..moveTo(offsets.first.dx, topPad + chartH);
-    for (final Offset o in offsets) {
-      area.lineTo(o.dx, o.dy);
-    }
-    area
+    final Path areaFill = Path()
+      ..moveTo(offsets.first.dx, topPad + chartH)
+      ..lineTo(offsets.first.dx, offsets.first.dy);
+    _appendSmoothCurve(areaFill, offsets);
+    areaFill
       ..lineTo(offsets.last.dx, topPad + chartH)
       ..close();
+
     final Paint fillPaint = Paint()
       ..shader = LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: <Color>[_fillTop, _fillBottom],
       ).createShader(Rect.fromLTWH(leftPad, topPad, chartW, chartH));
-    canvas.drawPath(area, fillPaint);
+    canvas.drawPath(areaFill, fillPaint);
 
     final Path line = Path()..moveTo(offsets.first.dx, offsets.first.dy);
-    for (int i = 1; i < offsets.length; i++) {
-      line.lineTo(offsets[i].dx, offsets[i].dy);
-    }
+    _appendSmoothCurve(line, offsets);
     canvas.drawPath(
       line,
       Paint()
@@ -1432,6 +1713,33 @@ class _YearTrendPainter extends CustomPainter {
           topPad + chartH + 10,
         ),
       );
+    }
+  }
+
+  /// 用三次贝塞尔把折线点连成平滑曲线（当前 path 已在首点）。
+  static void _appendSmoothCurve(Path path, List<Offset> points) {
+    if (points.length < 2) {
+      return;
+    }
+    if (points.length == 2) {
+      path.lineTo(points[1].dx, points[1].dy);
+      return;
+    }
+    for (int i = 0; i < points.length - 1; i++) {
+      final Offset p0 = i == 0 ? points[i] : points[i - 1];
+      final Offset p1 = points[i];
+      final Offset p2 = points[i + 1];
+      final Offset p3 =
+          i + 2 < points.length ? points[i + 2] : points[i + 1];
+      final Offset c1 = Offset(
+        p1.dx + (p2.dx - p0.dx) / 6,
+        p1.dy + (p2.dy - p0.dy) / 6,
+      );
+      final Offset c2 = Offset(
+        p2.dx - (p3.dx - p1.dx) / 6,
+        p2.dy - (p3.dy - p1.dy) / 6,
+      );
+      path.cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, p2.dx, p2.dy);
     }
   }
 
@@ -1649,27 +1957,24 @@ class _FootprintTimelineCard extends StatelessWidget {
     final bool showPhotos = city.photos > 0 || city.photoItems.isNotEmpty;
     final bool showCompanions = city.companions.isNotEmpty;
 
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
-      elevation: 0,
-      shadowColor: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        child: Ink(
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFFE8ECF0)),
-            boxShadow: const <BoxShadow>[
-              BoxShadow(
-                color: Color(0x0A000000),
-                blurRadius: 12,
-                offset: Offset(0, 4),
-              ),
-            ],
+        boxShadow: const <BoxShadow>[
+          BoxShadow(
+            color: Color(0x14000000),
+            blurRadius: 18,
+            offset: Offset(0, 6),
           ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(14, 14, 10, 14),
             child: Row(

@@ -7,7 +7,8 @@ import 'geo_coord.dart';
 
 /// 统一 flutter_map / 高德原生 / WebView 高德的相机控制。
 class HomeMapCameraController {
-  static const LatLng initialCenter = LatLng(35.8617, 104.1954);
+  /// 全国视图中心：西安（中国几何大致中心，便于看全国足迹）。
+  static const LatLng initialCenter = LatLng(34.3416, 108.9398);
   static const double initialZoom = 4.5;
   static const double minZoom = 4.0;
   static const double maxZoom = 10.0;

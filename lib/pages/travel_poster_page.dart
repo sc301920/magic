@@ -5,7 +5,6 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../analytics/analytics_events.dart';
 import '../analytics/analytics_service.dart';
@@ -19,6 +18,7 @@ import '../utils/poster_export.dart';
 import '../widgets/app_dialogs.dart';
 import '../widgets/magazine_travel_poster.dart';
 import '../widgets/polaroid_photo_card.dart';
+import '../widgets/profile_avatar.dart';
 
 /// 分享海报模板。
 enum PosterTemplate {
@@ -69,23 +69,59 @@ class _TravelPosterPageState extends State<TravelPosterPage> {
   final GlobalKey _posterKey = GlobalKey();
   bool _saving = false;
   late PosterTemplate _template;
+  String? _coverPhotoId;
 
   @override
   void initState() {
     super.initState();
     _template = widget.initialTemplate;
+    _coverPhotoId = _defaultCoverPhotoId(widget.photos);
+  }
+
+  static String? _defaultCoverPhotoId(List<LocationPhoto> photos) {
+    if (photos.isEmpty) {
+      return null;
+    }
+    final List<LocationPhoto> sorted = List<LocationPhoto>.of(photos)
+      ..sort((LocationPhoto a, LocationPhoto b) =>
+          a.sortOrder.compareTo(b.sortOrder));
+    return sorted.first.id;
+  }
+
+  List<LocationPhoto> get _sortedPhotos {
+    final List<LocationPhoto> sorted = List<LocationPhoto>.of(widget.photos)
+      ..sort((LocationPhoto a, LocationPhoto b) =>
+          a.sortOrder.compareTo(b.sortOrder));
+    return sorted;
+  }
+
+  Future<void> _openCoverPhotoPicker() async {
+    if (widget.photos.isEmpty) {
+      return;
+    }
+    final String? picked = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (BuildContext context) {
+        return _CoverPhotoSheet(
+          photos: _sortedPhotos,
+          selectedId: _coverPhotoId,
+          imageHeaders: _imageHeaders,
+        );
+      },
+    );
+    if (picked != null && mounted) {
+      setState(() => _coverPhotoId = picked);
+    }
   }
 
   Map<String, String> get _imageHeaders => <String, String>{
         if (widget.accessToken != null && widget.accessToken!.isNotEmpty)
           'Authorization': 'Bearer ${widget.accessToken}',
       };
-
-  String get _shareUrl {
-    final String userId = AuthService.instance.user?.id ?? 'guest';
-    return 'https://travel-album.example.com/share?ref=$userId&from=poster'
-        '&city=${Uri.encodeComponent(widget.cityName)}';
-  }
 
   CityAchievementProgress get _achievement {
     final int count = LocationService.instance.displayVisited.length;
@@ -143,52 +179,6 @@ class _TravelPosterPageState extends State<TravelPosterPage> {
     }
   }
 
-  Future<void> _sharePoster() async {
-    if (_saving) {
-      return;
-    }
-    setState(() => _saving = true);
-    try {
-      final RenderRepaintBoundary? boundary = _posterKey.currentContext
-          ?.findRenderObject() as RenderRepaintBoundary?;
-      if (boundary == null) {
-        throw StateError('海报尚未渲染完成');
-      }
-      final ui.Image image = await boundary.toImage(pixelRatio: 3);
-      final ByteData? byteData =
-          await image.toByteData(format: ui.ImageByteFormat.png);
-      if (byteData == null) {
-        throw StateError('无法生成图片数据');
-      }
-      final String userId = AuthService.instance.user?.id ?? 'guest';
-      final String shareUrl = _shareUrl;
-      await Share.shareXFiles(
-        <XFile>[
-          XFile.fromData(
-            byteData.buffer.asUint8List(),
-            name: 'travel_poster.png',
-            mimeType: 'image/png',
-          ),
-        ],
-        text: '我的旅行记忆 · $shareUrl',
-        subject: '${widget.cityName} 旅行海报',
-      );
-      trackEvent(AnalyticsEvents.posterShare, <String, Object?>{
-        'city': widget.cityName,
-        'ref': userId,
-        'template': _template.name,
-      });
-    } catch (e) {
-      if (mounted) {
-        AppDialogs.tip(context, '分享失败：$e');
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _saving = false);
-      }
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final double maxW = math.min(450, MediaQuery.sizeOf(context).width - 32);
@@ -230,47 +220,78 @@ class _TravelPosterPageState extends State<TravelPosterPage> {
             child: Center(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                child: RepaintBoundary(
-                  key: _posterKey,
-                  child: Container(
-                    width: maxW,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(24),
-                      color: Colors.white,
-                      boxShadow: <BoxShadow>[
-                        BoxShadow(
-                          color: const Color(0xFF2D3436).withOpacity(0.04),
-                          blurRadius: 20,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: _template == PosterTemplate.magazine
-                        ? MagazineTravelPoster(
-                            cityName: widget.cityName,
-                            cityCoordinate: widget.cityCoordinate,
-                            dateRangeLabel: widget.dateRangeLabel,
-                            thought: widget.thought,
-                            photos: widget.photos,
-                            companions: widget.companions,
-                            visitDate: widget.visitDate,
-                            imageHeaders: _imageHeaders,
-                            displayName: _displayName,
-                            avatarUrl: AuthService.instance.user?.avatarUrl,
-                            avatarBytes: AuthService.instance.avatarBytes,
-                            achievementTitle: _achievement.shareTitle,
-                            achievementEyebrow: _achievement.shareEyebrow,
-                          )
-                        : _CorkboardPosterBody(
-                            cityName: widget.cityName,
-                            cityCoordinate: widget.cityCoordinate,
-                            dateRangeLabel: widget.dateRangeLabel,
-                            thought: widget.thought,
-                            photos: widget.photos,
-                            imageHeaders: _imageHeaders,
-                            photoColors: photoColors,
+                child: SizedBox(
+                  width: maxW,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: <Widget>[
+                      RepaintBoundary(
+                        key: _posterKey,
+                        child: Container(
+                          width: maxW,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(24),
+                            color: Colors.white,
+                            boxShadow: <BoxShadow>[
+                              BoxShadow(
+                                color: const Color(0xFF2D3436)
+                                    .withOpacity(0.04),
+                                blurRadius: 20,
+                                offset: const Offset(0, 4),
+                              ),
+                            ],
                           ),
+                          clipBehavior: Clip.antiAlias,
+                          child: _template == PosterTemplate.magazine
+                              ? MagazineTravelPoster(
+                                  cityName: widget.cityName,
+                                  cityCoordinate: widget.cityCoordinate,
+                                  dateRangeLabel: widget.dateRangeLabel,
+                                  thought: widget.thought,
+                                  photos: widget.photos,
+                                  coverPhotoId: _coverPhotoId,
+                                  companions: widget.companions,
+                                  visitDate: widget.visitDate,
+                                  imageHeaders: _imageHeaders,
+                                  displayName: _displayName,
+                                  avatarUrl:
+                                      AuthService.instance.user?.avatarUrl,
+                                  avatarBytes:
+                                      AuthService.instance.avatarBytes,
+                                  achievementTitle: _achievement.shareTitle,
+                                  achievementEyebrow:
+                                      _achievement.shareEyebrow,
+                                )
+                              : _CorkboardPosterBody(
+                                  cityName: widget.cityName,
+                                  cityCoordinate: widget.cityCoordinate,
+                                  dateRangeLabel: widget.dateRangeLabel,
+                                  thought: widget.thought,
+                                  photos: widget.photos,
+                                  companions: widget.companions,
+                                  imageHeaders: _imageHeaders,
+                                  photoColors: photoColors,
+                                  displayName: _displayName,
+                                  avatarUrl:
+                                      AuthService.instance.user?.avatarUrl,
+                                  avatarBytes:
+                                      AuthService.instance.avatarBytes,
+                                  achievementTitle: _achievement.shareTitle,
+                                  achievementEyebrow:
+                                      _achievement.shareEyebrow,
+                                ),
+                        ),
+                      ),
+                      if (_template == PosterTemplate.magazine &&
+                          widget.photos.isNotEmpty)
+                        Positioned(
+                          left: 12,
+                          top: 12,
+                          child: _CoverPhotoIconButton(
+                            onPressed: _openCoverPhotoPicker,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),
@@ -280,48 +301,170 @@ class _TravelPosterPageState extends State<TravelPosterPage> {
             top: false,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _saving ? null : _sharePoster,
-                          icon: const Icon(Icons.share_rounded),
-                          label: const Text('分享'),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        flex: 2,
-                        child: FilledButton.icon(
-                          onPressed: _saving ? null : _savePoster,
-                          style: AppDialogs.primaryButtonStyle.copyWith(
-                            minimumSize: const WidgetStatePropertyAll<Size>(
-                              Size.fromHeight(48),
-                            ),
-                          ),
-                          icon: _saving
-                              ? const SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : const Icon(Icons.download_rounded),
-                          label: Text(_saving ? '处理中…' : '保存到相册'),
-                        ),
-                      ),
-                    ],
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: _saving ? null : _savePoster,
+                  style: AppDialogs.primaryButtonStyle.copyWith(
+                    minimumSize: const WidgetStatePropertyAll<Size>(
+                      Size.fromHeight(48),
+                    ),
                   ),
-                ],
+                  icon: _saving
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.download_rounded),
+                  label: Text(_saving ? '处理中…' : '保存到相册'),
+                ),
               ),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _CoverPhotoIconButton extends StatelessWidget {
+  const _CoverPhotoIconButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.black.withValues(alpha: 0.45),
+      shape: const CircleBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onPressed,
+        customBorder: const CircleBorder(),
+        child: const SizedBox(
+          width: 40,
+          height: 40,
+          child: Icon(
+            Icons.photo_library_outlined,
+            size: 20,
+            color: Colors.white,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CoverPhotoSheet extends StatelessWidget {
+  const _CoverPhotoSheet({
+    required this.photos,
+    required this.selectedId,
+    required this.imageHeaders,
+  });
+
+  final List<LocationPhoto> photos;
+  final String? selectedId;
+  final Map<String, String> imageHeaders;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFD8DDE3),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            const Text(
+              '选择主图',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                color: TravelPosterPage._pOnBg,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '选中的照片将作为杂志风海报封面',
+              style: TextStyle(
+                fontSize: 13,
+                color: Colors.grey.shade600,
+              ),
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              height: 96,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: photos.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 10),
+                itemBuilder: (BuildContext context, int index) {
+                  final LocationPhoto photo = photos[index];
+                  final bool selected = photo.id == selectedId;
+                  final String url = ApiConfig.uri(photo.url).toString();
+                  return GestureDetector(
+                    onTap: () => Navigator.of(context).pop(photo.id),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      width: 96,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: selected
+                              ? AppTheme.accent
+                              : const Color(0xFFE0E4E8),
+                          width: selected ? 2.5 : 1,
+                        ),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: <Widget>[
+                          Image.network(
+                            url,
+                            headers: imageHeaders,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => const ColoredBox(
+                              color: Color(0xFFE8EAED),
+                              child: Icon(Icons.image_outlined, size: 22),
+                            ),
+                          ),
+                          if (selected)
+                            const Align(
+                              alignment: Alignment.bottomRight,
+                              child: Padding(
+                                padding: EdgeInsets.all(6),
+                                child: Icon(
+                                  Icons.check_circle,
+                                  size: 18,
+                                  color: AppTheme.accent,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -406,7 +549,7 @@ class _TemplateChip extends StatelessWidget {
   }
 }
 
-/// 旧版软木板记忆板海报内容。
+/// 软木板记忆板海报内容。
 class _CorkboardPosterBody extends StatelessWidget {
   const _CorkboardPosterBody({
     required this.cityName,
@@ -416,6 +559,12 @@ class _CorkboardPosterBody extends StatelessWidget {
     required this.photos,
     required this.imageHeaders,
     required this.photoColors,
+    this.companions = const <String>[],
+    this.displayName = '旅人',
+    this.avatarUrl,
+    this.avatarBytes,
+    this.achievementTitle = '还在家里',
+    this.achievementEyebrow = 'Lv.0',
   });
 
   final String cityName;
@@ -425,9 +574,18 @@ class _CorkboardPosterBody extends StatelessWidget {
   final List<LocationPhoto> photos;
   final Map<String, String> imageHeaders;
   final List<Color> photoColors;
+  final List<String> companions;
+  final String displayName;
+  final String? avatarUrl;
+  final Uint8List? avatarBytes;
+  final String achievementTitle;
+  final String achievementEyebrow;
 
   @override
   Widget build(BuildContext context) {
+    final String companionsLabel =
+        companions.isEmpty ? '独行' : companions.join('、');
+
     return DecoratedBox(
       decoration: const BoxDecoration(
         gradient: LinearGradient(
@@ -446,27 +604,6 @@ class _CorkboardPosterBody extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(24, 28, 24, 16),
             child: Column(
               children: <Widget>[
-                const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: <Widget>[
-                    Icon(
-                      Icons.location_on_outlined,
-                      size: 20,
-                      color: TravelPosterPage._pPrimary,
-                    ),
-                    SizedBox(width: 6),
-                    Text(
-                      'TRAVEL JOURNAL',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        letterSpacing: 2,
-                        color: TravelPosterPage._pOutline,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
                 Text(
                   '$cityName 之旅',
                   textAlign: TextAlign.center,
@@ -488,6 +625,31 @@ class _CorkboardPosterBody extends StatelessWidget {
                     color: TravelPosterPage._pOutline,
                   ),
                 ),
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    Icon(
+                      Icons.people_outline_rounded,
+                      size: 15,
+                      color: TravelPosterPage._pOutline,
+                    ),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        '同行人：$companionsLabel',
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: TravelPosterPage._pOutline,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -505,7 +667,7 @@ class _CorkboardPosterBody extends StatelessWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(40, 8, 40, 36),
+            padding: const EdgeInsets.fromLTRB(28, 8, 28, 28),
             child: Column(
               children: <Widget>[
                 Container(
@@ -513,7 +675,7 @@ class _CorkboardPosterBody extends StatelessWidget {
                   height: 2,
                   color: TravelPosterPage._pPrimaryContainer,
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 20),
                 Text(
                   thought.trim().isEmpty
                       ? '写下你的旅行随感…'
@@ -525,39 +687,67 @@ class _CorkboardPosterBody extends StatelessWidget {
                     color: TravelPosterPage._pOnSurfaceVariant,
                   ),
                 ),
-                const SizedBox(height: 40),
-                Center(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: TravelPosterPage._pSurfaceLow,
-                      borderRadius: BorderRadius.circular(999),
+                const SizedBox(height: 22),
+                Row(
+                  children: <Widget>[
+                    ProfileAvatar(
+                      avatarUrl: avatarUrl,
+                      displayName: displayName,
+                      radius: 22,
+                      imageBytes: avatarBytes,
                     ),
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 6,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
-                          Icon(
-                            Icons.auto_stories_outlined,
-                            size: 14,
-                            color: TravelPosterPage._pPrimary,
-                          ),
-                          SizedBox(width: 6),
                           Text(
-                            'TRAVEL NOTES',
-                            style: TextStyle(
+                            displayName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              color: TravelPosterPage._pOnBg,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            '$achievementEyebrow · $achievementTitle',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
                               fontSize: 12,
-                              fontWeight: FontWeight.w500,
+                              fontWeight: FontWeight.w600,
                               color: TravelPosterPage._pOutline,
                             ),
                           ),
                         ],
                       ),
                     ),
-                  ),
+                    const Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: <Widget>[
+                        Text(
+                          '自游记',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: TravelPosterPage._pOnBg,
+                          ),
+                        ),
+                        SizedBox(height: 2),
+                        Text(
+                          'Travel Life Map',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w500,
+                            color: TravelPosterPage._pOutline,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -609,25 +799,24 @@ class _TravelMemoryBoard extends StatelessWidget {
     );
   }
 
-  static List<Offset> _photoCenters(Size s) {
-    return _photoSpecs
-        .map(
-          (({double l, double t, double wf, double hf, int ci, double rotDeg}) e) =>
-              Offset(
-            (e.l + e.wf / 2) * s.width,
-            (e.t + e.hf / 2) * s.height,
-          ),
-        )
-        .toList();
-  }
-
   @override
   Widget build(BuildContext context) {
+    final List<LocationPhoto> journeyPhotos = List<LocationPhoto>.of(photos)
+      ..sort((LocationPhoto a, LocationPhoto b) =>
+          a.sortOrder.compareTo(b.sortOrder));
+    final int shown = math.min(journeyPhotos.length, _photoSpecs.length);
+
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints c) {
         final Size s = Size(c.maxWidth, c.maxHeight);
         final Offset mapCenter = _mapCenter(s);
-        final List<Offset> anchors = _photoCenters(s);
+        final List<Offset> anchors = <Offset>[
+          for (int i = 0; i < shown; i++)
+            Offset(
+              (_photoSpecs[i].l + _photoSpecs[i].wf / 2) * s.width,
+              (_photoSpecs[i].t + _photoSpecs[i].hf / 2) * s.height,
+            ),
+        ];
 
         return ClipRRect(
           borderRadius: BorderRadius.circular(18),
@@ -650,13 +839,14 @@ class _TravelMemoryBoard extends StatelessWidget {
                   ),
                 ),
               ),
-              CustomPaint(
-                painter: _BoardStringsPainter(
-                  mapCenter: mapCenter,
-                  photoAnchors: anchors,
+              if (anchors.isNotEmpty)
+                CustomPaint(
+                  painter: _BoardStringsPainter(
+                    mapCenter: mapCenter,
+                    photoAnchors: anchors,
+                  ),
+                  size: s,
                 ),
-                size: s,
-              ),
               Positioned(
                 left: _mapL * s.width,
                 top: _mapT * s.height,
@@ -667,12 +857,12 @@ class _TravelMemoryBoard extends StatelessWidget {
                   cityCoordinate: cityCoordinate,
                 ),
               ),
-              for (int i = 0; i < _photoSpecs.length; i++)
+              for (int i = 0; i < shown; i++)
                 _boardPhoto(
                   s: s,
                   spec: _photoSpecs[i],
                   index: i,
-                  photo: i < photos.length ? photos[i] : null,
+                  photo: journeyPhotos[i],
                 ),
             ],
           ),
@@ -683,14 +873,13 @@ class _TravelMemoryBoard extends StatelessWidget {
 
   Widget _boardPhoto({
     required Size s,
-    required ({double l, double t, double wf, double hf, int ci, double rotDeg}) spec,
+    required ({double l, double t, double wf, double hf, int ci, double rotDeg})
+        spec,
     required int index,
-    required LocationPhoto? photo,
+    required LocationPhoto photo,
   }) {
     final Color color = photoColors[spec.ci % photoColors.length];
-    final String? imageUrl = photo == null
-        ? null
-        : ApiConfig.uri(photo.url).toString();
+    final String imageUrl = ApiConfig.uri(photo.url).toString();
     return Positioned(
       left: spec.l * s.width,
       top: spec.t * s.height,
@@ -826,24 +1015,11 @@ class _PosterCityGeoMapState extends State<_PosterCityGeoMap> {
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: const Color(0xFFF5F0E6),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE0D8CC), width: 2),
-        boxShadow: const <BoxShadow>[
-          BoxShadow(
-            color: Color(0x33000000),
-            blurRadius: 14,
-            offset: Offset(0, 5),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
-        child: FutureBuilder<List<ChinaGeoRegion>>(
-          future: _regionsFuture,
-          builder: (BuildContext context, AsyncSnapshot<List<ChinaGeoRegion>> snap) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: FutureBuilder<List<ChinaGeoRegion>>(
+        future: _regionsFuture,
+        builder: (BuildContext context, AsyncSnapshot<List<ChinaGeoRegion>> snap) {
             if (snap.hasError) {
               return Center(
                 child: Padding(
@@ -992,8 +1168,7 @@ class _PosterCityGeoMapState extends State<_PosterCityGeoMap> {
             );
           },
         ),
-      ),
-    );
+      );
   }
 }
 
@@ -1014,16 +1189,10 @@ class _PosterCityGeoPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final Paint paper = Paint()..color = const Color(0xFFF2EBDD);
-    canvas.drawRect(Offset.zero & size, paper);
-
-    final Paint fill = Paint()
-      ..color = const Color(0xFFFFF8EC)
-      ..style = PaintingStyle.fill;
     final Paint stroke = Paint()
       ..color = const Color(0xFF7A9AB8)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.15
+      ..strokeWidth = 1.6
       ..strokeJoin = StrokeJoin.round;
 
     for (final ChinaGeoRegion r in regions) {
@@ -1049,7 +1218,6 @@ class _PosterCityGeoPainter extends CustomPainter {
         }
       }
       path.close();
-      canvas.drawPath(path, fill);
       canvas.drawPath(path, stroke);
     }
   }

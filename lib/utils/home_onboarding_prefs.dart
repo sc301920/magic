@@ -5,7 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 class HomeOnboardingPrefs {
   HomeOnboardingPrefs._();
 
-  static const String _keySeen = 'home_map_onboarding_seen_v2';
+  static const String _keySeen = 'home_map_onboarding_seen_v3';
 
   /// 递增后可让首页重新弹出指引。
   static final ValueNotifier<int> replayTicket = ValueNotifier<int>(0);
