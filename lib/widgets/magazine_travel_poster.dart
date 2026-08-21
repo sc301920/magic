@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 import '../config/api_config.dart';
 import '../data/city_name_utils.dart';
 import '../models/travel_city.dart';
+import 'app_dialogs.dart';
 import 'profile_avatar.dart';
 
 /// 杂志风旅行分享海报（按照片数切换布局，默认推荐 5 张：主图 + 四宫格）。
@@ -41,13 +42,13 @@ class MagazineTravelPoster extends StatelessWidget {
   final String achievementTitle;
   final String achievementEyebrow;
 
-  static const Color _navy = Color(0xFF1B3A5C);
-  static const Color _ink = Color(0xFF1A1C1E);
+  static const Color _navy = AppTheme.primary;
+  static const Color _ink = AppTheme.title;
   static const Color _muted = Color(0xFF6B7280);
-  static const Color _quoteBg = Color(0xFFEAF3FA);
-  static const Color _quoteMark = Color(0xFFB7D4EA);
+  static const Color _quoteBg = AppTheme.primarySoft;
+  static const Color _quoteMark = Color(0xFFBDBDBD);
   static const Color _divider = Color(0xFFE6E9EE);
-  static const Color _placeholder = Color(0xFF90A4B8);
+  static const Color _placeholder = Color(0xFF9E9E9E);
 
   /// 封面优先，最多取 6 张。
   static List<LocationPhoto> pickPhotos(List<LocationPhoto> source) {

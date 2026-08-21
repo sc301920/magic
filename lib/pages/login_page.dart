@@ -24,10 +24,10 @@ class LoginPage extends StatefulWidget {
 }
 
 class _LoginPageState extends State<LoginPage> {
-  static const Color _bgTop = Color(0xFFE8F2FB);
-  static const Color _bgBottom = Color(0xFFF7FAFD);
-  static const Color _navy = Color(0xFF1B3A5C);
-  static const Color _title = Color(0xFF1A2B3C);
+  static const Color _bgTop = AppTheme.primarySoft;
+  static const Color _bgBottom = Color(0xFFFAFAFA);
+  static const Color _navy = AppTheme.primary;
+  static const Color _title = AppTheme.title;
   static const Color _sub = Color(0xFF7A8794);
   static const Color _border = Color(0xFFE2E8F0);
   static const Color _fieldFill = Color(0xFFFBFCFD);
@@ -275,7 +275,7 @@ class _LoginPageState extends State<LoginPage> {
             color: Colors.white,
             boxShadow: <BoxShadow>[
               BoxShadow(
-                color: const Color(0xFF7EB6E8).withOpacity(0.45),
+                color: Colors.black.withValues(alpha: 0.12),
                 blurRadius: 22,
                 spreadRadius: 2,
               ),
@@ -285,10 +285,10 @@ class _LoginPageState extends State<LoginPage> {
                 offset: const Offset(0, 4),
               ),
             ],
-            border: Border.all(color: const Color(0xFFD6E8F7), width: 3),
+            border: Border.all(color: AppTheme.primarySoftBorder, width: 3),
           ),
           child: const CircleAvatar(
-            backgroundColor: Color(0xFFEFF6FC),
+            backgroundColor: AppTheme.primarySoft,
             child: Icon(Icons.travel_explore_rounded, size: 34, color: _navy),
           ),
         ),
@@ -326,7 +326,7 @@ class _LoginPageState extends State<LoginPage> {
         borderRadius: BorderRadius.circular(28),
         boxShadow: <BoxShadow>[
           BoxShadow(
-            color: const Color(0xFF1B3A5C).withOpacity(0.08),
+            color: AppTheme.primary.withValues(alpha: 0.08),
             blurRadius: 28,
             offset: const Offset(0, 12),
           ),
@@ -684,7 +684,7 @@ class _LoginTabChip extends StatelessWidget {
       color: selected ? Colors.white : Colors.transparent,
       borderRadius: BorderRadius.circular(11),
       elevation: selected ? 1 : 0,
-      shadowColor: const Color(0x331B3A5C),
+      shadowColor: AppTheme.primary.withValues(alpha: 0.2),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(11),
@@ -696,9 +696,7 @@ class _LoginTabChip extends StatelessWidget {
             style: TextStyle(
               fontSize: 14,
               fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              color: selected
-                  ? const Color(0xFF1B3A5C)
-                  : const Color(0xFF7A8794),
+              color: selected ? AppTheme.primary : const Color(0xFF7A8794),
             ),
           ),
         ),
@@ -720,11 +718,11 @@ class _PrimaryButton extends StatelessWidget {
       child: FilledButton(
         onPressed: onPressed,
         style: FilledButton.styleFrom(
-          backgroundColor: const Color(0xFF1B3A5C),
+          backgroundColor: AppTheme.primary,
           foregroundColor: Colors.white,
-          disabledBackgroundColor: const Color(0xFF1B3A5C).withOpacity(0.45),
+          disabledBackgroundColor: AppTheme.primary.withValues(alpha: 0.45),
           elevation: 2,
-          shadowColor: const Color(0xFF1B3A5C).withOpacity(0.35),
+          shadowColor: AppTheme.primary.withValues(alpha: 0.35),
           shape: const StadiumBorder(),
         ),
         child: Text(
@@ -750,13 +748,13 @@ class _NoPasswordHint extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFFF3F8FC),
+        color: AppTheme.primarySoft,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFD6E6F4)),
+        border: Border.all(color: AppTheme.primarySoftBorder),
       ),
       child: Row(
         children: <Widget>[
-          const Icon(Icons.info_outline, size: 18, color: Color(0xFF1B3A5C)),
+          const Icon(Icons.info_outline, size: 18, color: AppTheme.primary),
           const SizedBox(width: 8),
           const Expanded(
             child: Text(

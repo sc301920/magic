@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../data/city_icon_assets.dart';
 import '../models/travel_city.dart';
 import '../services/location_service.dart';
+import '../widgets/app_dialogs.dart';
 import '../widgets/city_name_autocomplete_field.dart';
 
 /// 「想去清单」底部弹层。
@@ -52,15 +53,15 @@ class WishlistSheet extends StatefulWidget {
 }
 
 class _WishlistSheetState extends State<WishlistSheet> {
-  static const Color _primary = Color(0xFF3E7FC2);
-  static const Color _titleColor = Color(0xFF1A1C1E);
+  static const Color _primary = AppTheme.primary;
+  static const Color _titleColor = AppTheme.title;
   static const Color _subtitleColor = Color(0xFF6C737A);
   static const List<Color> _thumbColors = <Color>[
-    Color(0xFF9EC5E8),
+    Color(0xFFBDBDBD),
     Color(0xFFFFD6B0),
     Color(0xFFC8E6C9),
     Color(0xFFD1C4E9),
-    Color(0xFFB3E5FC),
+    Color(0xFFE0E0E0),
     Color(0xFFFFCCBC),
   ];
 
@@ -287,8 +288,8 @@ class _WishlistSheetState extends State<WishlistSheet> {
                       TextButton.icon(
                         onPressed: _promptAddCity,
                         style: TextButton.styleFrom(
-                          backgroundColor: const Color(0xFFF2F3F5),
-                          foregroundColor: _titleColor,
+                          backgroundColor: AppTheme.primarySoft,
+                          foregroundColor: AppTheme.primary,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 12,
                             vertical: 8,
@@ -358,7 +359,8 @@ class _WishlistSheetState extends State<WishlistSheet> {
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(999),
                         borderSide: const BorderSide(
-                          color: Color(0xFFC5D3E0),
+                          color: AppTheme.primary,
+                          width: 1.5,
                         ),
                       ),
                     ),
@@ -511,12 +513,12 @@ class _WishlistCityRow extends StatelessWidget {
   final VoidCallback onView;
   final VoidCallback onRemove;
 
-  static const Color _titleColor = Color(0xFF1A2B3C);
+  static const Color _titleColor = AppTheme.title;
   static const Color _subtitleColor = Color(0xFF8A939C);
   static const Color _cardBg = Color(0xFFFFFFFF);
   static const Color _cardBorder = Color(0xFFEEF1F5);
-  static const Color _btnBg = Color(0xFFEFF6FC);
-  static const Color _btnFg = Color(0xFF3E7FC2);
+  static const Color _btnBg = AppTheme.primarySoft;
+  static const Color _btnFg = AppTheme.primary;
 
   @override
   Widget build(BuildContext context) {

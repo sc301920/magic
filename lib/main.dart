@@ -6,9 +6,11 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'config/amap_config.dart';
 import 'pages/home_map_page.dart';
 import 'pages/privacy_consent_dialog.dart';
+import 'pages/welcome_page.dart';
 import 'services/auth_service.dart';
 import 'services/location_service.dart';
 import 'services/push_service.dart';
+import 'utils/welcome_prefs.dart';
 import 'widgets/app_dialogs.dart';
 
 Future<void> main() async {
@@ -54,52 +56,94 @@ class TravelMapApp extends StatelessWidget {
       theme: ThemeData(
         useMaterial3: true,
         scaffoldBackgroundColor: const Color(0xFFB2CEFE),
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: AppTheme.primary,
+        colorScheme: const ColorScheme.light(
           primary: AppTheme.primary,
+          onPrimary: Colors.white,
+          secondary: AppTheme.primary,
+          onSecondary: Colors.white,
+          surface: Colors.white,
+          onSurface: AppTheme.title,
+          error: AppTheme.destructive,
+          onError: Colors.white,
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            backgroundColor: AppTheme.primary,
+            foregroundColor: Colors.white,
+            disabledBackgroundColor: const Color(0xFFBDBDBD),
+            disabledForegroundColor: Colors.white,
+          ),
+        ),
+        elevatedButtonTheme: ElevatedButtonThemeData(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppTheme.primary,
+            foregroundColor: Colors.white,
+          ),
+        ),
+        textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(
+            foregroundColor: AppTheme.primary,
+          ),
         ),
         dialogTheme: AppDialogs.dialogTheme(),
         bottomSheetTheme: AppDialogs.bottomSheetTheme(),
       ),
-      home: const _PrivacyGate(child: HomeMapPage()),
+      home: const _AppLaunchGate(child: HomeMapPage()),
     );
   }
 }
 
-class _PrivacyGate extends StatefulWidget {
-  const _PrivacyGate({required this.child});
+class _AppLaunchGate extends StatefulWidget {
+  const _AppLaunchGate({required this.child});
 
   final Widget child;
 
   @override
-  State<_PrivacyGate> createState() => _PrivacyGateState();
+  State<_AppLaunchGate> createState() => _AppLaunchGateState();
 }
 
-class _PrivacyGateState extends State<_PrivacyGate> {
-  bool _ready = false;
+class _AppLaunchGateState extends State<_AppLaunchGate> {
+  bool _privacyReady = false;
+  bool _welcomeReady = false;
+  bool _checkingWelcome = true;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _checkConsent());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrap());
   }
 
-  Future<void> _checkConsent() async {
+  Future<void> _bootstrap() async {
     final bool ok = await ensurePrivacyConsent(context);
-    if (!ok && mounted) {
-      // 不同意则停留在空白页（移动端可手动杀进程）
+    if (!ok || !mounted) {
       return;
     }
-    if (mounted) {
-      setState(() => _ready = true);
+    final bool seenWelcome = await WelcomePrefs.hasSeen();
+    if (!mounted) {
+      return;
     }
+    setState(() {
+      _privacyReady = true;
+      _welcomeReady = seenWelcome;
+      _checkingWelcome = false;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    if (!_ready) {
+    if (!_privacyReady || _checkingWelcome) {
       return const Scaffold(
+        backgroundColor: Colors.white,
         body: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (!_welcomeReady) {
+      return WelcomePage(
+        onFinished: () {
+          if (mounted) {
+            setState(() => _welcomeReady = true);
+          }
+        },
       );
     }
     return widget.child;

@@ -160,12 +160,39 @@ class LocationService extends ChangeNotifier {
           accessToken: token,
         ),
       );
-      return TravelCity.fromDetail(json);
+      final TravelCity detail = TravelCity.fromDetail(json);
+      _cacheDetailLocally(detail);
+      return detail;
     } on ApiException catch (e) {
       throw LocationException(e.message, code: e.code);
     } on AuthException catch (e) {
       throw LocationException(e.message);
     }
+  }
+
+  /// 将详情中的照片/同行人等写回列表缓存，供地图封面标记使用。
+  void _cacheDetailLocally(TravelCity detail) {
+    if (detail.id == null) {
+      return;
+    }
+    final int index = _visited.indexWhere((TravelCity c) => c.id == detail.id);
+    if (index < 0) {
+      return;
+    }
+    _visited[index] = _visited[index].copyWith(
+      thought: detail.thought ?? _visited[index].thought,
+      companions: detail.companions.isNotEmpty
+          ? detail.companions
+          : _visited[index].companions,
+      photoItems: detail.photoItems.isNotEmpty
+          ? detail.photoItems
+          : _visited[index].photoItems,
+      visitStartDate: detail.visitStartDate ?? _visited[index].visitStartDate,
+      visitEndDate: detail.visitEndDate ?? _visited[index].visitEndDate,
+      days: detail.days > 0 ? detail.days : _visited[index].days,
+      photos: detail.photos > 0 ? detail.photos : _visited[index].photos,
+    );
+    notifyListeners();
   }
 
   Future<VisitedOverview> fetchVisitedOverview() async {

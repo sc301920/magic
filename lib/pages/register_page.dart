@@ -22,10 +22,10 @@ class RegisterPage extends StatefulWidget {
 }
 
 class _RegisterPageState extends State<RegisterPage> {
-  static const Color _bgTop = Color(0xFFE8F2FB);
-  static const Color _bgBottom = Color(0xFFF7FAFD);
-  static const Color _navy = Color(0xFF1B3A5C);
-  static const Color _title = Color(0xFF1A2B3C);
+  static const Color _bgTop = AppTheme.primarySoft;
+  static const Color _bgBottom = Color(0xFFFAFAFA);
+  static const Color _navy = AppTheme.primary;
+  static const Color _title = AppTheme.title;
   static const Color _sub = Color(0xFF7A8794);
   static const Color _border = Color(0xFFE2E8F0);
   static const Color _fieldFill = Color(0xFFFBFCFD);
@@ -305,7 +305,7 @@ class _RegisterPageState extends State<RegisterPage> {
             color: Colors.white,
             boxShadow: <BoxShadow>[
               BoxShadow(
-                color: const Color(0xFF7EB6E8).withOpacity(0.45),
+                color: Colors.black.withValues(alpha: 0.12),
                 blurRadius: 22,
                 spreadRadius: 2,
               ),
@@ -315,10 +315,10 @@ class _RegisterPageState extends State<RegisterPage> {
                 offset: const Offset(0, 4),
               ),
             ],
-            border: Border.all(color: const Color(0xFFD6E8F7), width: 3),
+            border: Border.all(color: AppTheme.primarySoftBorder, width: 3),
           ),
           child: const CircleAvatar(
-            backgroundColor: Color(0xFFEFF6FC),
+            backgroundColor: AppTheme.primarySoft,
             child: Icon(Icons.travel_explore_rounded, size: 34, color: _navy),
           ),
         ),
@@ -358,7 +358,7 @@ class _RegisterPageState extends State<RegisterPage> {
         borderRadius: BorderRadius.circular(28),
         boxShadow: <BoxShadow>[
           BoxShadow(
-            color: const Color(0xFF1B3A5C).withOpacity(0.08),
+            color: AppTheme.primary.withValues(alpha: 0.08),
             blurRadius: 28,
             offset: const Offset(0, 12),
           ),

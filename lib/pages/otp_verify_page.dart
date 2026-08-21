@@ -31,7 +31,7 @@ class OtpVerifyPage extends StatefulWidget {
 }
 
 class _OtpVerifyPageState extends State<OtpVerifyPage> {
-  static const Color _navy = Color(0xFF1B3A5C);
+  static const Color _navy = AppTheme.primary;
 
   final List<TextEditingController> _digits =
       List<TextEditingController>.generate(6, (_) => TextEditingController());
@@ -160,11 +160,11 @@ class _OtpVerifyPageState extends State<OtpVerifyPage> {
     final String display = AuthService.formatPhoneDisplay(e164);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF2F3F5),
+      backgroundColor: AppTheme.surfaceMuted,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        foregroundColor: const Color(0xFF1A1C1E),
+        foregroundColor: AppTheme.title,
         title: const Text('输入验证码'),
       ),
       body: Padding(
@@ -198,7 +198,14 @@ class _OtpVerifyPageState extends State<OtpVerifyPage> {
                       fillColor: Colors.white,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(10),
-                        borderSide: const BorderSide(color: Color(0xFFE8EAED)),
+                        borderSide: const BorderSide(color: AppTheme.border),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: const BorderSide(
+                          color: AppTheme.primary,
+                          width: 1.5,
+                        ),
                       ),
                     ),
                     onChanged: (String v) => _onDigitChanged(i, v),

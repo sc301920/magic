@@ -24,11 +24,11 @@ class AiCityRecommendDetailPage extends StatefulWidget {
   final List<TravelCity> wishlist;
   final List<CityRecommendation> siblings;
 
-  static const Color navy = Color(0xFF1B3A5C);
-  static const Color primary = Color(0xFF21638D);
+  static const Color navy = AppTheme.primary;
+  static const Color primary = AppTheme.primary;
   static const Color muted = Color(0xFF8A94A0);
   static const Color pageBg = Color(0xFFF5F7FA);
-  static const Color tagBg = Color(0xFFE8F2FB);
+  static const Color tagBg = AppTheme.primarySoft;
 
   @override
   State<AiCityRecommendDetailPage> createState() =>
@@ -443,7 +443,7 @@ class _HeroCard extends StatelessWidget {
             if (imageAsset != null)
               Image.asset(imageAsset!, fit: BoxFit.cover)
             else
-              const ColoredBox(color: Color(0xFF6B9BC3)),
+              const ColoredBox(color: Color(0xFF4B5563)),
             const DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(

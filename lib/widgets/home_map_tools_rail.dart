@@ -23,8 +23,8 @@ class HomeMapToolsRail extends StatelessWidget {
   /// Windows 等无定位时：长按定位按钮，用当前地图中心模拟点亮。
   final VoidCallback? onSimulateLightAtMapCenter;
 
-  static const Color _iconColor = Color(0xFF355470);
-  static const Color _activeColor = Color(0xFF21638D);
+  static const Color _iconColor = Color(0xFF4B5563);
+  static const Color _activeColor = Color(0xFF111111);
 
   @override
   Widget build(BuildContext context) {

@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'app_dialogs.dart';
+
 /// 出行日期范围选择（设计稿底部弹层）。
 abstract final class TripDateRangeSheet {
-  static const Color primary = Color(0xFF1A3A5C);
-  static const Color accent = Color(0xFF21638D);
+  static const Color primary = AppTheme.primary;
+  static const Color accent = AppTheme.primary;
   static const Color label = Color(0xFF9AA3AD);
-  static const Color inputBg = Color(0xFFF0F7FC);
-  static const Color onSurface = Color(0xFF191C1D);
+  static const Color inputBg = AppTheme.primarySoft;
+  static const Color onSurface = AppTheme.title;
   static const Color mutedDay = Color(0xFFC5CCD3);
 
   static Future<DateTimeRange?> show(

@@ -23,6 +23,9 @@ class AmapWebMapView extends StatefulWidget {
     required this.onZoomChanged,
     required this.currentZoom,
     this.onMapReady,
+    this.onCameraChanged,
+    this.onMarkerTap,
+    this.onViewTravelogue,
   });
 
   final HomeMapCameraController camera;
@@ -32,6 +35,9 @@ class AmapWebMapView extends StatefulWidget {
   final ValueChanged<double> onZoomChanged;
   final double currentZoom;
   final VoidCallback? onMapReady;
+  final VoidCallback? onCameraChanged;
+  final ValueChanged<String>? onMarkerTap;
+  final ValueChanged<String>? onViewTravelogue;
 
   @override
   State<AmapWebMapView> createState() => _AmapWebMapViewState();
@@ -176,6 +182,18 @@ class _AmapWebMapViewState extends State<AmapWebMapView>
         if ((widget.currentZoom - zoom).abs() >= 0.001) {
           widget.onZoomChanged(zoom);
         }
+        // 平移也需要通知外层刷新标记投影
+        widget.onCameraChanged?.call();
+      case 'markerTap':
+        final String? markerId = payload['id']?.toString();
+        if (markerId != null && markerId.isNotEmpty) {
+          widget.onMarkerTap?.call(markerId);
+        }
+      case 'viewTravelogue':
+        final String? markerId = payload['id']?.toString();
+        if (markerId != null && markerId.isNotEmpty) {
+          widget.onViewTravelogue?.call(markerId);
+        }
       case 'hotspotTap':
         final double? lng = _asDouble(payload['lng']);
         final double? lat = _asDouble(payload['lat']);
@@ -248,7 +266,7 @@ class _AmapWebMapViewState extends State<AmapWebMapView>
 
   Widget _buildMessage(String message, {required bool isError}) {
     return ColoredBox(
-      color: const Color(0xFFE8F2FB),
+      color: const Color(0xFFF3F4F6),
       child: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -258,7 +276,7 @@ class _AmapWebMapViewState extends State<AmapWebMapView>
               Icon(
                 isError ? Icons.map_outlined : Icons.info_outline,
                 size: 40,
-                color: isError ? Colors.orange : Colors.blueGrey,
+                color: isError ? Colors.orange : const Color(0xFF111111),
               ),
               const SizedBox(height: 12),
               Text(
@@ -289,10 +307,10 @@ class _MapLoadingOverlay extends StatelessWidget {
 
   final Animation<double> animation;
 
-  static const Color _bgTop = Color(0xFFE8F2FB);
-  static const Color _bgBottom = Color(0xFFF7FAFD);
-  static const Color _navy = Color(0xFF1B3A5C);
-  static const Color _blue = Color(0xFF21638D);
+  static const Color _bgTop = Color(0xFFF3F4F6);
+  static const Color _bgBottom = Color(0xFFFAFAFA);
+  static const Color _navy = Color(0xFF111111);
+  static const Color _blue = Color(0xFF111111);
 
   @override
   Widget build(BuildContext context) {
@@ -331,7 +349,7 @@ class _MapLoadingOverlay extends StatelessWidget {
                         ),
                       ],
                       border: Border.all(
-                        color: const Color(0xFFD6E8F7),
+                        color: const Color(0xFFE5E7EB),
                         width: 3,
                       ),
                     ),

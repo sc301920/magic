@@ -4,9 +4,9 @@ import '../data/city_icon_assets.dart';
 import '../data/city_name_utils.dart';
 import '../models/travel_city.dart';
 
-enum CityLitSuccessAction { viewJournal, share }
+enum CityLitSuccessAction { viewFootprint, share }
 
-/// 点亮城市成功弹层（对齐设计稿：成就徽章 + 封面图 + 查看游记 / 分享）。
+/// 点亮城市成功弹层（对齐设计稿：成就徽章 + 封面图 + 查看足迹 / 分享）。
 class CityLitSuccessSheet extends StatelessWidget {
   const CityLitSuccessSheet({
     super.key,
@@ -19,8 +19,8 @@ class CityLitSuccessSheet extends StatelessWidget {
   final int litCityCount;
   final String messagePrefix;
 
-  static const Color _navy = Color(0xFF1B3A5C);
-  static const Color _blue = Color(0xFF21638D);
+  static const Color _navy = Color(0xFF111111);
+  static const Color _blue = Color(0xFF111111);
   static const Color _sub = Color(0xFF7A8794);
 
   static Future<CityLitSuccessAction?> show(
@@ -108,7 +108,7 @@ class CityLitSuccessSheet extends StatelessWidget {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE8F2FB),
+                  color: const Color(0xFFF3F4F6),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Row(
@@ -223,7 +223,7 @@ class CityLitSuccessSheet extends StatelessWidget {
                       child: FilledButton(
                         onPressed: () => Navigator.pop(
                           context,
-                          CityLitSuccessAction.viewJournal,
+                          CityLitSuccessAction.viewFootprint,
                         ),
                         style: FilledButton.styleFrom(
                           backgroundColor: _navy,
@@ -232,7 +232,7 @@ class CityLitSuccessSheet extends StatelessWidget {
                           elevation: 0,
                         ),
                         child: const Text(
-                          '查看游记',
+                          '查看足迹',
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w700,

@@ -33,6 +33,15 @@ public interface LocationPhotoRepository extends JpaRepository<LocationPhoto, UU
             """)
     List<Object[]> countGroupedByLocationIds(@Param("locationIds") Collection<UUID> locationIds);
 
+    @Query("""
+            SELECT p FROM LocationPhoto p
+            WHERE p.deletedAt IS NULL
+              AND p.location.id IN :locationIds
+              AND (p.moderationStatus IS NULL OR p.moderationStatus = 'PASS' OR p.moderationStatus = 'PENDING')
+            ORDER BY p.location.id ASC, p.cover DESC, p.sortOrder ASC, p.createdAt ASC
+            """)
+    List<LocationPhoto> findActiveByLocationIds(@Param("locationIds") Collection<UUID> locationIds);
+
     Optional<LocationPhoto> findByIdAndUser_IdAndDeletedAtIsNull(UUID id, UUID userId);
 
     @Query("""

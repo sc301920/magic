@@ -8,7 +8,6 @@ import '../data/city_icon_assets.dart';
 import '../data/city_name_utils.dart';
 import '../data/hot_city_pool.dart';
 import '../map/city_tap_resolver.dart';
-import '../map/city_fill.dart';
 import '../map/china_geo.dart';
 import '../map/home_map_camera.dart';
 import '../map/map_tap_event.dart';
@@ -35,8 +34,6 @@ import '../widgets/city_name_autocomplete_field.dart';
 import '../widgets/home_loading_skeleton.dart';
 import '../widgets/home_map_tools_rail.dart';
 import '../widgets/home_onboarding_overlay.dart';
-import '../widgets/membership_badge.dart';
-import '../widgets/profile_avatar.dart';
 import '../widgets/wishlist_sheet.dart';
 import 'city_detail_page.dart';
 import 'login_page.dart';
@@ -100,6 +97,7 @@ class _HomeMapPageState extends State<HomeMapPage>
   double _currentZoom = HomeMapCameraController.initialZoom;
   bool _showRoute = true;
   String? _selectedCityAdcode;
+  TravelCity? _selectedVisitedCity;
   String? _focusedProvincePrefix;
   bool _syncing = false;
   bool _showOnboarding = false;
@@ -378,13 +376,6 @@ class _HomeMapPageState extends State<HomeMapPage>
     final bool isLoggedIn = _auth.isLoggedIn;
     final bool isGuestPreview = !isLoggedIn;
     final List<TravelCity> displayVisitedCities = _visitedCities;
-    final Set<String> litAdcodes =
-        litAdcodesFromVisitedCities(displayVisitedCities);
-    final List<ChinaGeoRegion> litPolygons = litCityPolygons(
-      all: _chinaGeoPolygons,
-      litAdcodes: litAdcodes,
-    );
-    final int cityCount = displayVisitedCities.length;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -397,34 +388,40 @@ class _HomeMapPageState extends State<HomeMapPage>
               routeSegments: _animatedRouteSegments,
               routeAnimation: _routeAnimationController,
               showRoute: _showRoute,
-              litAdcodes: litAdcodes,
-              litPolygons: litPolygons,
+              // 点亮改由照片标记呈现，不再用行政区橙色填色。
+              litAdcodes: const <String>{},
+              litPolygons: const <ChinaGeoRegion>[],
+              visitedCities: displayVisitedCities,
+              selectedVisitedCity: _selectedVisitedCity,
+              onVisitedMarkerTap: _onVisitedPhotoTap,
+              onViewTravelogue: (TravelCity city) {
+                unawaited(_openCityDetail(city));
+              },
               onMapTap: _handleMapTap,
               onZoomChanged: (double zoom) {
                 setState(() => _currentZoom = zoom);
               },
+              // 仅原生高德叠层需要；WebView 用原生 Marker，不再每帧 setState。
+              onCameraChanged: useAmapWebView
+                  ? null
+                  : () {
+                      if (mounted) {
+                        setState(() {});
+                      }
+                    },
             ),
           ),
           Positioned(
             top: 0,
             left: 0,
             right: 0,
-            child: _ProfileSummaryCard(
-              isLoggedIn: isLoggedIn,
-              isGuestPreview: isGuestPreview,
-              membershipTier: _subscription.currentTier,
-              displayName: _auth.user?.displayName,
-              avatarUrl: _auth.user?.avatarUrl,
-              cityCount: cityCount,
-              onProfileTap: _openProfileEntry,
-              onVisitedTap: _openVisitedCitiesPage,
-            ),
+            child: const _HomeBrandHeader(),
           ),
           if (isGuestPreview)
             Positioned(
               left: 16,
               right: 16,
-              top: MediaQuery.paddingOf(context).top + 82,
+              top: MediaQuery.paddingOf(context).top + 64,
               child: _GuestSyncBanner(
                 syncing: _syncing,
                 onSync: _openLogin,
@@ -456,10 +453,16 @@ class _HomeMapPageState extends State<HomeMapPage>
               visitedCities: displayVisitedCities,
               showOverview: !_focusMode,
               onFeaturedCityTap: _openCityDetail,
-              onAddTap: _showAddVisitedCityDialog,
-              onFootprintTap: _openVisitedCitiesPage,
+              onMapTap: () {
+                if (_wishlistSheetOpen) {
+                  Navigator.of(context).maybePop();
+                }
+              },
+              onListTap: _openVisitedCitiesPage,
+              onCheckInTap: _showAddVisitedCityDialog,
               wishlistActive: _wishlistSheetOpen,
               onWishlistTap: _openWishlistSheet,
+              onMineTap: _openProfileEntry,
               onAiRecommendTap: _openAiCityRecommend,
             ),
           ),
@@ -1109,6 +1112,7 @@ class _HomeMapPageState extends State<HomeMapPage>
       _currentZoom = HomeMapCameraController.initialZoom;
       _focusedProvincePrefix = null;
       _selectedCityAdcode = null;
+      _selectedVisitedCity = null;
     });
   }
 
@@ -1125,6 +1129,7 @@ class _HomeMapPageState extends State<HomeMapPage>
         _currentZoom = zoom;
         _focusedProvincePrefix = null;
         _selectedCityAdcode = null;
+        _selectedVisitedCity = null;
       });
     } on DeviceLocationException catch (e) {
       if (!mounted) {
@@ -1177,15 +1182,14 @@ class _HomeMapPageState extends State<HomeMapPage>
     if (useAmapWebView) {
       final String? cityName = _resolveWebCityTapName(event);
       if (cityName != null) {
-        _showCityBottomSheet(
+        unawaited(_openCityFromMapTap(
           TravelCity(
             name: cityName,
             coordinate: event.point,
             days: 0,
             photos: 0,
           ),
-          delayToNextFrame: true,
-        );
+        ));
         return;
       }
 
@@ -1206,6 +1210,8 @@ class _HomeMapPageState extends State<HomeMapPage>
       );
       if (region != null) {
         _selectRegionThenShowSheet(region);
+      } else {
+        setState(() => _selectedVisitedCity = null);
       }
       return;
     }
@@ -1227,6 +1233,60 @@ class _HomeMapPageState extends State<HomeMapPage>
     );
     if (region != null) {
       _selectRegionThenShowSheet(region);
+    } else {
+      setState(() => _selectedVisitedCity = null);
+    }
+  }
+
+  Future<void> _openCityFromMapTap(TravelCity city) async {
+    final TravelCity? visited = _findVisitedCity(city);
+    if (visited != null) {
+      await _onVisitedPhotoTap(visited);
+      return;
+    }
+    setState(() => _selectedVisitedCity = null);
+    await _showCityBottomSheet(city, delayToNextFrame: true);
+  }
+
+  Future<void> _onVisitedPhotoTap(TravelCity city) async {
+    final bool sameSelected = _selectedVisitedCity != null &&
+        ((_selectedVisitedCity!.id != null &&
+                city.id != null &&
+                _selectedVisitedCity!.id == city.id) ||
+            _nameLooseMatch(_selectedVisitedCity!.name, city.name));
+    if (sameSelected) {
+      setState(() => _selectedVisitedCity = null);
+      return;
+    }
+
+    TravelCity selected = city;
+    setState(() => _selectedVisitedCity = selected);
+
+    final double targetZoom = _mapCamera.zoom < 6.2 ? 6.8 : _mapCamera.zoom;
+    // 直接居中城市坐标，避免额外平移造成「点一下就偏移」的感觉。
+    await _mapCamera.move(city.coordinate, targetZoom);
+    if (!mounted) {
+      return;
+    }
+    setState(() => _currentZoom = targetZoom);
+
+    if (city.isPersisted &&
+        (city.companions.isEmpty ||
+            city.photoItems.isEmpty ||
+            city.visitStartDate == null)) {
+      try {
+        selected = await _locations.fetchDetail(city.id!);
+        if (!mounted) {
+          return;
+        }
+        if (_selectedVisitedCity != null &&
+            (_selectedVisitedCity!.id == city.id ||
+                _nameLooseMatch(_selectedVisitedCity!.name, city.name))) {
+          setState(() => _selectedVisitedCity = selected);
+        }
+      } catch (_) {
+        // 详情拉取失败时仍展示列表摘要
+      }
     }
   }
 
@@ -1515,7 +1575,14 @@ class _HomeMapPageState extends State<HomeMapPage>
       return;
     }
     _toggleSelectedCity(region);
-    _showCityBottomSheet(_toTravelCity(region), delayToNextFrame: true);
+    final TravelCity draft = _toTravelCity(region);
+    final TravelCity? visited = _findVisitedCity(draft);
+    if (visited != null) {
+      unawaited(_onVisitedPhotoTap(visited));
+      return;
+    }
+    setState(() => _selectedVisitedCity = null);
+    _showCityBottomSheet(draft, delayToNextFrame: true);
   }
 
   Future<void> _showCityBottomSheet(
@@ -1762,8 +1829,8 @@ class _HomeMapPageState extends State<HomeMapPage>
     if (!mounted || action == null) {
       return;
     }
-    if (action == CityLitSuccessAction.viewJournal) {
-      await _openCityDetail(city);
+    if (action == CityLitSuccessAction.viewFootprint) {
+      await _openVisitedCitiesPage();
       return;
     }
     if (action == CityLitSuccessAction.share) {
@@ -1798,20 +1865,24 @@ class _HomeBottomDock extends StatelessWidget {
     required this.visitedCities,
     required this.showOverview,
     required this.onFeaturedCityTap,
-    required this.onAddTap,
-    required this.onFootprintTap,
+    required this.onMapTap,
+    required this.onListTap,
+    required this.onCheckInTap,
     required this.wishlistActive,
     required this.onWishlistTap,
+    required this.onMineTap,
     required this.onAiRecommendTap,
   });
 
   final List<TravelCity> visitedCities;
   final bool showOverview;
   final ValueChanged<TravelCity> onFeaturedCityTap;
-  final VoidCallback onAddTap;
-  final VoidCallback onFootprintTap;
+  final VoidCallback onMapTap;
+  final VoidCallback onListTap;
+  final VoidCallback onCheckInTap;
   final bool wishlistActive;
   final VoidCallback onWishlistTap;
+  final VoidCallback onMineTap;
   final VoidCallback onAiRecommendTap;
 
   @override
@@ -1835,7 +1906,7 @@ class _HomeBottomDock extends StatelessWidget {
                     featuredCity: featured,
                     overview: overview,
                     visitedCount: visitedCities.length,
-                    onOverviewTap: onFootprintTap,
+                    onOverviewTap: onListTap,
                     onFeaturedTap: featured == null
                         ? null
                         : () => onFeaturedCityTap(featured),
@@ -1845,10 +1916,12 @@ class _HomeBottomDock extends StatelessWidget {
               : const SizedBox(width: double.infinity),
         ),
         _HomeBottomNavBar(
-          wishlistExpanded: wishlistActive,
+          wishlistActive: wishlistActive,
+          onMapTap: onMapTap,
+          onListTap: onListTap,
+          onCheckInTap: onCheckInTap,
           onWishlistTap: onWishlistTap,
-          onAddTap: onAddTap,
-          onFootprintTap: onFootprintTap,
+          onMineTap: onMineTap,
         ),
       ],
     );
@@ -1993,12 +2066,12 @@ class _HomeOverviewPanel extends StatelessWidget {
                       width: 36,
                       height: 36,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFE8F2FB),
+                        color: AppTheme.primarySoft,
                         borderRadius: BorderRadius.circular(11),
                       ),
                       child: const Icon(
                         Icons.auto_awesome,
-                        color: Color(0xFF21638D),
+                        color: AppTheme.primary,
                         size: 18,
                       ),
                     ),
@@ -2199,13 +2272,7 @@ class _RecentTripThumb extends StatelessWidget {
     final String? token = AuthService.instance.accessToken;
 
     Widget image;
-    if (assetPath != null) {
-      image = Image.asset(
-        assetPath,
-        fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => _placeholder(),
-      );
-    } else if (cover != null) {
+    if (cover != null) {
       image = Image.network(
         ApiConfig.uri(cover.url).toString(),
         fit: BoxFit.cover,
@@ -2213,6 +2280,21 @@ class _RecentTripThumb extends StatelessWidget {
           if (token != null && token.isNotEmpty)
             'Authorization': 'Bearer $token',
         },
+        errorBuilder: (_, __, ___) {
+          if (assetPath != null) {
+            return Image.asset(
+              assetPath,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => _placeholder(),
+            );
+          }
+          return _placeholder();
+        },
+      );
+    } else if (assetPath != null) {
+      image = Image.asset(
+        assetPath,
+        fit: BoxFit.cover,
         errorBuilder: (_, __, ___) => _placeholder(),
       );
     } else {
@@ -2244,30 +2326,35 @@ class _RecentTripThumb extends StatelessWidget {
 
 class _HomeBottomNavBar extends StatelessWidget {
   const _HomeBottomNavBar({
-    required this.wishlistExpanded,
+    required this.wishlistActive,
+    required this.onMapTap,
+    required this.onListTap,
+    required this.onCheckInTap,
     required this.onWishlistTap,
-    required this.onAddTap,
-    required this.onFootprintTap,
+    required this.onMineTap,
   });
 
-  final bool wishlistExpanded;
+  final bool wishlistActive;
+  final VoidCallback onMapTap;
+  final VoidCallback onListTap;
+  final VoidCallback onCheckInTap;
   final VoidCallback onWishlistTap;
-  final VoidCallback onAddTap;
-  final VoidCallback onFootprintTap;
+  final VoidCallback onMineTap;
 
   static const double _fabSize = 56;
   static const double _fabRing = 3;
   static const double _fabOuter = _fabSize + _fabRing * 2;
   /// FAB 沉入底栏的深度；越小按钮越高、与下方文字间距越大。
-  static const double _fabOverlap = 30;
+  static const double _fabOverlap = 28;
   static const double _fabRise = _fabOuter - _fabOverlap;
   static const double _barHeight = 64;
-  static const double _topRadius = 24;
+  static const double _topRadius = 20;
 
   @override
   Widget build(BuildContext context) {
     final double bottomInset = MediaQuery.paddingOf(context).bottom;
     final double stackHeight = _barHeight + bottomInset + _fabRise;
+    final bool mapSelected = !wishlistActive;
 
     return SizedBox(
       height: stackHeight,
@@ -2289,9 +2376,9 @@ class _HomeBottomNavBar extends StatelessWidget {
                 ),
                 boxShadow: <BoxShadow>[
                   BoxShadow(
-                    color: Color(0x1A000000),
-                    blurRadius: 12,
-                    offset: Offset(0, -4),
+                    color: Color(0x14000000),
+                    blurRadius: 14,
+                    offset: Offset(0, -3),
                   ),
                 ],
               ),
@@ -2302,26 +2389,36 @@ class _HomeBottomNavBar extends StatelessWidget {
                     child: Padding(
                       padding: const EdgeInsets.only(bottom: 8),
                       child: _HomeBottomNavItem(
-                        icon: wishlistExpanded
-                            ? Icons.favorite_rounded
-                            : Icons.favorite_border_rounded,
-                        label: '想去',
-                        selected: wishlistExpanded,
-                        onTap: onWishlistTap,
+                        icon: Icons.map_outlined,
+                        selectedIcon: Icons.map_rounded,
+                        label: '地图',
+                        selected: mapSelected,
+                        onTap: onMapTap,
                       ),
                     ),
                   ),
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.only(bottom: 8),
-                      child: const Text(
-                        '添加游记',
+                      child: _HomeBottomNavItem(
+                        icon: Icons.view_list_outlined,
+                        selectedIcon: Icons.view_list_rounded,
+                        label: '足迹',
+                        onTap: onListTap,
+                      ),
+                    ),
+                  ),
+                  const Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.only(bottom: 8),
+                      child: Text(
+                        '打卡',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 11,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w700,
                           height: 1.2,
-                          color: Color(0xFF21638D),
+                          color: AppTheme.primary,
                         ),
                       ),
                     ),
@@ -2330,9 +2427,22 @@ class _HomeBottomNavBar extends StatelessWidget {
                     child: Padding(
                       padding: const EdgeInsets.only(bottom: 8),
                       child: _HomeBottomNavItem(
-                        icon: Icons.history_rounded,
-                        label: '足迹',
-                        onTap: onFootprintTap,
+                        icon: Icons.favorite_border_rounded,
+                        selectedIcon: Icons.favorite_rounded,
+                        label: '心愿',
+                        selected: wishlistActive,
+                        onTap: onWishlistTap,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: _HomeBottomNavItem(
+                        icon: Icons.person_outline_rounded,
+                        selectedIcon: Icons.person_rounded,
+                        label: '我的',
+                        onTap: onMineTap,
                       ),
                     ),
                   ),
@@ -2348,8 +2458,9 @@ class _HomeBottomNavBar extends StatelessWidget {
               child: Material(
                 color: Colors.transparent,
                 shape: const CircleBorder(),
+                elevation: 0,
                 child: InkWell(
-                  onTap: onAddTap,
+                  onTap: onCheckInTap,
                   customBorder: const CircleBorder(),
                   child: Container(
                     width: _fabOuter,
@@ -2358,17 +2469,16 @@ class _HomeBottomNavBar extends StatelessWidget {
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: Colors.white,
-                      boxShadow: const <BoxShadow>[
+                      boxShadow: <BoxShadow>[
                         BoxShadow(
-                          color: Color(0x1A000000),
-                          blurRadius: 16,
-                          spreadRadius: 1,
-                          offset: Offset(0, 6),
+                          color: AppTheme.primary.withValues(alpha: 0.28),
+                          blurRadius: 14,
+                          offset: const Offset(0, 6),
                         ),
-                        BoxShadow(
-                          color: Color(0x0F000000),
-                          blurRadius: 4,
-                          offset: Offset(0, 1),
+                        const BoxShadow(
+                          color: Color(0x14000000),
+                          blurRadius: 6,
+                          offset: Offset(0, 2),
                         ),
                       ],
                     ),
@@ -2378,16 +2488,13 @@ class _HomeBottomNavBar extends StatelessWidget {
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: Colors.white,
-                        border: Border.all(
-                          color: const Color(0xFFF0F2F5),
-                          width: 1,
-                        ),
+                        color: AppTheme.primary,
+                        border: Border.all(color: Colors.white, width: 3),
                       ),
                       child: const Icon(
-                        Icons.add_rounded,
-                        size: 30,
-                        color: Color(0xFF21638D),
+                        Icons.photo_camera_rounded,
+                        size: 26,
+                        color: Colors.white,
                       ),
                     ),
                   ),
@@ -2406,10 +2513,12 @@ class _HomeBottomNavItem extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
+    this.selectedIcon,
     this.selected = false,
   });
 
   final IconData icon;
+  final IconData? selectedIcon;
   final String label;
   final VoidCallback onTap;
   final bool selected;
@@ -2417,22 +2526,28 @@ class _HomeBottomNavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Color color =
-        selected ? const Color(0xFF21638D) : const Color(0xFF6C737A);
+        selected ? AppTheme.primary : const Color(0xFF8A9199);
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(icon, size: 22, color: color),
+            Icon(
+              selected ? (selectedIcon ?? icon) : icon,
+              size: 22,
+              color: color,
+            ),
             const SizedBox(height: 2),
             Text(
               label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 11,
-                fontWeight: FontWeight.w600,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
                 color: color,
               ),
             ),
@@ -2443,52 +2558,25 @@ class _HomeBottomNavItem extends StatelessWidget {
   }
 }
 
-class _ProfileSummaryCard extends StatelessWidget {
-  const _ProfileSummaryCard({
-    required this.isLoggedIn,
-    required this.isGuestPreview,
-    required this.membershipTier,
-    this.displayName,
-    this.avatarUrl,
-    required this.cityCount,
-    this.onProfileTap,
-    this.onVisitedTap,
-  });
-
-  final bool isLoggedIn;
-  final bool isGuestPreview;
-  final SubscriptionTier membershipTier;
-  final String? displayName;
-  final String? avatarUrl;
-  final int cityCount;
-  final VoidCallback? onProfileTap;
-  final VoidCallback? onVisitedTap;
-
-  static const Color _titleColor = Color(0xFF1A3A5C);
-  static const Color _subtitleColor = Color(0xFF6C737A);
+class _HomeBrandHeader extends StatelessWidget {
+  const _HomeBrandHeader();
 
   @override
   Widget build(BuildContext context) {
-    final String displayTitle = isLoggedIn
-        ? (displayName?.trim().isNotEmpty == true ? displayName!.trim() : '旅行者')
-        : '游客';
     final double topInset = MediaQuery.paddingOf(context).top;
 
     return Container(
-      decoration: BoxDecoration(
-        borderRadius: const BorderRadius.vertical(
-          bottom: Radius.circular(20),
-        ),
-        gradient: const LinearGradient(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: <Color>[
-            Color(0xFFEEF6FC),
+            Color(0xFFF3F4F6),
             Colors.white,
           ],
           stops: <double>[0.0, 0.55],
         ),
-        boxShadow: const <BoxShadow>[
+        boxShadow: <BoxShadow>[
           BoxShadow(
             color: Color(0x0F000000),
             blurRadius: 16,
@@ -2496,177 +2584,39 @@ class _ProfileSummaryCard extends StatelessWidget {
           ),
         ],
       ),
-      padding: EdgeInsets.fromLTRB(16, topInset + 14, 14, 14),
+      padding: EdgeInsets.fromLTRB(16, topInset + 10, 16, 12),
       child: Row(
         children: <Widget>[
-          Expanded(
-            child: GestureDetector(
-              onTap: onVisitedTap,
-              behavior: HitTestBehavior.translucent,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      const Text(
-                        '自游记',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 19,
-                          height: 1.2,
-                          color: _titleColor,
-                          letterSpacing: -0.2,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      SizedBox(
-                        width: 18,
-                        height: 16,
-                        child: Stack(
-                          clipBehavior: Clip.none,
-                          children: <Widget>[
-                            const Positioned(
-                              left: 0,
-                              top: 0,
-                              child: Icon(
-                                Icons.auto_awesome,
-                                size: 12,
-                                color: Color(0xFF42A5F5),
-                              ),
-                            ),
-                            const Positioned(
-                              left: 7,
-                              top: 5,
-                              child: Icon(
-                                Icons.auto_awesome,
-                                size: 8,
-                                color: Color(0xFF81D4FA),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  RichText(
-                    text: TextSpan(
-                      style: const TextStyle(
-                        fontSize: 13,
-                        height: 1.2,
-                        fontWeight: FontWeight.w400,
-                        color: _subtitleColor,
-                      ),
-                      children: <TextSpan>[
-                        const TextSpan(text: '已点亮 '),
-                        TextSpan(
-                          text: '$cityCount',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 14,
-                            color: _titleColor,
-                          ),
-                        ),
-                        TextSpan(
-                          text: isGuestPreview ? ' 座城市 · 登录同步' : ' 座城市',
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          GestureDetector(
-            onTap: onProfileTap,
-            child: _ProfileAvatarBadge(
-              isLoggedIn: isLoggedIn,
-              membershipTier: membershipTier,
-              displayTitle: displayTitle,
-              avatarUrl: avatarUrl,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ProfileAvatarBadge extends StatelessWidget {
-  const _ProfileAvatarBadge({
-    required this.isLoggedIn,
-    required this.membershipTier,
-    required this.displayTitle,
-    this.avatarUrl,
-  });
-
-  final bool isLoggedIn;
-  final SubscriptionTier membershipTier;
-  final String displayTitle;
-  final String? avatarUrl;
-
-  @override
-  Widget build(BuildContext context) {
-    final bool showMembership = MembershipBadge.shouldShow(membershipTier);
-
-    return SizedBox(
-      width: 54,
-      height: 54,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: <Widget>[
-          Container(
-            padding: const EdgeInsets.all(2.5),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white, width: 2.5),
-              boxShadow: const <BoxShadow>[
-                BoxShadow(
-                  color: Color(0x14000000),
-                  blurRadius: 8,
-                  offset: Offset(0, 2),
-                ),
-              ],
-            ),
-            child: isLoggedIn
-                ? ProfileAvatar(
-                    avatarUrl: avatarUrl,
-                    displayName: displayTitle,
-                    radius: 22,
-                  )
-                : const CircleAvatar(
-                    radius: 22,
-                    backgroundColor: Colors.white,
-                    backgroundImage: AssetImage(kDefaultAvatarAsset),
-                  ),
-          ),
-          if (isLoggedIn && !showMembership)
-            Positioned(
-              top: 1,
-              right: 1,
-              child: Container(
-                width: 10,
-                height: 10,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFF7043),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 1.5),
+          ClipOval(
+            child: Image.asset(
+              'assets/app_icon.png',
+              width: 36,
+              height: 36,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => Container(
+                width: 36,
+                height: 36,
+                color: AppTheme.primary,
+                alignment: Alignment.center,
+                child: const Icon(
+                  Icons.map_rounded,
+                  size: 20,
+                  color: Colors.white,
                 ),
               ),
             ),
-          if (showMembership)
-            Positioned(
-              bottom: -4,
-              right: -10,
-              child: MembershipBadge(
-                tier: membershipTier,
-                size: MembershipBadgeSize.small,
-              ),
+          ),
+          const SizedBox(width: 8),
+          const Text(
+            '自游记',
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              height: 1.1,
+              letterSpacing: 0.5,
+              color: AppTheme.primary,
             ),
+          ),
         ],
       ),
     );
@@ -2713,7 +2663,7 @@ class _ZoomControls extends StatelessWidget {
       decoration: BoxDecoration(
         color: const Color(0xF5FFFFFF),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFD6E4F3)),
+        border: Border.all(color: AppTheme.primarySoftBorder),
         boxShadow: const <BoxShadow>[
           BoxShadow(
             color: Color(0x12000000),
@@ -2759,7 +2709,7 @@ class _RouteToggleButton extends StatelessWidget {
       decoration: BoxDecoration(
         color: const Color(0xF5FFFFFF),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFD6E4F3)),
+        border: Border.all(color: AppTheme.primarySoftBorder),
         boxShadow: const <BoxShadow>[
           BoxShadow(
             color: Color(0x12000000),
@@ -2773,12 +2723,12 @@ class _RouteToggleButton extends StatelessWidget {
         icon: Icon(
           showRoute ? Icons.route_rounded : Icons.route_outlined,
           size: 16,
-          color: const Color(0xFF355470),
+          color: AppTheme.primary,
         ),
         label: Text(
           showRoute ? '隐藏路线' : '显示路线',
           style: const TextStyle(
-            color: Color(0xFF355470),
+            color: AppTheme.primary,
             fontSize: 12,
             fontWeight: FontWeight.w600,
           ),
@@ -2801,7 +2751,7 @@ class _ZoomLevelBadge extends StatelessWidget {
         decoration: BoxDecoration(
           color: const Color(0xF2FFFFFF),
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: const Color(0xFFD6E4F3)),
+          border: Border.all(color: AppTheme.primarySoftBorder),
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -2865,7 +2815,7 @@ class _ResetViewButton extends StatelessWidget {
       decoration: BoxDecoration(
         color: const Color(0xF5FFFFFF),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFD6E4F3)),
+        border: Border.all(color: AppTheme.primarySoftBorder),
         boxShadow: const <BoxShadow>[
           BoxShadow(
             color: Color(0x12000000),
@@ -2877,7 +2827,7 @@ class _ResetViewButton extends StatelessWidget {
       child: IconButton(
         onPressed: onTap,
         tooltip: '回到全国',
-        icon: const Icon(Icons.map_outlined, color: Color(0xFF355470)),
+        icon: const Icon(Icons.map_outlined, color: AppTheme.primary),
       ),
     );
   }

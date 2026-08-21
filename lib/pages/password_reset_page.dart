@@ -17,8 +17,8 @@ class PasswordResetPage extends StatefulWidget {
 }
 
 class _PasswordResetPageState extends State<PasswordResetPage> {
-  static const Color _navy = Color(0xFF1B3A5C);
-  static const Color _title = Color(0xFF1A2B3C);
+  static const Color _navy = AppTheme.primary;
+  static const Color _title = AppTheme.title;
   static const Color _sub = Color(0xFF7A8794);
   static const Color _border = Color(0xFFE2E8F0);
 
@@ -108,7 +108,7 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF7FAFD),
+      backgroundColor: AppTheme.surfaceMuted,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,

@@ -54,11 +54,11 @@ class TravelPosterPage extends StatefulWidget {
   final String? accessToken;
   final PosterTemplate initialTemplate;
 
-  static const Color _pPrimary = Color(0xFF21638D);
+  static const Color _pPrimary = AppTheme.primary;
   static const Color _pOnBg = Color(0xFF191C1D);
   static const Color _pOutline = Color(0xFF71787F);
   static const Color _pOnSurfaceVariant = Color(0xFF41474E);
-  static const Color _pPrimaryContainer = Color(0xFF90CAF9);
+  static const Color _pPrimaryContainer = AppTheme.primarySoft;
   static const Color _pSurfaceLow = Color(0xFFF3F4F5);
 
   @override
