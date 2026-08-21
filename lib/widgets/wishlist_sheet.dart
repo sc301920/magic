@@ -543,6 +543,9 @@ class _WishlistCityRow extends StatelessWidget {
   static const Color _btnBg = AppTheme.primarySoft;
   static const Color _btnFg = AppTheme.accent;
 
+  static const double _cardHeight = 108;
+  static const double _thumbWidth = 96;
+
   @override
   Widget build(BuildContext context) {
     return Material(
@@ -552,21 +555,27 @@ class _WishlistCityRow extends StatelessWidget {
         onLongPress: onRemove,
         borderRadius: BorderRadius.circular(16),
         child: Ink(
+          height: _cardHeight,
           decoration: BoxDecoration(
             color: _cardBg,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(color: _cardBorder),
           ),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(16),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                _WishlistCityThumb(cityName: city.name, color: thumbColor),
-                const SizedBox(width: 14),
+                SizedBox(
+                  width: _thumbWidth,
+                  height: _cardHeight,
+                  child: _WishlistCityThumb(
+                    cityName: city.name,
+                    color: thumbColor,
+                  ),
+                ),
                 Expanded(
-                  child: SizedBox(
-                    height: 84,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
@@ -664,20 +673,16 @@ class _WishlistCityThumb extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final String? assetPath = cityIconAssetPathForName(cityName);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(12),
-      child: SizedBox(
-        width: 84,
-        height: 84,
-        child: assetPath != null
-            ? Image.asset(
-                assetPath,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => _placeholder(),
-              )
-            : _placeholder(),
-      ),
-    );
+    if (assetPath != null) {
+      return Image.asset(
+        assetPath,
+        fit: BoxFit.cover,
+        width: double.infinity,
+        height: double.infinity,
+        errorBuilder: (_, __, ___) => _placeholder(),
+      );
+    }
+    return _placeholder();
   }
 
   Widget _placeholder() {
