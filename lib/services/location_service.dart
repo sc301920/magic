@@ -39,12 +39,20 @@ class LocationService extends ChangeNotifier {
   List<TravelCity> get wishlist => List<TravelCity>.unmodifiable(_wishlist);
   bool get loading => _loading;
 
+  /// 心愿单展示列表：排除已在足迹中的城市。
+  List<TravelCity> get displayWishlist => _wishlist
+      .where((TravelCity city) => !isVisitedWishlistItem(city))
+      .toList(growable: false);
+
   /// 当前展示用的「去过」列表：已登录用 API，未登录用本地演示数据。
   List<TravelCity> get displayVisited =>
       AuthService.instance.isLoggedIn ? _visited : List<TravelCity>.from(TravelCity.demoVisited);
 
   Set<String> get wishlistNames =>
       _wishlist.map((TravelCity c) => c.name).toSet();
+
+  Set<String> get displayWishlistNames =>
+      displayWishlist.map((TravelCity c) => c.name).toSet();
 
   String? _requireToken() {
     final String? token = AuthService.instance.accessToken;
@@ -98,6 +106,7 @@ class LocationService extends ChangeNotifier {
         );
       }).toList();
       _wishlist = wishlistJson.map(TravelCity.fromSummary).toList();
+      await _pruneVisitedFromWishlist();
     } on ApiException catch (e) {
       throw LocationException(e.message, code: e.code);
     } on AuthException catch (e) {
@@ -131,19 +140,47 @@ class LocationService extends ChangeNotifier {
     required String name,
     String? adcodePrefix,
   }) {
-    final String needle = normalizeCityDisplayName(name);
-    final String? adcodeKey = _adcodeCityKey(adcodePrefix);
     for (final TravelCity city in _visited) {
-      final String? cityAdcode = _adcodeCityKey(city.adcodePrefix);
-      if (adcodeKey != null && cityAdcode != null && adcodeKey == cityAdcode) {
-        return city;
-      }
-      if (city.name == name ||
-          normalizeCityDisplayName(city.name) == needle) {
+      if (_locationMatches(city, name: name, adcodePrefix: adcodePrefix)) {
         return city;
       }
     }
     return null;
+  }
+
+  TravelCity? findWishlistMatch({
+    required String name,
+    String? adcodePrefix,
+  }) {
+    for (final TravelCity city in _wishlist) {
+      if (_locationMatches(city, name: name, adcodePrefix: adcodePrefix)) {
+        return city;
+      }
+    }
+    return null;
+  }
+
+  bool isVisitedWishlistItem(TravelCity wish) {
+    return findVisitedMatch(
+          name: wish.name,
+          adcodePrefix: wish.adcodePrefix,
+        ) !=
+        null;
+  }
+
+  static bool _locationMatches(
+    TravelCity city, {
+    required String name,
+    String? adcodePrefix,
+  }) {
+    final String needle = normalizeCityDisplayName(name);
+    final String? adcodeKey = _adcodeCityKey(adcodePrefix);
+    final String? cityAdcode = _adcodeCityKey(city.adcodePrefix);
+    if (adcodeKey != null && cityAdcode != null && adcodeKey == cityAdcode) {
+      return true;
+    }
+    return city.name == name ||
+        normalizeCityDisplayName(city.name) == needle;
   }
 
   static String? _adcodeCityKey(String? adcodePrefix) {
@@ -283,6 +320,12 @@ class LocationService extends ChangeNotifier {
       );
       final TravelCity saved = TravelCity.fromDetail(json);
       _upsertLocal(saved);
+      if (saved.isVisited) {
+        await removeWishlistIfVisited(
+          name: saved.name,
+          adcodePrefix: saved.adcodePrefix,
+        );
+      }
       notifyListeners();
       return saved;
     } on ApiException catch (e) {
@@ -446,6 +489,42 @@ class LocationService extends ChangeNotifier {
     }
   }
 
+  Future<void> removeWishlistIfVisited({
+    required String name,
+    String? adcodePrefix,
+  }) async {
+    final TravelCity? wish =
+        findWishlistMatch(name: name, adcodePrefix: adcodePrefix);
+    if (wish?.id == null) {
+      return;
+    }
+    await delete(wish!.id!);
+  }
+
+  Future<void> _pruneVisitedFromWishlist() async {
+    final List<String> staleIds = _wishlist
+        .where(isVisitedWishlistItem)
+        .map((TravelCity city) => city.id)
+        .whereType<String>()
+        .toList(growable: false);
+    for (final String id in staleIds) {
+      try {
+        await AuthService.instance.withFreshToken(
+          (String? token) => _api.delete(
+            '/v1/locations/$id',
+            accessToken: token,
+          ),
+        );
+        _wishlist.removeWhere((TravelCity city) => city.id == id);
+      } catch (_) {
+        // 展示层仍会过滤，清理失败不阻断
+      }
+    }
+    if (staleIds.isNotEmpty) {
+      notifyListeners();
+    }
+  }
+
   Future<TravelCity> ensureVisited(TravelCity city) async {
     if (!AuthService.instance.isLoggedIn) {
       return city;
@@ -455,14 +534,19 @@ class LocationService extends ChangeNotifier {
       adcodePrefix: city.adcodePrefix,
     );
     if (existing != null) {
+      await removeWishlistIfVisited(
+        name: existing.name,
+        adcodePrefix: existing.adcodePrefix,
+      );
       return existing;
     }
-    return create(
+    final TravelCity saved = await create(
       name: city.name,
       coordinate: city.coordinate,
       status: 'visited',
       adcodePrefix: city.adcodePrefix,
     );
+    return saved;
   }
 
   /// 语音/AI 确认后点亮：新建或补全已有记录的日记字段。
@@ -487,13 +571,18 @@ class LocationService extends ChangeNotifier {
       adcodePrefix: adcodePrefix,
     );
     if (existing?.id != null) {
-      return update(
+      final TravelCity saved = await update(
         existing!.id!,
         visitStartDate: visitStartDate,
         visitEndDate: visitEndDate,
         thought: thought,
         companions: companions,
       );
+      await removeWishlistIfVisited(
+        name: saved.name,
+        adcodePrefix: saved.adcodePrefix,
+      );
+      return saved;
     }
     return create(
       name: name,
@@ -516,6 +605,13 @@ class LocationService extends ChangeNotifier {
       await delete(existing!.id!);
       return;
     }
+    if (findVisitedMatch(
+          name: city.name,
+          adcodePrefix: city.adcodePrefix,
+        ) !=
+        null) {
+      throw LocationException('已经去过了，可在足迹中查看');
+    }
     await create(
       name: city.name,
       coordinate: city.coordinate,
@@ -532,6 +628,10 @@ class LocationService extends ChangeNotifier {
     }
     _visited.removeWhere((TravelCity c) => c.id == city.id || c.name == city.name);
     _visited.add(city);
+    _wishlist.removeWhere(
+      (TravelCity c) =>
+          _locationMatches(c, name: city.name, adcodePrefix: city.adcodePrefix),
+    );
   }
 
   TravelCity? _findById(String id) {

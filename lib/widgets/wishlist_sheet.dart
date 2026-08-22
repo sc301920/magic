@@ -124,7 +124,7 @@ class _WishlistSheetState extends State<WishlistSheet> {
 
   List<TravelCity> get _visibleCities {
     final List<TravelCity> source =
-        List<TravelCity>.from(_locations.wishlist);
+        List<TravelCity>.from(_locations.displayWishlist);
     if (_searchQuery.isEmpty) {
       return source;
     }
@@ -222,7 +222,7 @@ class _WishlistSheetState extends State<WishlistSheet> {
   @override
   Widget build(BuildContext context) {
     final List<TravelCity> cities = _visibleCities;
-    final bool hasWishlist = _locations.wishlist.isNotEmpty;
+    final bool hasWishlist = cities.isNotEmpty;
     final Widget content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -252,7 +252,7 @@ class _WishlistSheetState extends State<WishlistSheet> {
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          '${_locations.wishlist.length}座',
+                          '${_locations.displayWishlist.length}座',
                           style: const TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w700,

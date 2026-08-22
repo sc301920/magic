@@ -149,9 +149,9 @@ class _HomeMapPageState extends State<HomeMapPage>
     return names.toList(growable: false);
   }
 
-  Set<String> get _wishlistCityNames => _locations.wishlistNames;
+  Set<String> get _wishlistCityNames => _locations.displayWishlistNames;
 
-  List<TravelCity> get _wishlistCitiesList => _locations.wishlist;
+  List<TravelCity> get _wishlistCitiesList => _locations.displayWishlist;
 
   List<TravelCity> get _hotRecommendUnvisited {
     final Set<String> visited =
@@ -597,6 +597,17 @@ class _HomeMapPageState extends State<HomeMapPage>
         return;
       }
       AppDialogs.tip(context, '「${matched.displayName}」已在想去清单');
+      return;
+    }
+    if (_locations.findVisitedMatch(
+          name: matched.displayName,
+          adcodePrefix: matched.adcodePrefix,
+        ) !=
+        null) {
+      if (!mounted) {
+        return;
+      }
+      AppDialogs.tip(context, '「${matched.displayName}」已经去过了，可在足迹中查看');
       return;
     }
     try {
@@ -1313,7 +1324,7 @@ class _HomeMapPageState extends State<HomeMapPage>
       MaterialPageRoute<void>(
         builder: (_) => AiCityRecommendPage(
           visited: _visitedCities,
-          wishlist: List<TravelCity>.of(_locations.wishlist),
+          wishlist: List<TravelCity>.of(_locations.displayWishlist),
           onFocusCity: _onRecommendedCityTap,
         ),
       ),
