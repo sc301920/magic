@@ -35,7 +35,7 @@ class VisitedCityPhotoMarkersLayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (cities.isEmpty) {
+    if (cities.isEmpty && selectedCity == null) {
       return const SizedBox.shrink();
     }
 
@@ -186,10 +186,16 @@ class _SelectedCityCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final String dateText = _formatTripDate(city.visitStartDate, city.visitEndDate);
-    final String companionsText = city.companions.isEmpty
-        ? '暂无同行人'
-        : city.companions.join('、');
+    final bool hasTravelogue = city.hasTravelogue;
+    final String dateText = hasTravelogue
+        ? _formatTripDate(city.visitStartDate, city.visitEndDate)
+        : '';
+    final String companionsText = hasTravelogue
+        ? (city.companions.isEmpty
+            ? '暂无同行人'
+            : city.companions.join('、'))
+        : '';
+    final String actionLabel = hasTravelogue ? '查看游记' : '查看详情';
 
     return Material(
       color: Colors.transparent,
@@ -247,15 +253,37 @@ class _SelectedCityCard extends StatelessWidget {
                   ),
               ],
             ),
-            if (dateText.isNotEmpty) ...<Widget>[
-              const SizedBox(height: 6),
+            if (hasTravelogue) ...<Widget>[
+              if (dateText.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 6),
+                Row(
+                  children: <Widget>[
+                    Icon(Icons.schedule_rounded,
+                        size: 14, color: Colors.grey.shade600),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        dateText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.grey.shade700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 4),
               Row(
                 children: <Widget>[
-                  Icon(Icons.schedule_rounded, size: 14, color: Colors.grey.shade600),
+                  Icon(Icons.people_outline_rounded,
+                      size: 14, color: Colors.grey.shade600),
                   const SizedBox(width: 4),
                   Expanded(
                     child: Text(
-                      dateText,
+                      companionsText,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -267,24 +295,6 @@ class _SelectedCityCard extends StatelessWidget {
                 ],
               ),
             ],
-            const SizedBox(height: 4),
-            Row(
-              children: <Widget>[
-                Icon(Icons.people_outline_rounded, size: 14, color: Colors.grey.shade600),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Text(
-                    companionsText,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Colors.grey.shade700,
-                    ),
-                  ),
-                ),
-              ],
-            ),
             const SizedBox(height: 10),
             SizedBox(
               width: double.infinity,
@@ -303,7 +313,7 @@ class _SelectedCityCard extends StatelessWidget {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                child: const Text('查看游记'),
+                child: Text(actionLabel),
               ),
             ),
           ],

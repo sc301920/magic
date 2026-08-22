@@ -1,0 +1,19 @@
+{
+  "name": "poster-editorial-worker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AI postcard worker: vision → abstract prompt → GPT Image → Sharp compose",
+  "type": "module",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "ali-oss": "^6.21.0",
+    "sharp": "^0.33.5",
+    "undici": "^6.21.3"
+  }
+}

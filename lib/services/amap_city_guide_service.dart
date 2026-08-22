@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
 import '../config/amap_config.dart';
+import 'amap_place_search_service.dart';
 
 /// 城市景点条目。
 class CityAttraction {
@@ -55,6 +56,147 @@ class CityGuide {
 abstract final class AmapCityGuideService {
   static const String _placeTextUrl = 'https://restapi.amap.com/v3/place/text';
   static final Map<String, CityGuide> _cache = <String, CityGuide>{};
+
+  /// 获取具体地点介绍 + 周边景点（POI 模式）。
+  static Future<CityGuide> fetchPlaceGuide({
+    required String placeName,
+    required LatLng location,
+  }) async {
+    final String key = 'poi:${_normalizeCity(placeName)}@${location.latitude},${location.longitude}';
+    final CityGuide? cached = _cache[key];
+    if (cached != null) {
+      return cached;
+    }
+
+    final String apiKey = AmapConfig.webServiceKey;
+    if (apiKey.isEmpty) {
+      return CityGuide(
+        cityName: placeName,
+        intro: _placeIntro(placeName, null, const <CityAttraction>[]),
+        attractions: const <CityAttraction>[],
+      );
+    }
+
+    try {
+      final List<AmapPlaceHit> hits = await AmapPlaceSearchService.searchPlaces(
+        placeName,
+        limit: 3,
+        near: location,
+      );
+      AmapPlaceHit? anchor;
+      for (final AmapPlaceHit hit in hits) {
+        if (hit.name.trim() == placeName.trim()) {
+          anchor = hit;
+          break;
+        }
+      }
+      anchor ??= hits.isNotEmpty ? hits.first : null;
+
+      final List<CityAttraction> nearby = await _searchNearbyScenic(
+        apiKey: apiKey,
+        location: anchor?.location ?? location,
+      );
+
+      final CityGuide guide = CityGuide(
+        cityName: placeName,
+        intro: _placeIntro(placeName, anchor, nearby),
+        attractions: nearby,
+      );
+      _cache[key] = guide;
+      return guide;
+    } catch (_) {
+      return CityGuide(
+        cityName: placeName,
+        intro: _placeIntro(placeName, null, const <CityAttraction>[]),
+        attractions: const <CityAttraction>[],
+      );
+    }
+  }
+
+  static Future<List<CityAttraction>> _searchNearbyScenic({
+    required String apiKey,
+    required LatLng location,
+  }) async {
+    final Map<String, String> query = <String, String>{
+      'key': apiKey,
+      'keywords': '景点',
+      'types': _scenicTypes,
+      'location':
+          '${location.longitude.toStringAsFixed(6)},${location.latitude.toStringAsFixed(6)}',
+      'radius': '25000',
+      'offset': '8',
+      'page': '1',
+      'extensions': 'all',
+      'output': 'JSON',
+    };
+    final Uri uri = Uri.parse(_placeTextUrl).replace(queryParameters: query);
+    final http.Response response =
+        await http.get(uri).timeout(const Duration(seconds: 8));
+    if (response.statusCode != 200) {
+      return const <CityAttraction>[];
+    }
+    final dynamic decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic> ||
+        decoded['status']?.toString() != '1') {
+      return const <CityAttraction>[];
+    }
+    final dynamic pois = decoded['pois'];
+    if (pois is! List) {
+      return const <CityAttraction>[];
+    }
+    final List<CityAttraction> output = <CityAttraction>[];
+    for (final dynamic item in pois) {
+      if (item is! Map<String, dynamic>) {
+        continue;
+      }
+      final String name = item['name']?.toString().trim() ?? '';
+      if (name.isEmpty) {
+        continue;
+      }
+      final Map<String, dynamic>? biz = item['biz_ext'] is Map<String, dynamic>
+          ? item['biz_ext'] as Map<String, dynamic>
+          : null;
+      output.add(
+        CityAttraction(
+          id: item['id']?.toString() ?? name,
+          name: name,
+          address: _stringOrNull(item['address']),
+          districtName: _stringOrNull(item['adname']),
+          type: _shortType(item['type']?.toString()),
+          rating: _stringOrNull(biz?['rating']),
+          opentime: _stringOrNull(biz?['opentime'] ?? item['opentime2']),
+          cost: _stringOrNull(biz?['cost']),
+          location: _parseLocation(item['location']?.toString()),
+          tag: _stringOrNull(item['tag']),
+          photoUrl: _photoUrl(item['photos']),
+        ),
+      );
+      if (output.length >= 6) {
+        break;
+      }
+    }
+    return output;
+  }
+
+  static String _placeIntro(
+    String placeName,
+    AmapPlaceHit? anchor,
+    List<CityAttraction> nearby,
+  ) {
+    final String place = placeName.trim();
+    if (anchor?.address != null && anchor!.address!.trim().isNotEmpty) {
+      return '$place位于${anchor.address!.trim()}。点亮后可添加旅行记忆，记录你在这里的足迹与故事。';
+    }
+    if (anchor?.district != null && anchor!.district!.trim().isNotEmpty) {
+      return '$place位于${anchor.district!.trim()}。点亮后可添加旅行记忆，记录你在这里的足迹与故事。';
+    }
+    if (nearby.isEmpty) {
+      return '$place是一处值得探索的目的地。点亮后可添加旅行记忆，记录你在这里的足迹与故事。';
+    }
+    final String highlights =
+        nearby.take(3).map((CityAttraction e) => e.name).join('、');
+    return '$place周边有$highlights等去处，适合安排一次深度旅行。';
+  }
 
   /// 获取城市主图 URL（优先景点封面图），供地图标记等场景使用。
   static Future<String?> fetchCityCoverUrl({

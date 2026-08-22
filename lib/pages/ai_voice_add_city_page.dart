@@ -8,21 +8,30 @@ import 'package:latlong2/latlong.dart';
 import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
+import '../data/city_name_utils.dart';
 import '../models/travel_city.dart';
 import '../models/voice_trip_draft.dart';
 import '../services/ai_voice_trip_api.dart';
+import '../services/amap_place_search_service.dart';
 import '../services/location_service.dart';
+import '../services/voice_trip_parser.dart';
 import '../widgets/app_dialogs.dart';
 import '../widgets/city_name_autocomplete_field.dart';
 import '../widgets/companion_picker_sheet.dart';
 import '../widgets/trip_date_range_sheet.dart';
+import 'city_detail_page.dart';
 
-/// 解析城市名 → 坐标 / adcode。
-typedef VoiceCityResolver = ({
-  String displayName,
-  LatLng center,
-  String? adcodePrefix,
-})? Function(String name);
+/// 解析地名 → 坐标 / adcode（行政区优先，失败时高德 POI 兜底）。
+typedef VoiceCityResolver = Future<
+    ({
+      String displayName,
+      LatLng center,
+      String? adcodePrefix,
+      String? locationHint,
+    })?> Function(
+  String name, {
+  String? contextText,
+});
 
 enum _VoiceStage { listening, organizing, confirm }
 
@@ -216,18 +225,12 @@ class _AiVoiceAddCityPageState extends State<AiVoiceAddCityPage>
       text,
       cityCandidates: widget.cityNameOptions,
     );
+    _mergeLocalParseFallback(parsed, text);
     if (!mounted || _stage != _VoiceStage.organizing) {
       return;
     }
 
-    if (parsed.cityName != null) {
-      final resolved = widget.resolveCity(parsed.cityName!);
-      if (resolved != null) {
-        parsed.cityName = resolved.displayName;
-        parsed.cityCoordinate = resolved.center;
-        parsed.adcodePrefix = resolved.adcodePrefix;
-      }
-    }
+    await _resolveDraftPlace(parsed);
 
     setState(() => _organizeStep = 2);
 
@@ -235,11 +238,154 @@ class _AiVoiceAddCityPageState extends State<AiVoiceAddCityPage>
     if (!mounted || _stage != _VoiceStage.organizing) {
       return;
     }
+
+    final TravelCity? existing = _findExistingVisited(parsed);
+    if (existing != null) {
+      await _promptEditExistingRecord(existing);
+      return;
+    }
+
     setState(() {
       _draft = parsed;
       _organizeStep = 3;
       _stage = _VoiceStage.confirm;
     });
+  }
+
+  TravelCity? _findExistingVisited(VoiceTripDraft draft) {
+    if (!draft.hasCity) {
+      return null;
+    }
+    return LocationService.instance.findVisitedMatch(
+      name: draft.cityName!.trim(),
+      adcodePrefix: draft.adcodePrefix,
+    );
+  }
+
+  String _existingRecordMessage(TravelCity city) {
+    final DateTime? visitDate = city.visitStartDate;
+    if (visitDate != null) {
+      return '「${normalizeCityDisplayName(city.name)}」已在 ${visitDate.year} 年足迹中。'
+          '如需补充随感、日期或照片，请前往原有记录修改。';
+    }
+    return '「${normalizeCityDisplayName(city.name)}」已在足迹中。'
+        '如需补充随感、日期或照片，请前往原有记录修改。';
+  }
+
+  Future<void> _promptEditExistingRecord(TravelCity existing) async {
+    final bool? goEdit = await AppDialogs.confirm(
+      context,
+      title: '已经去过了',
+      message: _existingRecordMessage(existing),
+      cancelLabel: '重新描述',
+      confirmLabel: '去编辑记录',
+    );
+    if (!mounted) {
+      return;
+    }
+    if (goEdit == true) {
+      await _openExistingRecordEditor(existing);
+      return;
+    }
+    setState(() {
+      _stage = _VoiceStage.listening;
+      _organizeStep = 0;
+      _draft = VoiceTripDraft(transcript: _transcriptCtrl.text.trim());
+    });
+  }
+
+  Future<void> _openExistingRecordEditor(TravelCity existing) async {
+    TravelCity toShow = existing;
+    if (existing.id != null) {
+      try {
+        toShow = await LocationService.instance.fetchDetail(existing.id!);
+      } catch (_) {
+        // 使用列表摘要
+      }
+    }
+    if (!mounted) {
+      return;
+    }
+    await Navigator.of(context).pushReplacement<void, void>(
+      MaterialPageRoute<void>(
+        builder: (_) => CityDetailPage(city: toShow),
+      ),
+    );
+  }
+
+  void _mergeLocalParseFallback(VoiceTripDraft parsed, String text) {
+    final VoiceTripDraft local = const VoiceTripParser().parse(
+      text,
+      cityCandidates: widget.cityNameOptions,
+    );
+    // 城市以 AI 为准；本地仅在 AI 完全未识别且可信时才补
+    if (!parsed.hasCity &&
+        VoiceTripParser.isPlausiblePlaceName(local.cityName)) {
+      parsed.cityName = local.cityName;
+    }
+    if ((parsed.fuzzyDateLabel == null || parsed.fuzzyDateLabel!.trim().isEmpty) &&
+        local.fuzzyDateLabel != null &&
+        local.fuzzyDateLabel!.trim().isNotEmpty) {
+      parsed.fuzzyDateLabel = local.fuzzyDateLabel;
+      parsed.dateNeedsConfirm = local.dateNeedsConfirm || parsed.dateNeedsConfirm;
+      parsed.startDate ??= local.startDate;
+      parsed.endDate ??= local.endDate;
+      parsed.durationDays ??= local.durationDays;
+    }
+    if ((parsed.description == null || parsed.description!.trim().isEmpty) &&
+        _isReasonableDescription(local.description)) {
+      parsed.description = local.description!.trim();
+    }
+    if (parsed.companions.isEmpty && !parsed.isSolo && local.companions.isNotEmpty) {
+      parsed.companions = local.companions;
+      parsed.isSolo = local.isSolo;
+    }
+  }
+
+  bool _isReasonableDescription(String? raw) {
+    final String text = raw?.trim() ?? '';
+    if (text.length < 4) {
+      return false;
+    }
+    if (RegExp(r'^(玩了|去了|到了|岛|天|玩了天|岛玩了天)').hasMatch(text)) {
+      return false;
+    }
+    return true;
+  }
+
+  Future<void> _resolveDraftPlace(VoiceTripDraft parsed) async {
+    final String context = parsed.transcript.trim();
+
+    // AI 城市优先；无效时再用本地从原文提取
+    String? cityToResolve = parsed.cityName?.trim();
+    if (!VoiceTripParser.isPlausiblePlaceName(cityToResolve)) {
+      cityToResolve = VoiceTripParser.extractMentionedPlace(context);
+      if (VoiceTripParser.isPlausiblePlaceName(cityToResolve)) {
+        parsed.cityName = cityToResolve;
+      } else {
+        parsed.cityName = null;
+        parsed.cityCoordinate = null;
+        parsed.adcodePrefix = null;
+        parsed.cityLocationHint = null;
+        return;
+      }
+    }
+    cityToResolve = AmapPlaceSearchService.normalizePlaceQuery(
+      cityToResolve!,
+      contextText: context,
+    );
+    parsed.cityName = cityToResolve;
+
+    final resolved = await widget.resolveCity(
+      cityToResolve,
+      contextText: context,
+    );
+    if (resolved != null) {
+      parsed.cityName = resolved.displayName;
+      parsed.cityCoordinate = resolved.center;
+      parsed.adcodePrefix = resolved.adcodePrefix;
+      parsed.cityLocationHint = resolved.locationHint;
+    }
   }
 
   Future<void> _confirmAndLight() async {
@@ -265,14 +411,30 @@ class _AiVoiceAddCityPageState extends State<AiVoiceAddCityPage>
     String? adcode = _draft.adcodePrefix;
     String cityName = _draft.cityName!.trim();
     if (coordinate == null) {
-      final resolved = widget.resolveCity(cityName);
+      final resolved = await widget.resolveCity(
+        cityName,
+        contextText: _draft.transcript,
+      );
       if (resolved == null) {
-        AppDialogs.tip(context, '未找到「$cityName」。请修改为地级市或县名');
+        AppDialogs.tip(
+          context,
+          '未找到「$cityName」。请尝试具体地名（如涠洲岛、平潭），或在地图顶部搜索',
+        );
         return;
       }
       cityName = resolved.displayName;
       coordinate = resolved.center;
       adcode = resolved.adcodePrefix;
+      _draft.cityLocationHint = resolved.locationHint;
+    }
+
+    final TravelCity? existing = LocationService.instance.findVisitedMatch(
+      name: cityName,
+      adcodePrefix: adcode,
+    );
+    if (existing != null) {
+      await _promptEditExistingRecord(existing);
+      return;
     }
 
     setState(() => _saving = true);
@@ -333,6 +495,7 @@ class _AiVoiceAddCityPageState extends State<AiVoiceAddCityPage>
       content: CityNameAutocompleteField(
         controller: c,
         cityNames: widget.cityNameOptions,
+        searchNear: _draft.cityCoordinate,
       ),
       actions: <Widget>[
         TextButton(
@@ -350,13 +513,17 @@ class _AiVoiceAddCityPageState extends State<AiVoiceAddCityPage>
     if (result == null || result.isEmpty || !mounted) {
       return;
     }
-    final resolved = widget.resolveCity(result);
+    final resolved = await widget.resolveCity(
+      result,
+      contextText: _draft.transcript,
+    );
     setState(() {
       _draft = VoiceTripDraft(
         transcript: _draft.transcript,
         cityName: resolved?.displayName ?? result,
         cityCoordinate: resolved?.center,
         adcodePrefix: resolved?.adcodePrefix,
+        cityLocationHint: resolved?.locationHint,
         startDate: _draft.startDate,
         endDate: _draft.endDate,
         fuzzyDateLabel: _draft.fuzzyDateLabel,
@@ -367,6 +534,10 @@ class _AiVoiceAddCityPageState extends State<AiVoiceAddCityPage>
         dateNeedsConfirm: _draft.dateNeedsConfirm,
       );
     });
+    final TravelCity? existing = _findExistingVisited(_draft);
+    if (existing != null) {
+      await _promptEditExistingRecord(existing);
+    }
   }
 
   Future<void> _editDate() async {
@@ -1173,13 +1344,42 @@ class _ConfirmView extends StatelessWidget {
                     child: Row(
                       children: <Widget>[
                         Expanded(
-                          child: Text(
-                            cityLabel,
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF1A1C1E),
-                            ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                cityLabel,
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF1A1C1E),
+                                ),
+                              ),
+                              if (draft.cityLocationHint != null &&
+                                  draft.cityLocationHint!.trim().isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: Text(
+                                    draft.cityLocationHint!.trim(),
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: AiVoiceAddCityPage.muted,
+                                    ),
+                                  ),
+                                )
+                              else if (draft.cityCoordinate == null &&
+                                  draft.hasCity)
+                                const Padding(
+                                  padding: EdgeInsets.only(top: 4),
+                                  child: Text(
+                                    '尚未定位，提交时将自动匹配',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: Color(0xFFB8860B),
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
                         _ModifyButton(onTap: onEditCity),

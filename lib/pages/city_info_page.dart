@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/city_icon_assets.dart';
+import '../data/city_name_utils.dart';
 import '../data/city_recommend_catalog.dart';
 import '../models/travel_city.dart';
 import '../services/amap_city_guide_service.dart';
@@ -60,10 +61,15 @@ class _CityInfoPageState extends State<CityInfoPage> {
   void initState() {
     super.initState();
     _inWishlist = widget.inWishlist;
-    _guideFuture = AmapCityGuideService.fetchGuide(
-      cityName: widget.city.name,
-      location: widget.city.coordinate,
-    );
+    _guideFuture = isPlacePoiRecord(widget.city)
+        ? AmapCityGuideService.fetchPlaceGuide(
+            placeName: widget.city.name,
+            location: widget.city.coordinate,
+          )
+        : AmapCityGuideService.fetchGuide(
+            cityName: widget.city.name,
+            location: widget.city.coordinate,
+          );
   }
 
   Future<void> _handlePrimary() async {
@@ -166,11 +172,14 @@ class _CityInfoPageState extends State<CityInfoPage> {
           final CityGuide guide = snap.data ??
               CityGuide(
                 cityName: widget.city.name,
-                intro: '${widget.city.name}是一座值得探索的城市。',
+                intro: isPlacePoiRecord(widget.city)
+                    ? '${widget.city.name}是一处值得探索的目的地。'
+                    : '${widget.city.name}是一座值得探索的城市。',
                 attractions: const <CityAttraction>[],
               );
           final String subtitle = _subtitleFor(guide);
           final String? networkHero = _heroNetworkUrl(guide);
+          final bool placeMode = isPlacePoiRecord(widget.city);
 
           return ListView(
             padding: const EdgeInsets.only(bottom: 24),
@@ -188,9 +197,9 @@ class _CityInfoPageState extends State<CityInfoPage> {
                   children: <Widget>[
                     _CityIntroCard(intro: guide.intro),
                     const SizedBox(height: 22),
-                    const Text(
-                      '主要景点',
-                      style: TextStyle(
+                    Text(
+                      placeMode ? '周边推荐' : '主要景点',
+                      style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
                         color: Color(0xFF1A1C1E),

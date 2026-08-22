@@ -18,6 +18,8 @@ app:
   upload:
     photos-dir: ./data/uploads/photos
     avatars-dir: ./data/uploads/avatars
+    oss:
+      poster-prefix: private/posters/
   captcha:
     # 仅本地/开发环境允许 Flutter 演示滑块 token
     dev-bypass-prefix: dev-captcha-
@@ -32,3 +34,7 @@ app:
     # 本地可在此填写，或设置环境变量 DEEPSEEK_API_KEY
     api-key: sk-9c1ffc16f68a4bb185c4ac1c21a3d0c1
     model: deepseek-v4-flash
+  poster:
+    # false = 由 Node worker（GPT Image）处理；true = 本地丑图占位
+    embedded-worker: false
+    worker-key: dev-poster-worker-key

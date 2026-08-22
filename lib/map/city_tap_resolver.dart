@@ -41,6 +41,11 @@ abstract final class CityTapResolver {
       }
     }
 
+    // 高 zoom 不用「离市中心的距离」兜底，避免小区域点击误吸附到上级市。
+    if (zoom >= 8) {
+      return null;
+    }
+
     final List<ChinaGeoRegion> cityCandidates = <ChinaGeoRegion>[
       ...cityRegions.where((ChinaGeoRegion region) {
         final String? prefix = region.adcode?.length == 6

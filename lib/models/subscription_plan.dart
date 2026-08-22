@@ -25,6 +25,7 @@ class PlanEntitlements {
     required this.cloudBackup,
     required this.posterTemplates,
     required this.aiVoiceMonthlyLimit,
+    required this.aiPostcardMonthlyLimit,
     required this.aiTravelCopy,
     required this.aiCityMemorySummary,
     required this.aiAnnualSummary,
@@ -42,6 +43,8 @@ class PlanEntitlements {
   /// 分享模板套数；`-1` = 全部模板。
   final int posterTemplates;
   final int aiVoiceMonthlyLimit;
+  /// AI 明信片：Free=1（终身），Pro/Max 为每月额度。
+  final int aiPostcardMonthlyLimit;
   /// 是否可用 AI 旅行文案（免费为基础体验）。
   final bool aiTravelCopy;
   final bool aiCityMemorySummary;
@@ -59,6 +62,7 @@ class PlanEntitlements {
     cloudBackup: true,
     posterTemplates: 1,
     aiVoiceMonthlyLimit: 0,
+    aiPostcardMonthlyLimit: 1,
     aiTravelCopy: true,
     aiCityMemorySummary: false,
     aiAnnualSummary: false,
@@ -73,6 +77,7 @@ class PlanEntitlements {
     cloudBackup: true,
     posterTemplates: 6,
     aiVoiceMonthlyLimit: 20,
+    aiPostcardMonthlyLimit: 20,
     aiTravelCopy: true,
     aiCityMemorySummary: true,
     aiAnnualSummary: false,
@@ -87,6 +92,7 @@ class PlanEntitlements {
     cloudBackup: true,
     posterTemplates: -1,
     aiVoiceMonthlyLimit: 80,
+    aiPostcardMonthlyLimit: 100,
     aiTravelCopy: true,
     aiCityMemorySummary: true,
     aiAnnualSummary: true,
@@ -131,6 +137,16 @@ class PlanEntitlements {
       return '不支持';
     }
     return '$aiVoiceMonthlyLimit 次/月';
+  }
+
+  String formatAiPostcard() {
+    if (aiPostcardMonthlyLimit <= 0) {
+      return '不可用';
+    }
+    if (aiPostcardMonthlyLimit == 1) {
+      return '1 张';
+    }
+    return '$aiPostcardMonthlyLimit 张/月';
   }
 
   String formatExportQuality() {
@@ -200,6 +216,7 @@ class SubscriptionPlan {
       '多城市旅行足迹',
       '每个城市 3 张照片',
       '1 套基础分享模板',
+      'AI 明信片 1 张体验',
       '300MB 云端空间',
     ],
   );
@@ -216,6 +233,7 @@ class SubscriptionPlan {
     highlightFeatures: <String>[
       '每个城市最多 50 张照片',
       '每月 20 次 AI 语音',
+      'AI 明信片 20 张/月',
       '6 套精美分享模板',
       '10GB 云端空间',
     ],
@@ -236,6 +254,7 @@ class SubscriptionPlan {
     highlightFeatures: <String>[
       '每个城市最多 100 张照片',
       '每月 80 次 AI 语音',
+      'AI 明信片 100 张/月',
       '全部高级分享模板',
       'AI 年度旅行总结',
       '高清无水印作品',
@@ -341,6 +360,13 @@ class FeatureComparisonRow {
       freeEnabled: false,
       proEnabled: true,
       maxEnabled: true,
+    ),
+    FeatureComparisonRow(
+      category: 'AI 能力',
+      feature: 'AI 明信片海报',
+      freeValue: '1张',
+      proValue: '20张/月',
+      maxValue: '100张/月',
     ),
     FeatureComparisonRow(
       category: 'AI 能力',

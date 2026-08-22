@@ -22,14 +22,20 @@ abstract final class VisitedPhotoMarkerBuilder {
   }) async {
     final String? selectedKey =
         selectedCity == null ? null : cityKey(selectedCity);
+    final List<TravelCity> markerCities = List<TravelCity>.from(cities);
+    if (selectedCity != null &&
+        !markerCities.any((TravelCity c) => cityKey(c) == selectedKey)) {
+      markerCities.add(selectedCity);
+    }
     final List<String?> imageUrls = await Future.wait(
-      cities.map(resolveImageUrl),
+      markerCities.map(resolveImageUrl),
     );
     final List<Map<String, dynamic>> items = <Map<String, dynamic>>[];
-    for (int i = 0; i < cities.length; i++) {
-      final TravelCity city = cities[i];
+    for (int i = 0; i < markerCities.length; i++) {
+      final TravelCity city = markerCities[i];
       final bool selected =
           selectedKey != null && cityKey(city) == selectedKey;
+      final bool hasTravelogue = city.hasTravelogue;
       items.add(<String, dynamic>{
         'id': cityKey(city),
         'position': <double>[
@@ -40,10 +46,16 @@ abstract final class VisitedPhotoMarkerBuilder {
         'imageUrl': imageUrls[i],
         'selected': selected,
         'name': city.name,
-        'dateText': formatTripDate(city.visitStartDate, city.visitEndDate),
-        'companionsText': city.companions.isEmpty
-            ? '暂无同行人'
-            : city.companions.join('、'),
+        'hasTravelogue': hasTravelogue,
+        'actionLabel': hasTravelogue ? '查看游记' : '查看详情',
+        'dateText': hasTravelogue
+            ? formatTripDate(city.visitStartDate, city.visitEndDate)
+            : '',
+        'companionsText': hasTravelogue
+            ? (city.companions.isEmpty
+                ? '暂无同行人'
+                : city.companions.join('、'))
+            : '',
       });
     }
     // 选中项放最后，提高 zIndex 覆盖概率

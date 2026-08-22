@@ -13,6 +13,12 @@ class HomeMapCameraController {
   static const double minZoom = 4.0;
   static const double maxZoom = 10.0;
 
+  /// 聚焦到地级市/县级标注时，高德底图通常需 zoom ≥ 7 才显示地名。
+  static const double cityFocusZoom = 7.0;
+
+  /// 聚焦到 POI / 景区时建议更高 zoom（岛屿等需更近）。
+  static const double placeFocusZoom = 10.0;
+
   MapController? _flutterMap;
   AMapController? _amap;
   AmapWebBridge? _webBridge;

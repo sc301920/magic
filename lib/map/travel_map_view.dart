@@ -260,24 +260,29 @@ class _TravelMapViewState extends State<TravelMapView> {
     widget.onCameraChanged?.call();
   }
 
-  TravelCity? _findVisitedByKey(String key) {
+  TravelCity? _findCityByKey(String key) {
     for (final TravelCity city in widget.visitedCities) {
       if (VisitedPhotoMarkerBuilder.cityKey(city) == key) {
         return city;
       }
     }
+    final TravelCity? selected = widget.selectedVisitedCity;
+    if (selected != null &&
+        VisitedPhotoMarkerBuilder.cityKey(selected) == key) {
+      return selected;
+    }
     return null;
   }
 
   void _handleMarkerTap(String id) {
-    final TravelCity? city = _findVisitedByKey(id);
+    final TravelCity? city = _findCityByKey(id);
     if (city != null) {
       widget.onVisitedMarkerTap?.call(city);
     }
   }
 
   void _handleViewTravelogue(String id) {
-    final TravelCity? city = _findVisitedByKey(id);
+    final TravelCity? city = _findCityByKey(id);
     if (city != null) {
       widget.onViewTravelogue?.call(city);
     }
@@ -357,6 +362,16 @@ class _TravelMapViewState extends State<TravelMapView> {
     final String? selectedKey = widget.selectedVisitedCity == null
         ? null
         : VisitedPhotoMarkerBuilder.cityKey(widget.selectedVisitedCity!);
+    final List<TravelCity> markerCities = List<TravelCity>.from(
+      widget.visitedCities,
+    );
+    if (widget.selectedVisitedCity != null &&
+        !markerCities.any(
+          (TravelCity c) =>
+              VisitedPhotoMarkerBuilder.cityKey(c) == selectedKey,
+        )) {
+      markerCities.add(widget.selectedVisitedCity!);
+    }
 
     return fm.FlutterMap(
       mapController: _flutterMapController,
@@ -408,9 +423,9 @@ class _TravelMapViewState extends State<TravelMapView> {
                 .toList(growable: false),
           ),
         if (lines.isNotEmpty) fm.PolylineLayer(polylines: lines),
-        if (widget.visitedCities.isNotEmpty)
+        if (markerCities.isNotEmpty)
           fm.MarkerLayer(
-            markers: widget.visitedCities.map((TravelCity city) {
+            markers: markerCities.map((TravelCity city) {
               final bool selected = selectedKey != null &&
                   VisitedPhotoMarkerBuilder.cityKey(city) == selectedKey;
               final double size = selected ? 76 : 52;

@@ -238,13 +238,17 @@ abstract final class AmapWebHtml {
               '<div class="name">' + this.escapeHtml(item.name || item.title || '') + '</div>' +
               '<button class="close" type="button" data-action="close" aria-label="关闭">×</button>' +
               '</div>';
-            if (item.dateText) {
-              html += '<div class="meta">' + this.iconClock() +
-                '<span>' + this.escapeHtml(item.dateText) + '</span></div>';
-            }
-            html += '<div class="meta">' + this.iconPeople() +
-              '<span>' + this.escapeHtml(item.companionsText || '暂无同行人') + '</span></div>' +
-              '<button class="btn" type="button" data-action="view">查看游记</button>' +
+      if (item.dateText) {
+        html += '<div class="meta">' + this.iconClock() +
+          '<span>' + this.escapeHtml(item.dateText) + '</span></div>';
+      }
+      if (item.hasTravelogue && item.companionsText) {
+        html += '<div class="meta">' + this.iconPeople() +
+          '<span>' + this.escapeHtml(item.companionsText) + '</span></div>';
+      }
+      html += '<button class="btn" type="button" data-action="view">' +
+        this.escapeHtml(item.actionLabel || (item.hasTravelogue ? '查看游记' : '查看详情')) +
+        '</button>' +
               '</div>';
           }
           html += '</div>';

@@ -71,6 +71,10 @@ app:
     api-key: ${DEEPSEEK_API_KEY:}
     base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
     model: ${DEEPSEEK_MODEL:deepseek-v4-flash}
+  poster:
+    # local 默认嵌入式合成（无 GPT Image）；生产改为 false + 启动 Node worker
+    embedded-worker: ${POSTER_EMBEDDED_WORKER:true}
+    worker-key: ${POSTER_WORKER_KEY:dev-poster-worker-key}
 
 springdoc:
   api-docs:

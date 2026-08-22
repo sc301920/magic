@@ -50,6 +50,10 @@ public class RegistrationCompletionFilter extends OncePerRequestFilter {
             filterChain.doFilter(request, response);
             return;
         }
+        if (path.startsWith("/v1/internal")) {
+            filterChain.doFilter(request, response);
+            return;
+        }
         if (path.startsWith("/v1/help")) {
             filterChain.doFilter(request, response);
             return;

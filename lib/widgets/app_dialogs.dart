@@ -15,6 +15,27 @@ abstract final class AppTheme {
   static const Color destructive = Color(0xFFBA1A1A);
   static const double dialogRadius = 18;
   static const double sheetRadius = 20;
+
+  /// 卡片默认 / 悬浮阴影（个人信息等设置页）。
+  static const List<BoxShadow> cardShadow = <BoxShadow>[
+    BoxShadow(
+      color: Color(0x12000000),
+      blurRadius: 16,
+      offset: Offset(0, 4),
+    ),
+  ];
+  static const List<BoxShadow> cardShadowHover = <BoxShadow>[
+    BoxShadow(
+      color: Color(0x18000000),
+      blurRadius: 22,
+      offset: Offset(0, 8),
+    ),
+    BoxShadow(
+      color: Color(0x08000000),
+      blurRadius: 6,
+      offset: Offset(0, 2),
+    ),
+  ];
 }
 
 /// 统一对话框与底部弹层。

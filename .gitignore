@@ -11,3 +11,7 @@ android/.gradle/
 ios/Pods/
 
 *.iml
+
+tmp-photo-abstract-editorial/
+server/workers/poster-editorial/node_modules/
+server/workers/poster-editorial/.env

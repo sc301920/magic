@@ -11,12 +11,16 @@ import '../analytics/analytics_service.dart';
 import '../config/api_config.dart';
 import '../map/china_geo.dart';
 import '../models/city_achievement.dart';
+import '../models/subscription_plan.dart';
 import '../models/travel_city.dart';
 import '../services/auth_service.dart';
 import '../services/location_service.dart';
+import '../services/subscription_service.dart';
 import '../utils/poster_export.dart';
 import '../widgets/app_dialogs.dart';
+import '../widgets/ai_postcard_poster_panel.dart';
 import '../widgets/magazine_travel_poster.dart';
+import '../widgets/membership_badge.dart';
 import '../widgets/polaroid_photo_card.dart';
 import '../widgets/profile_avatar.dart';
 
@@ -27,6 +31,9 @@ enum PosterTemplate {
 
   /// 软木板记忆板（中央地图 + 宝丽来散落）。
   corkboard,
+
+  /// AI 明信片（VIP 配额：原片 + 抽象记忆面板）。
+  postcard,
 }
 
 /// 旅行分享海报：支持杂志风 / 记忆板两套模板切换。
@@ -67,6 +74,8 @@ class TravelPosterPage extends StatefulWidget {
 
 class _TravelPosterPageState extends State<TravelPosterPage> {
   final GlobalKey _posterKey = GlobalKey();
+  final GlobalKey<AiPostcardPosterPanelState> _postcardKey =
+      GlobalKey<AiPostcardPosterPanelState>();
   bool _saving = false;
   late PosterTemplate _template;
   String? _coverPhotoId;
@@ -137,8 +146,31 @@ class _TravelPosterPageState extends State<TravelPosterPage> {
     return name.isEmpty ? '旅人' : name;
   }
 
+  SubscriptionTier get _membershipTier =>
+      SubscriptionService.instance.currentTier;
+
   Future<void> _savePoster() async {
     if (_saving) {
+      return;
+    }
+    if (_template == PosterTemplate.postcard) {
+      final AiPostcardPosterPanelState? panel = _postcardKey.currentState;
+      if (panel == null || !panel.hasResult) {
+        AppDialogs.tip(context, '请先生成明信片');
+        return;
+      }
+      setState(() => _saving = true);
+      try {
+        await panel.saveResult();
+        trackEvent(AnalyticsEvents.posterExport, <String, Object?>{
+          'city': widget.cityName,
+          'template': _template.name,
+        });
+      } finally {
+        if (mounted) {
+          setState(() => _saving = false);
+        }
+      }
       return;
     }
     setState(() {
@@ -179,6 +211,25 @@ class _TravelPosterPageState extends State<TravelPosterPage> {
     }
   }
 
+  Future<void> _onPrimaryAction() async {
+    if (_template == PosterTemplate.postcard) {
+      final AiPostcardPosterPanelState? panel = _postcardKey.currentState;
+      if (panel == null) {
+        return;
+      }
+      if (panel.hasResult) {
+        await _savePoster();
+      } else {
+        await panel.regenerate();
+        if (mounted) {
+          setState(() {});
+        }
+      }
+      return;
+    }
+    await _savePoster();
+  }
+
   @override
   Widget build(BuildContext context) {
     final double maxW = math.min(450, MediaQuery.sizeOf(context).width - 32);
@@ -208,7 +259,12 @@ class _TravelPosterPageState extends State<TravelPosterPage> {
       body: Column(
         children: <Widget>[
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              0,
+              16,
+              _template == PosterTemplate.postcard ? 10 : 8,
+            ),
             child: _TemplateSwitcher(
               value: _template,
               onChanged: (PosterTemplate t) {
@@ -219,80 +275,100 @@ class _TravelPosterPageState extends State<TravelPosterPage> {
           Expanded(
             child: Center(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  _template == PosterTemplate.postcard ? 4 : 0,
+                  16,
+                  16,
+                ),
                 child: SizedBox(
                   width: maxW,
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: <Widget>[
-                      RepaintBoundary(
-                        key: _posterKey,
-                        child: Container(
-                          width: maxW,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(24),
-                            color: Colors.white,
-                            boxShadow: <BoxShadow>[
-                              BoxShadow(
-                                color: const Color(0xFF2D3436)
-                                    .withOpacity(0.04),
-                                blurRadius: 20,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
-                          ),
-                          clipBehavior: Clip.antiAlias,
-                          child: _template == PosterTemplate.magazine
-                              ? MagazineTravelPoster(
-                                  cityName: widget.cityName,
-                                  cityCoordinate: widget.cityCoordinate,
-                                  dateRangeLabel: widget.dateRangeLabel,
-                                  thought: widget.thought,
-                                  photos: widget.photos,
-                                  coverPhotoId: _coverPhotoId,
-                                  companions: widget.companions,
-                                  visitDate: widget.visitDate,
-                                  imageHeaders: _imageHeaders,
-                                  displayName: _displayName,
-                                  avatarUrl:
-                                      AuthService.instance.user?.avatarUrl,
-                                  avatarBytes:
-                                      AuthService.instance.avatarBytes,
-                                  achievementTitle: _achievement.shareTitle,
-                                  achievementEyebrow:
-                                      _achievement.shareEyebrow,
-                                )
-                              : _CorkboardPosterBody(
-                                  cityName: widget.cityName,
-                                  cityCoordinate: widget.cityCoordinate,
-                                  dateRangeLabel: widget.dateRangeLabel,
-                                  thought: widget.thought,
-                                  photos: widget.photos,
-                                  companions: widget.companions,
-                                  imageHeaders: _imageHeaders,
-                                  photoColors: photoColors,
-                                  displayName: _displayName,
-                                  avatarUrl:
-                                      AuthService.instance.user?.avatarUrl,
-                                  avatarBytes:
-                                      AuthService.instance.avatarBytes,
-                                  achievementTitle: _achievement.shareTitle,
-                                  achievementEyebrow:
-                                      _achievement.shareEyebrow,
+                  child: _template == PosterTemplate.postcard
+                      ? AiPostcardPosterPanel(
+                          key: _postcardKey,
+                          cityName: widget.cityName,
+                          photos: _sortedPhotos,
+                          imageHeaders: _imageHeaders,
+                          maxWidth: maxW,
+                          onStateChanged: () {
+                            if (mounted) {
+                              setState(() {});
+                            }
+                          },
+                        )
+                      : Stack(
+                          clipBehavior: Clip.none,
+                          children: <Widget>[
+                            RepaintBoundary(
+                              key: _posterKey,
+                              child: Container(
+                                width: maxW,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(24),
+                                  color: Colors.white,
+                                  boxShadow: <BoxShadow>[
+                                    BoxShadow(
+                                      color: const Color(0xFF2D3436)
+                                          .withOpacity(0.04),
+                                      blurRadius: 20,
+                                      offset: const Offset(0, 4),
+                                    ),
+                                  ],
                                 ),
+                                clipBehavior: Clip.antiAlias,
+                                child: _template == PosterTemplate.magazine
+                                    ? MagazineTravelPoster(
+                                        cityName: widget.cityName,
+                                        cityCoordinate: widget.cityCoordinate,
+                                        dateRangeLabel: widget.dateRangeLabel,
+                                        thought: widget.thought,
+                                        photos: widget.photos,
+                                        coverPhotoId: _coverPhotoId,
+                                        companions: widget.companions,
+                                        visitDate: widget.visitDate,
+                                        imageHeaders: _imageHeaders,
+                                        displayName: _displayName,
+                                        avatarUrl:
+                                            AuthService.instance.user?.avatarUrl,
+                                        avatarBytes:
+                                            AuthService.instance.avatarBytes,
+                                        membershipTier: _membershipTier,
+                                        achievementTitle: _achievement.shareTitle,
+                                        achievementEyebrow:
+                                            _achievement.shareEyebrow,
+                                      )
+                                    : _CorkboardPosterBody(
+                                        cityName: widget.cityName,
+                                        cityCoordinate: widget.cityCoordinate,
+                                        dateRangeLabel: widget.dateRangeLabel,
+                                        thought: widget.thought,
+                                        photos: widget.photos,
+                                        companions: widget.companions,
+                                        imageHeaders: _imageHeaders,
+                                        photoColors: photoColors,
+                                        displayName: _displayName,
+                                        avatarUrl:
+                                            AuthService.instance.user?.avatarUrl,
+                                        avatarBytes:
+                                            AuthService.instance.avatarBytes,
+                                        membershipTier: _membershipTier,
+                                        achievementTitle: _achievement.shareTitle,
+                                        achievementEyebrow:
+                                            _achievement.shareEyebrow,
+                                      ),
+                              ),
+                            ),
+                            if (_template == PosterTemplate.magazine &&
+                                widget.photos.isNotEmpty)
+                              Positioned(
+                                left: 12,
+                                top: 12,
+                                child: _CoverPhotoIconButton(
+                                  onPressed: _openCoverPhotoPicker,
+                                ),
+                              ),
+                          ],
                         ),
-                      ),
-                      if (_template == PosterTemplate.magazine &&
-                          widget.photos.isNotEmpty)
-                        Positioned(
-                          left: 12,
-                          top: 12,
-                          child: _CoverPhotoIconButton(
-                            onPressed: _openCoverPhotoPicker,
-                          ),
-                        ),
-                    ],
-                  ),
                 ),
               ),
             ),
@@ -304,13 +380,18 @@ class _TravelPosterPageState extends State<TravelPosterPage> {
               child: SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
-                  onPressed: _saving ? null : _savePoster,
+                  onPressed: _saving ||
+                          (_template == PosterTemplate.postcard &&
+                              (_postcardKey.currentState?.isBusy ?? false))
+                      ? null
+                      : _onPrimaryAction,
                   style: AppDialogs.primaryButtonStyle.copyWith(
                     minimumSize: const WidgetStatePropertyAll<Size>(
                       Size.fromHeight(48),
                     ),
                   ),
-                  icon: _saving
+                  icon: _saving ||
+                          (_postcardKey.currentState?.isBusy ?? false)
                       ? const SizedBox(
                           width: 20,
                           height: 20,
@@ -319,8 +400,21 @@ class _TravelPosterPageState extends State<TravelPosterPage> {
                             color: Colors.white,
                           ),
                         )
-                      : const Icon(Icons.download_rounded),
-                  label: Text(_saving ? '处理中…' : '保存到相册'),
+                      : Icon(
+                          _template == PosterTemplate.postcard &&
+                                  !(_postcardKey.currentState?.hasResult ??
+                                      false)
+                              ? Icons.auto_awesome
+                              : Icons.download_rounded,
+                        ),
+                  label: Text(
+                    _saving
+                        ? '处理中…'
+                        : _template == PosterTemplate.postcard
+                            ? (_postcardKey.currentState?.primaryLabel ??
+                                '生成明信片')
+                            : '保存到相册',
+                  ),
                 ),
               ),
             ),
@@ -503,6 +597,13 @@ class _TemplateSwitcher extends StatelessWidget {
               onTap: () => onChanged(PosterTemplate.corkboard),
             ),
           ),
+          Expanded(
+            child: _TemplateChip(
+              label: '明信片',
+              selected: value == PosterTemplate.postcard,
+              onTap: () => onChanged(PosterTemplate.postcard),
+            ),
+          ),
         ],
       ),
     );
@@ -563,6 +664,7 @@ class _CorkboardPosterBody extends StatelessWidget {
     this.displayName = '旅人',
     this.avatarUrl,
     this.avatarBytes,
+    this.membershipTier = SubscriptionTier.free,
     this.achievementTitle = '还在家里',
     this.achievementEyebrow = 'Lv.0',
   });
@@ -578,6 +680,7 @@ class _CorkboardPosterBody extends StatelessWidget {
   final String displayName;
   final String? avatarUrl;
   final Uint8List? avatarBytes;
+  final SubscriptionTier membershipTier;
   final String achievementTitle;
   final String achievementEyebrow;
 
@@ -690,11 +793,25 @@ class _CorkboardPosterBody extends StatelessWidget {
                 const SizedBox(height: 22),
                 Row(
                   children: <Widget>[
-                    ProfileAvatar(
-                      avatarUrl: avatarUrl,
-                      displayName: displayName,
-                      radius: 22,
-                      imageBytes: avatarBytes,
+                    Stack(
+                      clipBehavior: Clip.none,
+                      children: <Widget>[
+                        ProfileAvatar(
+                          avatarUrl: avatarUrl,
+                          displayName: displayName,
+                          radius: 22,
+                          imageBytes: avatarBytes,
+                        ),
+                        if (MembershipBadge.shouldShow(membershipTier))
+                          Positioned(
+                            bottom: -2,
+                            right: -6,
+                            child: MembershipBadge(
+                              tier: membershipTier,
+                              size: MembershipBadgeSize.small,
+                            ),
+                          ),
+                      ],
                     ),
                     const SizedBox(width: 12),
                     Expanded(

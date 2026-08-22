@@ -221,7 +221,8 @@ public class SubscriptionService {
                 p.isCloudBackup(),
                 p.getPosterTemplates(),
                 p.isAiTravelSummary(),
-                p.getCollaborationMapMembers()
+                p.getCollaborationMapMembers(),
+                p.getAiPostcardMonthlyLimit()
         );
     }
 }

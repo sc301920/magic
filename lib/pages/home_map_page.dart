@@ -21,6 +21,7 @@ import '../models/subscription_plan.dart';
 import '../models/travel_city.dart';
 import '../models/visited_records.dart';
 import '../services/auth_service.dart';
+import '../services/amap_place_search_service.dart';
 import '../services/location_service.dart';
 import '../services/subscription_service.dart';
 import '../utils/auth_gate.dart';
@@ -125,6 +126,8 @@ class _HomeMapPageState extends State<HomeMapPage>
     '平潭': '福州市',
     '平潭县': '福州市',
     '平潭综合实验区': '福州市',
+    '武穴': '黄冈市',
+    '武穴市': '黄冈市',
   };
 
   List<TravelCity> get _visitedCities => _locations.displayVisited;
@@ -463,7 +466,7 @@ class _HomeMapPageState extends State<HomeMapPage>
             selectedVisitedCity: _selectedVisitedCity,
             onVisitedMarkerTap: _onVisitedPhotoTap,
             onViewTravelogue: (TravelCity city) {
-              unawaited(_openCityDetail(city));
+              unawaited(_openCityFromMarker(city));
             },
             onDismissSelectedVisited: () {
               if (_selectedVisitedCity != null) {
@@ -489,8 +492,9 @@ class _HomeMapPageState extends State<HomeMapPage>
           left: 0,
           right: 0,
           child: _HomeBrandHeader(
-            cityNames: _mapSearchSuggestions,
-            onSearchSubmitted: _onMapPlaceSearch,
+            resolveLocalOptions: _resolveLocalSearchOptions,
+            fetchPoiSuggestions: _fetchPoiSearchSuggestions,
+            onSearchPick: _onMapSearchPick,
           ),
         ),
         if (isGuestPreview)
@@ -577,35 +581,35 @@ class _HomeMapPageState extends State<HomeMapPage>
     if (_chinaGeoPolygons.isEmpty) {
       await _loadChinaGeoJson();
     }
-    final _AdminMatchResult? matched = _resolveAdminPlace(cityName);
+    final matched = await _resolvePlaceForRecord(cityName);
     if (matched == null) {
       if (!mounted) {
         return;
       }
       AppDialogs.tip(
         context,
-        '未找到「$cityName」。请输入地级市或县名',
+        _searchNotFoundMessage(cityName),
       );
       return;
     }
-    if (_wishlistCityNames.contains(matched.displayCityName)) {
+    if (_wishlistCityNames.contains(matched.displayName)) {
       if (!mounted) {
         return;
       }
-      AppDialogs.tip(context, '「${matched.displayCityName}」已在想去清单');
+      AppDialogs.tip(context, '「${matched.displayName}」已在想去清单');
       return;
     }
     try {
       await _locations.create(
-        name: matched.displayCityName,
-        coordinate: matched.displayCenter,
+        name: matched.displayName,
+        coordinate: matched.center,
         status: 'wishlist',
         adcodePrefix: matched.adcodePrefix,
       );
       if (!mounted) {
         return;
       }
-      AppDialogs.tip(context, '已加入想去「${matched.displayCityName}」');
+      AppDialogs.tip(context, '已加入想去「${matched.displayName}」');
     } on LocationException catch (e) {
       if (!mounted) {
         return;
@@ -679,17 +683,7 @@ class _HomeMapPageState extends State<HomeMapPage>
         builder: (_) => AiVoiceAddCityPage(
           cityNameOptions: _cityNameOptions,
           textOnly: textOnly,
-          resolveCity: (String name) {
-            final _AdminMatchResult? matched = _resolveAdminPlace(name);
-            if (matched == null) {
-              return null;
-            }
-            return (
-              displayName: matched.displayCityName,
-              center: matched.displayCenter,
-              adcodePrefix: matched.adcodePrefix,
-            );
-          },
+          resolveCity: _resolvePlaceForRecord,
         ),
       ),
     );
@@ -698,6 +692,78 @@ class _HomeMapPageState extends State<HomeMapPage>
     }
     _onRecommendedCityTap(lit);
     await _presentLitSuccess(lit, messagePrefix: '语音点亮');
+  }
+
+  /// 行政区 GeoJSON 优先；无匹配时高德 POI 兜底（语音/文字/想去清单共用）。
+  Future<
+      ({
+        String displayName,
+        LatLng center,
+        String? adcodePrefix,
+        String? locationHint,
+      })?> _resolvePlaceForRecord(
+    String name, {
+    String? contextText,
+  }) async {
+    if (_chinaGeoPolygons.isEmpty) {
+      await _loadChinaGeoJson();
+    }
+    final _AdminMatchResult? admin = _resolveAdminPlace(name);
+    if (admin != null && _shouldPreferAdminOverPoi(name, contextText)) {
+      return (
+        displayName: admin.displayCityName,
+        center: admin.displayCenter,
+        adcodePrefix: admin.adcodePrefix,
+        locationHint: null,
+      );
+    }
+    final AmapPlaceHit? poi = await AmapPlaceSearchService.resolveBestMatch(
+      AmapPlaceSearchService.normalizePlaceQuery(name, contextText: contextText),
+      contextText: contextText,
+      near: _mapCamera.center,
+      cityLimit: _poiCityLimitForQuery(name),
+    );
+    if (poi != null) {
+      final String displayName = poi.displayNameFor(
+        name,
+        contextText: contextText,
+      );
+      return (
+        displayName: displayName,
+        center: poi.location,
+        adcodePrefix: null,
+        locationHint: poi.subtitle,
+      );
+    }
+    if (admin != null) {
+      return (
+        displayName: admin.displayCityName,
+        center: admin.displayCenter,
+        adcodePrefix: admin.adcodePrefix,
+        locationHint: null,
+      );
+    }
+    return null;
+  }
+
+  /// 原文明确提到具体小地名时，优先 POI 而非上级行政区。
+  bool _shouldPreferAdminOverPoi(String name, String? contextText) {
+    final String context = contextText?.replaceAll(RegExp(r'\s+'), '') ?? '';
+    if (context.isEmpty) {
+      return true;
+    }
+    final String key = name.trim();
+    if (key.isEmpty) {
+      return true;
+    }
+    if (context.contains(key)) {
+      return false;
+    }
+    if (RegExp(r'(岛|景区|风景区|古镇|公园|博物馆|湾|滩|山|湖|寺|塔)$')
+        .hasMatch(key)) {
+      return false;
+    }
+    return true;
   }
 
   /// 本地 GeoJSON / 兜底表解析行政区。
@@ -709,6 +775,215 @@ class _HomeMapPageState extends State<HomeMapPage>
     _AdminMatchResult? matched = _matchToDisplayCity(input);
     matched ??= _matchByFallback(input);
     return matched;
+  }
+
+  _MapSearchOptions _resolveLocalSearchOptions(String raw) {
+    final String query = raw.trim();
+    if (query.isEmpty) {
+      return _MapSearchOptions.empty;
+    }
+    final String q = query.toLowerCase();
+    final List<String> matched = _mapSearchSuggestions
+        .where((String name) {
+          final String n = name.toLowerCase();
+          return n.contains(q) || n.startsWith(q);
+        })
+        .toList(growable: true)
+      ..sort(
+        (String a, String b) {
+          final bool aExact = _isExactLocalSearchMatch(a, query);
+          final bool bExact = _isExactLocalSearchMatch(b, query);
+          if (aExact != bExact) {
+            return aExact ? -1 : 1;
+          }
+          if (a == query) {
+            return -1;
+          }
+          if (b == query) {
+            return 1;
+          }
+          return a.length.compareTo(b.length);
+        },
+      );
+    final List<_MapSearchSuggestion> directSuggestions = matched
+        .take(12)
+        .map(
+          (String name) => _MapSearchSuggestion(label: name),
+        )
+        .toList(growable: false);
+    if (directSuggestions.isNotEmpty) {
+      return _MapSearchOptions(
+        suggestions: directSuggestions,
+        parentFallback: false,
+        query: query,
+      );
+    }
+    final String? parent = _resolveParentCitySuggestion(query);
+    if (parent != null) {
+      return _MapSearchOptions(
+        suggestions: <_MapSearchSuggestion>[
+          _MapSearchSuggestion(
+            label: parent,
+            subtitle: '未找到「$query」，试试上一级城市',
+          ),
+        ],
+        parentFallback: true,
+        query: query,
+      );
+    }
+    return _MapSearchOptions(
+      suggestions: const <_MapSearchSuggestion>[],
+      parentFallback: false,
+      query: query,
+      hintOnly: true,
+    );
+  }
+
+  bool _isExactLocalSearchMatch(String label, String query) {
+    final String q = query.trim();
+    final String name = label.trim();
+    if (q.isEmpty || name.isEmpty) {
+      return false;
+    }
+    if (name == q) {
+      return true;
+    }
+    final String n0 = name.replaceAll(
+      RegExp(r'(特别行政区|自治区|市|县|区|盟|州)$'),
+      '',
+    );
+    final String q0 = q.replaceAll(
+      RegExp(r'(特别行政区|自治区|市|县|区|盟|州)$'),
+      '',
+    );
+    return n0 == q0;
+  }
+
+  Future<List<_MapSearchSuggestion>> _fetchPoiSearchSuggestions(
+    String raw,
+  ) async {
+    final String query = raw.trim();
+    if (query.length < 2) {
+      return const <_MapSearchSuggestion>[];
+    }
+    final String? cityLimit = _poiCityLimitForQuery(query);
+    final List<AmapPlaceHit> hits = await AmapPlaceSearchService.suggestPlaces(
+      query,
+      near: _mapCamera.center,
+      limit: 8,
+      cityLimit: cityLimit,
+    );
+    return hits
+        .map(
+          (AmapPlaceHit hit) => _MapSearchSuggestion(
+            label: hit.name,
+            subtitle: hit.subtitle,
+            draftCity: hit.toTravelCity(),
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  /// 本地行政区匹配时限定 POI 搜索城市，避免跨省同名干扰（如惠州平潭机场）。
+  String? _poiCityLimitForQuery(String query) {
+    final _AdminMatchResult? admin = _resolveAdminPlace(query);
+    if (admin?.adcodePrefix != null && admin!.adcodePrefix!.length >= 4) {
+      return admin.adcodePrefix!;
+    }
+    if (admin != null) {
+      return normalizeCityDisplayName(admin.displayCityName);
+    }
+    final String? parent = _resolveParentCitySuggestion(query);
+    if (parent != null) {
+      return parent;
+    }
+    return null;
+  }
+
+  Future<void> _onMapSearchPick(String raw, {TravelCity? draft}) async {
+    if (draft != null) {
+      await _highlightCityOnMap(draft);
+      return;
+    }
+    await _onMapPlaceSearch(raw);
+  }
+
+  String _searchNotFoundMessage(String query) {
+    final String? parent = _resolveParentCitySuggestion(query);
+    if (parent != null) {
+      return '未找到「$query」，请尝试具体地名或在地图顶部搜索，也可搜上一级「$parent」';
+    }
+    return '未找到「$query」，请尝试具体地名（如涠洲岛、平潭）或在地图顶部搜索';
+  }
+
+  /// 搜索失败时建议用户改搜所属地级市。
+  String? _resolveParentCitySuggestion(String input) {
+    final String key = input.trim();
+    if (key.isEmpty) {
+      return null;
+    }
+
+    final String? mapped = _countyToCityFallback[key] ??
+        _countyToCityFallback['${key}县'] ??
+        _countyToCityFallback['${key}区'];
+    if (mapped != null) {
+      return normalizeCityDisplayName(mapped);
+    }
+
+    ChinaGeoRegion? best;
+    int bestScore = -1;
+    for (final ChinaGeoRegion r in _chinaGeoPolygons) {
+      if (r.level != 'district' || r.name == null || r.adcode == null) {
+        continue;
+      }
+      final int score = _placeNameMatchScore(r.name!, key);
+      if (score > bestScore) {
+        bestScore = score;
+        best = r;
+      }
+    }
+    if (best != null && bestScore > 0) {
+      final String? parent = _parentCityDisplayName(best);
+      if (parent != null && !_nameLooseMatch(parent, key)) {
+        return parent;
+      }
+    }
+    return null;
+  }
+
+  String? _parentCityDisplayName(ChinaGeoRegion district) {
+    final String? adcode = district.adcode;
+    if (adcode == null || adcode.length < 6) {
+      return null;
+    }
+    final String cityAdcode = '${adcode.substring(0, 4)}00';
+    for (final ChinaGeoRegion r in _chinaGeoPolygons) {
+      if (r.level == 'city' &&
+          r.adcode == cityAdcode &&
+          r.name != null &&
+          r.name!.isNotEmpty) {
+        return normalizeCityDisplayName(r.name!);
+      }
+    }
+    return null;
+  }
+
+  int _placeNameMatchScore(String regionName, String query) {
+    if (_nameLooseMatch(regionName, query)) {
+      return 100;
+    }
+    final String shortName = normalizeCityDisplayName(regionName);
+    final String q = query.replaceAll(
+      RegExp(r'(省|市|区|县|自治州|自治县|特别行政区|旗)$'),
+      '',
+    );
+    if (shortName.contains(q) || q.contains(shortName)) {
+      return 60;
+    }
+    if (regionName.contains(query)) {
+      return 40;
+    }
+    return 0;
   }
 
   Future<void> _openCityDetail(TravelCity city) async {
@@ -736,6 +1011,17 @@ class _HomeMapPageState extends State<HomeMapPage>
     } catch (_) {
       // 忽略刷新失败
     }
+  }
+
+  /// 地图标记气泡：已点亮城市进游记，未点亮城市进城市详情。
+  Future<void> _openCityFromMarker(TravelCity city) async {
+    final TravelCity? visited = _findVisitedCity(city);
+    final TravelCity target = visited ?? city;
+    if (target.hasTravelogue) {
+      await _openCityDetail(target);
+      return;
+    }
+    await _showCityBottomSheet(target);
   }
 
   /// 从未点亮城市进入详情编辑；保存点亮后返回并展示成功弹窗。
@@ -939,7 +1225,7 @@ class _HomeMapPageState extends State<HomeMapPage>
   }
 
   void _onRecommendedCityTap(TravelCity city) {
-    const double targetZoom = 7;
+    const double targetZoom = HomeMapCameraController.cityFocusZoom;
     _mapCamera.move(city.coordinate, targetZoom);
     setState(() {
       _currentZoom = targetZoom;
@@ -964,28 +1250,22 @@ class _HomeMapPageState extends State<HomeMapPage>
       }
     }
     if (hit == null) {
-      if (_chinaGeoPolygons.isEmpty) {
-        await _loadChinaGeoJson();
-      }
-      final _AdminMatchResult? matched = _resolveAdminPlace(query);
+      final matched = await _resolvePlaceForRecord(query);
       if (matched == null) {
         if (!mounted) {
           return;
         }
-        AppDialogs.tip(context, '未找到「$query」');
+        AppDialogs.tip(context, _searchNotFoundMessage(query));
         return;
       }
-      hit = TravelCity(
-        name: matched.displayCityName,
-        coordinate: matched.displayCenter,
+      final TravelCity resolved = TravelCity(
+        name: matched.displayName,
+        coordinate: matched.center,
         days: 0,
         photos: 0,
         adcodePrefix: matched.adcodePrefix,
       );
-      final TravelCity? visited = _findVisitedCity(hit);
-      if (visited != null) {
-        hit = visited;
-      }
+      hit = _findVisitedCity(resolved) ?? resolved;
     }
 
     await _highlightCityOnMap(hit);
@@ -996,7 +1276,12 @@ class _HomeMapPageState extends State<HomeMapPage>
     TravelCity selected = _findVisitedCity(city) ?? city;
     setState(() => _selectedVisitedCity = selected);
 
-    final double targetZoom = _mapCamera.zoom < 6.2 ? 6.8 : _mapCamera.zoom;
+    final bool placePoi = isPlacePoiRecord(selected);
+    final double targetZoom = placePoi
+        ? HomeMapCameraController.placeFocusZoom
+        : (_mapCamera.zoom < HomeMapCameraController.cityFocusZoom
+            ? HomeMapCameraController.cityFocusZoom
+            : _mapCamera.zoom);
     await _mapCamera.move(selected.coordinate, targetZoom);
     if (!mounted) {
       return;
@@ -1175,7 +1460,46 @@ class _HomeMapPageState extends State<HomeMapPage>
       return;
     }
 
+    final double zoom = event.zoom ?? _mapCamera.zoom;
+
+    // 1. 县级 GeoJSON 面（最优先，避免误落上级市）
+    if (zoom >= 6.5) {
+      final ChinaGeoRegion? county = _countyDistrictAtPoint(event.point);
+      if (county != null) {
+        _selectRegionThenShowSheet(county);
+        return;
+      }
+    }
+
+    // 2. 点太小未命中面：高 zoom 吸附最近县中心（但不抢明显更近的市）
+    if (zoom >= 7) {
+      final ChinaGeoRegion? nearCounty =
+          _nearestCountyRegionAtPoint(event.point, zoom);
+      if (nearCounty != null &&
+          _shouldPreferCountyRegion(
+            point: event.point,
+            county: nearCounty,
+            zoom: zoom,
+          )) {
+        _selectRegionThenShowSheet(nearCounty);
+        return;
+      }
+    }
+
     if (useAmapWebView) {
+      final String? countyName = _resolveWebCountyTapName(event);
+      if (countyName != null) {
+        unawaited(_openCityFromMapTap(
+          TravelCity(
+            name: countyName,
+            coordinate: event.point,
+            days: 0,
+            photos: 0,
+          ),
+        ));
+        return;
+      }
+
       final String? cityName = _resolveWebCityTapName(event);
       if (cityName != null) {
         unawaited(_openCityFromMapTap(
@@ -1188,50 +1512,25 @@ class _HomeMapPageState extends State<HomeMapPage>
         ));
         return;
       }
+    }
 
-      final double zoom = event.zoom ?? _mapCamera.zoom;
-      final ({
-        List<ChinaGeoRegion> cityRegions,
-        List<ChinaGeoRegion> cityPolygons,
-        List<ChinaGeoRegion> specialMunicipalityPolygons,
-        Map<String, ChinaGeoRegion> specialMainCityAnchors,
-      }) context = _cityTapContext();
-      final ChinaGeoRegion? region = CityTapResolver.nearestRegion(
-        point: event.point,
-        zoom: zoom,
-        cityRegions: context.cityRegions,
-        cityPolygons: context.cityPolygons,
-        specialMunicipalityPolygons: context.specialMunicipalityPolygons,
-        specialMainCityAnchors: context.specialMainCityAnchors,
-      );
-      if (region != null) {
-        _selectRegionThenShowSheet(region);
-      } else {
-        setState(() => _selectedVisitedCity = null);
-      }
+    if (_trySelectCityAtPoint(event)) {
       return;
     }
-
-    final double zoom = event.zoom ?? _mapCamera.zoom;
-    final ({
-      List<ChinaGeoRegion> cityRegions,
-      List<ChinaGeoRegion> cityPolygons,
-      List<ChinaGeoRegion> specialMunicipalityPolygons,
-      Map<String, ChinaGeoRegion> specialMainCityAnchors,
-    }) context = _cityTapContext();
-    final ChinaGeoRegion? region = CityTapResolver.nearestRegion(
-      point: event.point,
-      zoom: zoom,
-      cityRegions: context.cityRegions,
-      cityPolygons: context.cityPolygons,
-      specialMunicipalityPolygons: context.specialMunicipalityPolygons,
-      specialMainCityAnchors: context.specialMainCityAnchors,
-    );
-    if (region != null) {
-      _selectRegionThenShowSheet(region);
-    } else {
-      setState(() => _selectedVisitedCity = null);
+    setState(() => _selectedVisitedCity = null);
+    if (zoom >= 5.5) {
+      _showMapTapSearchHint(zoom);
     }
+  }
+
+  void _showMapTapSearchHint(double zoom) {
+    if (!mounted) {
+      return;
+    }
+    final String message = zoom < 7
+        ? '此处暂无法识别，请放大地图后再点，或在顶部搜索框输入地名'
+        : '此处暂不支持点击识别，请在顶部搜索框输入具体地名（如涠洲岛、平潭）';
+    AppDialogs.tip(context, message);
   }
 
   Future<void> _openCityFromMapTap(TravelCity city) async {
@@ -1335,19 +1634,30 @@ class _HomeMapPageState extends State<HomeMapPage>
     );
   }
 
-  String? _resolveWebCityTapName(MapTapEvent event) {
+  String? _resolveWebCountyTapName(MapTapEvent event) {
     final double zoom = event.zoom ?? _mapCamera.zoom;
-
-    // zoom 足够大时优先县级（高德底图才会显示县名；普通「区」仍不响应）
-    if (zoom >= 7) {
-      final String? county = _normalizeCountyAdminName(event.regeocodeDistrict);
+    if (zoom < 6.5) {
+      return null;
+    }
+    final List<String?> candidates = <String?>[
+      event.hotspotName,
+      event.regeocodeDistrict,
+    ];
+    for (final String? raw in candidates) {
+      final String? county = _normalizeCountyAdminName(raw);
       if (county != null) {
         return county;
       }
-      final String? hotspotCounty = _normalizeCountyAdminName(event.hotspotName);
-      if (hotspotCounty != null) {
-        return hotspotCounty;
-      }
+    }
+    return null;
+  }
+
+  String? _resolveWebCityTapName(MapTapEvent event) {
+    final double zoom = event.zoom ?? _mapCamera.zoom;
+
+    // 高 zoom 仅响应底图上的市名热点，不用逆地理的「市」（易误落上级市）
+    if (zoom >= 8) {
+      return _normalizeKnownCityName(event.hotspotName);
     }
 
     final List<String?> candidates = <String?>[
@@ -1366,11 +1676,157 @@ class _HomeMapPageState extends State<HomeMapPage>
 
   String? _normalizeCountyAdminName(String? rawName) {
     final String name = rawName?.trim() ?? '';
-    if (name.isEmpty || !isCountyLevelAdminName(name)) {
+    if (name.isEmpty) {
       return null;
     }
-    // 县名保留「县/旗」后缀，便于和地级市区分，也方便高德按县搜景点
-    return name;
+    if (isCountyLevelAdminName(name)) {
+      return name;
+    }
+    final _AdminMatchResult? matched = _resolveAdminPlace(name);
+    if (matched != null && isCountyLevelAdminName(matched.displayCityName)) {
+      return matched.displayCityName;
+    }
+    return null;
+  }
+
+  /// 高 zoom 下用 GeoJSON 县级面匹配点击（如平潭等离岸县域）。
+  ChinaGeoRegion? _countyDistrictAtPoint(LatLng point) {
+    ChinaGeoRegion? best;
+    double bestArea = double.infinity;
+    for (final ChinaGeoRegion region in _chinaGeoPolygons) {
+      if (region.level != 'district' ||
+          region.points.length < 3 ||
+          region.name == null ||
+          region.name!.isEmpty) {
+        continue;
+      }
+      if (!isCountyLevelAdminName(region.name!) &&
+          !_isKnownCountyFallbackName(region.name!)) {
+        continue;
+      }
+      if (!geoPointInRing(point, region.points)) {
+        continue;
+      }
+      final double area = geoPolygonAreaSq(region.points);
+      if (area < bestArea) {
+        bestArea = area;
+        best = region;
+      }
+    }
+    return best;
+  }
+
+  bool _isKnownCountyFallbackName(String name) {
+    if (_countyToCityFallback.containsKey(name.trim())) {
+      return true;
+    }
+    for (final String key in _countyToCityFallback.keys) {
+      if (_nameLooseMatch(name, key)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  ChinaGeoRegion? _nearestCountyRegionAtPoint(LatLng point, double zoom) {
+    const Distance distance = Distance();
+    final double thresholdMeters = zoom >= 10
+        ? 16000
+        : zoom >= 8
+            ? 26000
+            : 38000;
+    ChinaGeoRegion? nearest;
+    double nearestMeters = double.infinity;
+
+    for (final ChinaGeoRegion region in _chinaGeoPolygons) {
+      if (region.level != 'district' ||
+          region.center == null ||
+          region.name == null ||
+          region.name!.isEmpty) {
+        continue;
+      }
+      if (!isCountyLevelAdminName(region.name!) &&
+          !_isKnownCountyFallbackName(region.name!)) {
+        continue;
+      }
+      final double meters =
+          distance.as(LengthUnit.Meter, point, region.center!);
+      if (meters <= thresholdMeters && meters < nearestMeters) {
+        nearestMeters = meters;
+        nearest = region;
+      }
+    }
+    return nearest;
+  }
+
+  ChinaGeoRegion? _cityPolygonAtPoint(LatLng point) {
+    final ({
+      List<ChinaGeoRegion> cityRegions,
+      List<ChinaGeoRegion> cityPolygons,
+      List<ChinaGeoRegion> specialMunicipalityPolygons,
+      Map<String, ChinaGeoRegion> specialMainCityAnchors,
+    }) context = _cityTapContext();
+    return CityTapResolver.nearestRegion(
+      point: point,
+      zoom: 8,
+      cityRegions: context.cityRegions,
+      cityPolygons: context.cityPolygons,
+      specialMunicipalityPolygons: context.specialMunicipalityPolygons,
+      specialMainCityAnchors: context.specialMainCityAnchors,
+    );
+  }
+
+  bool _shouldPreferCountyRegion({
+    required LatLng point,
+    required ChinaGeoRegion county,
+    required double zoom,
+  }) {
+    final LatLng? countyCenter = county.center;
+    if (countyCenter == null) {
+      return false;
+    }
+    const Distance distance = Distance();
+    final double countyMeters =
+        distance.as(LengthUnit.Meter, point, countyCenter);
+
+    final ChinaGeoRegion? city = _cityPolygonAtPoint(point);
+    if (city?.center == null) {
+      return true;
+    }
+    final double cityMeters =
+        distance.as(LengthUnit.Meter, point, city!.center!);
+
+    // 县级中心明显更近，或 zoom 很大且县在合理范围内
+    if (countyMeters < cityMeters * 0.82) {
+      return true;
+    }
+    if (zoom >= 9 && countyMeters <= 22000 && countyMeters < cityMeters) {
+      return true;
+    }
+    return false;
+  }
+
+  bool _trySelectCityAtPoint(MapTapEvent event) {
+    final double zoom = event.zoom ?? _mapCamera.zoom;
+    final ({
+      List<ChinaGeoRegion> cityRegions,
+      List<ChinaGeoRegion> cityPolygons,
+      List<ChinaGeoRegion> specialMunicipalityPolygons,
+      Map<String, ChinaGeoRegion> specialMainCityAnchors,
+    }) context = _cityTapContext();
+    final ChinaGeoRegion? region = CityTapResolver.nearestRegion(
+      point: event.point,
+      zoom: zoom,
+      cityRegions: context.cityRegions,
+      cityPolygons: context.cityPolygons,
+      specialMunicipalityPolygons: context.specialMunicipalityPolygons,
+      specialMainCityAnchors: context.specialMainCityAnchors,
+    );
+    if (region != null) {
+      _selectRegionThenShowSheet(region);
+      return true;
+    }
+    return false;
   }
 
   String? _normalizeKnownCityName(String? rawName) {
@@ -1474,6 +1930,7 @@ class _HomeMapPageState extends State<HomeMapPage>
   }
 
   TravelCity? _findVisitedCity(TravelCity city) {
+    final bool poiSearch = isPlacePoiRecord(city);
     for (final TravelCity visited in _visitedCities) {
       if (visited.id != null && city.id != null && visited.id == city.id) {
         return visited;
@@ -1481,7 +1938,8 @@ class _HomeMapPageState extends State<HomeMapPage>
       if (_nameLooseMatch(visited.name, city.name)) {
         return visited;
       }
-      if (city.adcodePrefix != null &&
+      if (!poiSearch &&
+          city.adcodePrefix != null &&
           visited.adcodePrefix != null &&
           city.adcodePrefix == visited.adcodePrefix) {
         return visited;
@@ -2577,14 +3035,323 @@ class _HomeBottomNavItem extends StatelessWidget {
   }
 }
 
-class _HomeBrandHeader extends StatelessWidget {
+class _HomeBrandHeader extends StatefulWidget {
   const _HomeBrandHeader({
-    required this.cityNames,
-    required this.onSearchSubmitted,
+    required this.resolveLocalOptions,
+    required this.fetchPoiSuggestions,
+    required this.onSearchPick,
   });
 
-  final List<String> cityNames;
-  final ValueChanged<String> onSearchSubmitted;
+  final _MapSearchOptions Function(String query) resolveLocalOptions;
+  final Future<List<_MapSearchSuggestion>> Function(String query)
+      fetchPoiSuggestions;
+  final Future<void> Function(String label, {TravelCity? draft}) onSearchPick;
+
+  @override
+  State<_HomeBrandHeader> createState() => _HomeBrandHeaderState();
+}
+
+class _HomeBrandHeaderState extends State<_HomeBrandHeader> {
+  final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocus = FocusNode();
+  _MapSearchOptions _lastSearchOptions = _MapSearchOptions.empty;
+  List<_MapSearchSuggestion> _poiSuggestions = const <_MapSearchSuggestion>[];
+  bool _poiLoading = false;
+  bool _suggestionsVisible = false;
+  Timer? _poiDebounce;
+  Timer? _hideSuggestionsTimer;
+  int _poiEpoch = 0;
+  String _activeQuery = '';
+  bool _pickInFlight = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _searchController.addListener(_onSearchTextChanged);
+    _searchFocus.addListener(_onSearchFocusChanged);
+  }
+
+  @override
+  void dispose() {
+    _poiDebounce?.cancel();
+    _hideSuggestionsTimer?.cancel();
+    _searchController.dispose();
+    _searchFocus.dispose();
+    super.dispose();
+  }
+
+  void _onSearchFocusChanged() {
+    if (_searchFocus.hasFocus) {
+      _hideSuggestionsTimer?.cancel();
+      setState(() => _suggestionsVisible = true);
+      return;
+    }
+    // 延迟收起，否则点击下拉项时面板会先消失，导致 onTap 不触发。
+    _hideSuggestionsTimer?.cancel();
+    _hideSuggestionsTimer = Timer(const Duration(milliseconds: 220), () {
+      if (!mounted || _searchFocus.hasFocus) {
+        return;
+      }
+      setState(() => _suggestionsVisible = false);
+    });
+  }
+
+  bool get _shouldShowSuggestions {
+    return _searchController.text.trim().isNotEmpty &&
+        (_searchFocus.hasFocus || _suggestionsVisible);
+  }
+
+  void _onSearchTextChanged() {
+    final String query = _searchController.text;
+    _schedulePoiFetch(query);
+    setState(() {
+      _lastSearchOptions = _mergeSearchOptions(query);
+    });
+  }
+
+  void _schedulePoiFetch(String query) {
+    _poiDebounce?.cancel();
+    final String trimmed = query.trim();
+    if (trimmed.length < 2) {
+      setState(() {
+        _poiSuggestions = const <_MapSearchSuggestion>[];
+        _poiLoading = false;
+        _activeQuery = trimmed;
+        _lastSearchOptions = _mergeSearchOptions(query);
+      });
+      return;
+    }
+    _poiDebounce = Timer(const Duration(milliseconds: 320), () {
+      unawaited(_loadPoiSuggestions(trimmed));
+    });
+  }
+
+  Future<void> _loadPoiSuggestions(String query) async {
+    final int epoch = ++_poiEpoch;
+    setState(() {
+      _poiLoading = true;
+      _activeQuery = query;
+      _lastSearchOptions = _mergeSearchOptions(_searchController.text);
+    });
+    final List<_MapSearchSuggestion> items =
+        await widget.fetchPoiSuggestions(query);
+    if (!mounted || epoch != _poiEpoch || _activeQuery != query) {
+      return;
+    }
+    setState(() {
+      _poiSuggestions = items;
+      _poiLoading = false;
+      _lastSearchOptions = _mergeSearchOptions(_searchController.text);
+    });
+  }
+
+  _MapSearchOptions _mergeSearchOptions(String query) {
+    final _MapSearchOptions local = widget.resolveLocalOptions(query);
+    final String trimmed = query.trim();
+    final LinkedHashMap<String, _MapSearchSuggestion> merged =
+        LinkedHashMap<String, _MapSearchSuggestion>();
+
+    final List<_MapSearchSuggestion> exactAdmin = <_MapSearchSuggestion>[];
+    final List<_MapSearchSuggestion> otherLocal = <_MapSearchSuggestion>[];
+    if (!local.parentFallback) {
+      for (final _MapSearchSuggestion item in local.suggestions) {
+        if (_isExactLocalSearchMatch(item.label, trimmed)) {
+          exactAdmin.add(item);
+        } else {
+          otherLocal.add(item);
+        }
+      }
+      exactAdmin.sort(
+        (_MapSearchSuggestion a, _MapSearchSuggestion b) {
+          if (a.label == trimmed) {
+            return -1;
+          }
+          if (b.label == trimmed) {
+            return 1;
+          }
+          return a.label.length.compareTo(b.label.length);
+        },
+      );
+    }
+
+    // 精确行政区（如搜「深圳」→ 深圳）最前 → POI → 其他本地 → 上级兜底最后。
+    for (final _MapSearchSuggestion item in exactAdmin) {
+      merged[item.label] = item;
+    }
+    for (final _MapSearchSuggestion item in _poiSuggestions) {
+      merged.putIfAbsent(item.label, () => item);
+    }
+    for (final _MapSearchSuggestion item in otherLocal) {
+      merged.putIfAbsent(item.label, () => item);
+    }
+    if (local.parentFallback) {
+      for (final _MapSearchSuggestion item in local.suggestions) {
+        merged[item.label] = item;
+      }
+    }
+
+    if (merged.isNotEmpty) {
+      return _MapSearchOptions(
+        suggestions: merged.values.take(12).toList(growable: false),
+        parentFallback: local.parentFallback &&
+            _poiSuggestions.isEmpty &&
+            exactAdmin.isEmpty &&
+            merged.length == local.suggestions.length,
+        query: trimmed,
+        poiLoading: _poiLoading,
+      );
+    }
+    if (_poiLoading) {
+      return _MapSearchOptions(
+        suggestions: const <_MapSearchSuggestion>[],
+        parentFallback: false,
+        query: query.trim(),
+        poiLoading: true,
+      );
+    }
+    return local;
+  }
+
+  bool _isExactLocalSearchMatch(String label, String query) {
+    final String q = query.trim();
+    final String name = label.trim();
+    if (q.isEmpty || name.isEmpty) {
+      return false;
+    }
+    if (name == q) {
+      return true;
+    }
+    final String n0 = name.replaceAll(
+      RegExp(r'(特别行政区|自治区|市|县|区|盟|州)$'),
+      '',
+    );
+    final String q0 = q.replaceAll(
+      RegExp(r'(特别行政区|自治区|市|县|区|盟|州)$'),
+      '',
+    );
+    return n0 == q0;
+  }
+
+  _MapSearchSuggestion? _findSuggestion(String label) {
+    for (final _MapSearchSuggestion item in _lastSearchOptions.suggestions) {
+      if (item.label == label) {
+        return item;
+      }
+    }
+    return null;
+  }
+
+  void _pickSuggestion(_MapSearchSuggestion suggestion) {
+    if (_pickInFlight) {
+      return;
+    }
+    _pickInFlight = true;
+    _hideSuggestionsTimer?.cancel();
+    _searchController.text = suggestion.label;
+    setState(() {
+      _suggestionsVisible = false;
+      _lastSearchOptions = _mergeSearchOptions(suggestion.label);
+    });
+    unawaited(
+      widget.onSearchPick(
+        suggestion.label,
+        draft: suggestion.draftCity,
+      ).whenComplete(() {
+        if (mounted) {
+          _pickInFlight = false;
+        }
+      }),
+    );
+    _searchFocus.unfocus();
+  }
+
+  void _submitSearch() {
+    final String value = _searchController.text.trim();
+    if (value.isEmpty) {
+      return;
+    }
+    _hideSuggestionsTimer?.cancel();
+    setState(() => _suggestionsVisible = false);
+    _searchFocus.unfocus();
+    final _MapSearchSuggestion? picked = _findSuggestion(value);
+    unawaited(
+      widget.onSearchPick(
+        value,
+        draft: picked?.draftCity,
+      ),
+    );
+  }
+
+  Widget _buildSuggestionsPanel() {
+    final _MapSearchOptions opts = _lastSearchOptions;
+    if (opts.suggestions.isEmpty) {
+      if (!opts.poiLoading && !opts.hintOnly) {
+        return const SizedBox.shrink();
+      }
+      return _SearchSuggestionsPanel(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          child: opts.poiLoading
+              ? Row(
+                  children: <Widget>[
+                    SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.grey.shade500,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      '正在搜索地点…',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.grey.shade600,
+                      ),
+                    ),
+                  ],
+                )
+              : Text(
+                  '未找到「${opts.query}」，请尝试搜索所属地级市或具体地点',
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.45,
+                    color: Colors.grey.shade600,
+                  ),
+                ),
+        ),
+      );
+    }
+
+    return _SearchSuggestionsPanel(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 240),
+        child: ListView.separated(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          shrinkWrap: true,
+          itemCount: opts.suggestions.length,
+          separatorBuilder: (_, __) => const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 14),
+            child: Divider(
+              height: 1,
+              thickness: 1,
+              color: Color(0xFFF0F2F5),
+            ),
+          ),
+          itemBuilder: (BuildContext context, int index) {
+            final _MapSearchSuggestion suggestion = opts.suggestions[index];
+            return _SearchSuggestionTile(
+              name: suggestion.label,
+              subtitle: suggestion.subtitle,
+              onTap: () => _pickSuggestion(suggestion),
+              onPointerDown: () => _pickSuggestion(suggestion),
+            );
+          },
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -2643,124 +3410,225 @@ class _HomeBrandHeader extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 12),
-                Autocomplete<String>(
-                  optionsBuilder: (TextEditingValue value) {
-                    final String query = value.text.trim();
-                    if (query.isEmpty) {
-                      return const Iterable<String>.empty();
-                    }
-                    final String q = query.toLowerCase();
-                    return cityNames.where((String name) {
-                      final String n = name.toLowerCase();
-                      return n.contains(q) || n.startsWith(q);
-                    }).take(12);
-                  },
-                  onSelected: onSearchSubmitted,
-                  fieldViewBuilder: (
-                    BuildContext context,
-                    TextEditingController fieldController,
-                    FocusNode fieldFocusNode,
-                    VoidCallback onFieldSubmitted,
-                  ) {
-                    return TextField(
-                      controller: fieldController,
-                      focusNode: fieldFocusNode,
-                      textInputAction: TextInputAction.search,
-                      onSubmitted: (String v) => onSearchSubmitted(v),
-                      style: const TextStyle(
-                        fontSize: 14,
-                        color: AppTheme.title,
+                TextField(
+                  controller: _searchController,
+                  focusNode: _searchFocus,
+                  textInputAction: TextInputAction.search,
+                  onSubmitted: (_) => _submitSearch(),
+                  style: const TextStyle(
+                    fontSize: 14,
+                    color: AppTheme.title,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: '搜索城市或地点',
+                    hintStyle: TextStyle(
+                      fontSize: 14,
+                      color: Colors.grey.shade500,
+                    ),
+                    prefixIcon: Icon(
+                      Icons.search_rounded,
+                      size: 20,
+                      color: Colors.grey.shade500,
+                    ),
+                    prefixIconConstraints: const BoxConstraints(
+                      minWidth: 42,
+                      minHeight: 40,
+                    ),
+                    isDense: true,
+                    filled: true,
+                    fillColor: Colors.white.withValues(alpha: 0.96),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 12,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: const BorderSide(color: Color(0xFFE8EAED)),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: const BorderSide(color: Color(0xFFE8EAED)),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: const BorderSide(
+                        color: AppTheme.accent,
+                        width: 1.4,
                       ),
-                      decoration: InputDecoration(
-                        hintText: '搜索地图上的城市 / 县名',
-                        hintStyle: TextStyle(
+                    ),
+                  ),
+                ),
+                if (_shouldShowSuggestions) _buildSuggestionsPanel(),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SearchSuggestionsPanel extends StatelessWidget {
+  const _SearchSuggestionsPanel({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final double panelWidth = MediaQuery.sizeOf(context).width - 32;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: SizedBox(
+        width: panelWidth,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.98),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFE8EAED)),
+            boxShadow: AppTheme.cardShadow,
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MapSearchSuggestion {
+  const _MapSearchSuggestion({
+    required this.label,
+    this.subtitle,
+    this.draftCity,
+  });
+
+  final String label;
+  final String? subtitle;
+  final TravelCity? draftCity;
+}
+
+class _MapSearchOptions {
+  const _MapSearchOptions({
+    required this.suggestions,
+    required this.parentFallback,
+    required this.query,
+    this.hintOnly = false,
+    this.poiLoading = false,
+  });
+
+  /// Autocomplete 在 options 为空时不渲染下拉层，用占位 token 触发提示面板。
+  static const String hintToken = '__map_search_hint__';
+
+  final List<_MapSearchSuggestion> suggestions;
+  final bool parentFallback;
+  final String query;
+  final bool hintOnly;
+  final bool poiLoading;
+
+  List<String> get itemLabels =>
+      suggestions.map((_MapSearchSuggestion s) => s.label).toList(growable: false);
+
+  static const _MapSearchOptions empty = _MapSearchOptions(
+    suggestions: <_MapSearchSuggestion>[],
+    parentFallback: false,
+    query: '',
+  );
+}
+
+class _SearchSuggestionTile extends StatefulWidget {
+  const _SearchSuggestionTile({
+    required this.name,
+    required this.onTap,
+    this.subtitle,
+    this.onPointerDown,
+  });
+
+  final String name;
+  final VoidCallback onTap;
+  final String? subtitle;
+  final VoidCallback? onPointerDown;
+
+  @override
+  State<_SearchSuggestionTile> createState() => _SearchSuggestionTileState();
+}
+
+class _SearchSuggestionTileState extends State<_SearchSuggestionTile> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (_) => widget.onPointerDown?.call(),
+        child: Material(
+          color: _hovered ? const Color(0xFFF8F9FB) : Colors.transparent,
+          child: InkWell(
+            onTap: widget.onTap,
+            child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            child: Row(
+              children: <Widget>[
+                Container(
+                  width: 28,
+                  height: 28,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: AppTheme.accent.withValues(alpha: 0.14),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.place_rounded,
+                    size: 16,
+                    color: AppTheme.accent,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        widget.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
                           fontSize: 14,
-                          color: Colors.grey.shade500,
-                        ),
-                        prefixIcon: Icon(
-                          Icons.search_rounded,
-                          color: Colors.grey.shade500,
-                        ),
-                        filled: true,
-                        fillColor: Colors.white.withValues(alpha: 0.92),
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide:
-                              const BorderSide(color: Color(0xFFE8EAED)),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide:
-                              const BorderSide(color: Color(0xFFE8EAED)),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: const BorderSide(
-                            color: AppTheme.accent,
-                            width: 1.4,
-                          ),
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.title,
+                          height: 1.2,
                         ),
                       ),
-                    );
-                  },
-                  optionsViewBuilder: (
-                    BuildContext context,
-                    AutocompleteOnSelected<String> onSelected,
-                    Iterable<String> options,
-                  ) {
-                    final List<String> list = options.toList();
-                    if (list.isEmpty) {
-                      return const SizedBox.shrink();
-                    }
-                    return Align(
-                      alignment: Alignment.topLeft,
-                      child: Material(
-                        elevation: 6,
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(14),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(
-                            maxHeight: 240,
-                            minWidth: 280,
-                          ),
-                          child: ListView.separated(
-                            padding: EdgeInsets.zero,
-                            shrinkWrap: true,
-                            itemCount: list.length,
-                            separatorBuilder: (_, __) =>
-                                const Divider(height: 1),
-                            itemBuilder: (BuildContext context, int index) {
-                              final String name = list[index];
-                              return ListTile(
-                                dense: true,
-                                leading: const Icon(
-                                  Icons.location_on_outlined,
-                                  size: 20,
-                                  color: AppTheme.accent,
-                                ),
-                                title: Text(
-                                  name,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                onTap: () => onSelected(name),
-                              );
-                            },
+                      if (widget.subtitle != null) ...<Widget>[
+                        const SizedBox(height: 2),
+                        Text(
+                          widget.subtitle!,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            height: 1.3,
+                            color: Colors.grey.shade600,
                           ),
                         ),
-                      ),
-                    );
-                  },
+                      ],
+                    ],
+                  ),
+                ),
+                Icon(
+                  Icons.north_west_rounded,
+                  size: 14,
+                  color: Colors.grey.shade400,
                 ),
               ],
             ),
           ),
         ),
+      ),
       ),
     );
   }

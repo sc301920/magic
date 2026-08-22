@@ -41,12 +41,21 @@ class AmapWebBridge {
       _pendingZoom = zoom;
       return;
     }
-    await _postMessage(<String, dynamic>{
-      'type': 'setCamera',
-      'lng': center.longitude,
-      'lat': center.latitude,
-      'zoom': zoom,
-    });
+    final double lng = center.longitude;
+    final double lat = center.latitude;
+    try {
+      await _controller!.executeScript(
+        'try{window.__amapBridge&&window.__amapBridge.setCamera('
+        '$lng,$lat,$zoom);}catch(e){}',
+      );
+    } catch (_) {
+      await _postMessage(<String, dynamic>{
+        'type': 'setCamera',
+        'lng': lng,
+        'lat': lat,
+        'zoom': zoom,
+      });
+    }
   }
 
   Future<void> updateScene(Map<String, dynamic> payload) async {
@@ -146,9 +155,13 @@ class AmapWebBridge {
         html += '<div class="meta">' + b.iconClock() +
           '<span>' + b.escapeHtml(item.dateText) + '</span></div>';
       }
-      html += '<div class="meta">' + b.iconPeople() +
-        '<span>' + b.escapeHtml(item.companionsText || '暂无同行人') +
-        '</span></div><button class="btn" type="button" data-action="view">查看游记</button></div>';
+      if (item.hasTravelogue && item.companionsText) {
+        html += '<div class="meta">' + b.iconPeople() +
+          '<span>' + b.escapeHtml(item.companionsText) + '</span></div>';
+      }
+      html += '<button class="btn" type="button" data-action="view">' +
+        b.escapeHtml(item.actionLabel || (item.hasTravelogue ? '查看游记' : '查看详情')) +
+        '</button></div>';
     }
     html += '</div>';
     return html;

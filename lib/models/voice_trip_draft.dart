@@ -15,12 +15,15 @@ class VoiceTripDraft {
     this.isSolo = false,
     this.description,
     this.dateNeedsConfirm = false,
+    this.cityLocationHint,
   });
 
   String transcript;
   String? cityName;
   LatLng? cityCoordinate;
   String? adcodePrefix;
+  /// POI 定位后的区域提示，如「北海 · 地点」。
+  String? cityLocationHint;
   DateTime? startDate;
   DateTime? endDate;
   /// 模糊时间展示，如「2025年夏季」。
@@ -43,6 +46,13 @@ class VoiceTripDraft {
       if (RegExp(r'[春夏秋冬]').hasMatch(label) || label.contains('季')) {
         return true;
       }
+      if (RegExp(r'国庆|春节|过年|五一|劳动|中秋|元旦|清明|端午|周末')
+          .hasMatch(label)) {
+        return true;
+      }
+    }
+    if (dateNeedsConfirm) {
+      return true;
     }
     return startDate == null;
   }
@@ -89,6 +99,8 @@ class VoiceTripDraft {
     bool? isSolo,
     String? description,
     bool? dateNeedsConfirm,
+    String? cityLocationHint,
+    bool clearCityLocationHint = false,
     bool clearStartDate = false,
     bool clearEndDate = false,
     bool clearFuzzyDate = false,
@@ -107,6 +119,9 @@ class VoiceTripDraft {
       isSolo: isSolo ?? this.isSolo,
       description: description ?? this.description,
       dateNeedsConfirm: dateNeedsConfirm ?? this.dateNeedsConfirm,
+      cityLocationHint: clearCityLocationHint
+          ? null
+          : (cityLocationHint ?? this.cityLocationHint),
     );
   }
 

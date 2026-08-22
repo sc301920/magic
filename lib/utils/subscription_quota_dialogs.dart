@@ -38,4 +38,27 @@ abstract final class SubscriptionQuotaDialogs {
     }
     return message.contains('套餐上限') || message.contains('quota');
   }
+
+  /// AI 明信片次数不足。
+  static Future<void> showAiPostcardQuotaExceeded(
+    BuildContext context, {
+    required int remaining,
+  }) async {
+    final bool? upgrade = await AppDialogs.confirm(
+      context,
+      title: '明信片次数不足',
+      message: remaining <= 0
+          ? '当前套餐的 AI 明信片次数已用完。可升级会员，或购买加购包（10 张）。'
+          : '剩余 $remaining 张可用。升级会员可获得更高月额度。',
+      cancelLabel: '知道了',
+      confirmLabel: '去升级',
+    );
+    if (upgrade == true && context.mounted) {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => const SubscriptionPlansPage(),
+        ),
+      );
+    }
+  }
 }

@@ -4,6 +4,95 @@ import '../models/voice_trip_draft.dart';
 class VoiceTripParser {
   const VoiceTripParser();
 
+  /// 是否为可信的地名（过滤节假日、时间词等误识别）。
+  static bool isPlausiblePlaceName(String? name) {
+    final String trimmed = name?.trim() ?? '';
+    if (trimmed.length < 2) {
+      return false;
+    }
+    if (RegExp(r'^\d+年?$').hasMatch(trimmed)) {
+      return false;
+    }
+    if (RegExp(r'^年').hasMatch(trimmed)) {
+      return false;
+    }
+    if (RegExp(
+      r'(国庆|春节|过年|五一|劳动|中秋|元旦|清明|端午|周末|去年|今年|前年|春天|夏天|秋天|冬天|季节)$',
+    ).hasMatch(trimmed)) {
+      return false;
+    }
+    const Set<String> noise = <String>{
+      '朋友',
+      '家人',
+      '我们',
+      '他们',
+      '一起',
+      '玩了',
+      '玩了天',
+      '岛玩了天',
+      '天',
+      '三天',
+      '两天',
+    };
+    if (noise.contains(trimmed)) {
+      return false;
+    }
+    if (RegExp(r'^[去到在和跟与]$').hasMatch(trimmed)) {
+      return false;
+    }
+    return true;
+  }
+
+  /// 从原文提取用户提到的目的地；仅作 AI 未识别时的兜底。
+  static String? extractMentionedPlace(String raw) {
+    final String text = raw.trim().replaceAll(RegExp(r'\s+'), '');
+    if (text.isEmpty) {
+      return null;
+    }
+
+    // 优先匹配「去了/到了 XX」，避免单字「去/在/到」误匹配时间词。
+    final RegExp tripRe = RegExp(
+      r'(?:去了|到了)'
+      r'([\u4e00-\u9fa5]{2,10}?(?:'
+      r'岛|群岛|景区|风景区|古镇|公园|博物馆|湾|滩|山|湖|寺|塔|城|镇|乡|村)?)'
+      r'(?:玩|旅|游|玩了|，|,|。|！|!|和|跟|与|待|住|一|共|$)',
+    );
+    final Match? trip = tripRe.firstMatch(text);
+    if (trip != null) {
+      final String place = _cleanExtractedPlace(trip.group(1)!);
+      if (isPlausiblePlaceName(place)) {
+        return place;
+      }
+    }
+
+    final RegExp looseRe = RegExp(
+      r'(?:去|到|在)'
+      r'([\u4e00-\u9fa5]{2,10}?(?:'
+      r'岛|群岛|景区|风景区|古镇|公园|博物馆|湾|滩|山|湖|寺|塔|城|镇|乡|村)?)'
+      r'(?:玩|旅|游|玩了|，|,|。|！|!|和|跟|与|待|住|一|共|$)',
+    );
+    final Match? loose = looseRe.firstMatch(text);
+    if (loose != null) {
+      final String place = _cleanExtractedPlace(loose.group(1)!);
+      if (isPlausiblePlaceName(place)) {
+        return place;
+      }
+    }
+
+    final String? heuristic = const VoiceTripParser()._extractCityHeuristic(text);
+    if (isPlausiblePlaceName(heuristic)) {
+      return heuristic;
+    }
+    return null;
+  }
+
+  static String _cleanExtractedPlace(String raw) {
+    return raw
+        .replaceAll(RegExp(r'(玩了.*|一共.*|待了.*|住了.*)$'), '')
+        .replaceAll(RegExp(r'^(去年|今年|前年|我和|跟朋友|和朋友)'), '')
+        .trim();
+  }
+
   VoiceTripDraft parse(
     String raw, {
     required List<String> cityCandidates,
@@ -14,7 +103,8 @@ class VoiceTripParser {
       return draft;
     }
 
-    final String? city = _extractCity(text, cityCandidates);
+    final String? city = _extractCity(text, cityCandidates) ??
+        extractMentionedPlace(text);
     if (city != null) {
       draft.cityName = city;
     }
@@ -96,7 +186,7 @@ class VoiceTripParser {
     }
     String name = m.group(1)!;
     name = name.replaceAll(RegExp(r'(玩了.*|一共.*|待了.*)$'), '');
-    if (name.length < 2) {
+    if (!isPlausiblePlaceName(name)) {
       return null;
     }
     return name;
@@ -212,7 +302,10 @@ class VoiceTripParser {
 
   _Holiday? _matchHoliday(String text, DateTime now) {
     int year = now.year;
-    if (text.contains('去年')) {
+    final Match? explicitYear = RegExp(r'(\d{4})\s*年').firstMatch(text);
+    if (explicitYear != null) {
+      year = int.parse(explicitYear.group(1)!);
+    } else if (text.contains('去年')) {
       year = now.year - 1;
     } else if (text.contains('前年')) {
       year = now.year - 2;

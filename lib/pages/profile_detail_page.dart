@@ -185,13 +185,8 @@ class _ProfileDetailPageState extends State<ProfileDetailPage> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: <Widget>[
-          Container(
+          _ProfileSectionCard(
             padding: const EdgeInsets.symmetric(vertical: 24),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppTheme.border),
-            ),
             child: Column(
               children: <Widget>[
                 InkWell(
@@ -248,7 +243,7 @@ class _ProfileDetailPageState extends State<ProfileDetailPage> {
             ),
           ),
           const SizedBox(height: 16),
-          _SectionCard(
+          _ProfileSectionCard(
             title: '昵称',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -284,7 +279,7 @@ class _ProfileDetailPageState extends State<ProfileDetailPage> {
             ),
           ),
           const SizedBox(height: 16),
-          _SectionCard(
+          _ProfileSectionCard(
             title: user.hasPassword ? '登录密码' : '设置密码（可选）',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -385,35 +380,60 @@ class _ProfileDetailPageState extends State<ProfileDetailPage> {
   }
 }
 
-class _SectionCard extends StatelessWidget {
-  const _SectionCard({required this.title, required this.child});
+class _ProfileSectionCard extends StatefulWidget {
+  const _ProfileSectionCard({
+    this.title,
+    required this.child,
+    this.padding = const EdgeInsets.all(16),
+  });
 
-  final String title;
+  final String? title;
   final Widget child;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  State<_ProfileSectionCard> createState() => _ProfileSectionCardState();
+}
+
+class _ProfileSectionCardState extends State<_ProfileSectionCard> {
+  bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE8EAED)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: Color(0xFF1A1C1E),
-            ),
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOutCubic,
+        padding: widget.padding,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: _hovered
+                ? const Color(0xFFDCE1E6)
+                : AppTheme.border,
           ),
-          const SizedBox(height: 14),
-          child,
-        ],
+          boxShadow: _hovered ? AppTheme.cardShadowHover : AppTheme.cardShadow,
+        ),
+        child: widget.title == null
+            ? widget.child
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    widget.title!,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF1A1C1E),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  widget.child,
+                ],
+              ),
       ),
     );
   }

@@ -38,6 +38,10 @@ public class SubscriptionPlanEntity {
     @Column(name = "poster_templates", nullable = false)
     private int posterTemplates;
 
+    /** Free=1(终身) Pro=20/月 Max=100/月；应用层解释 period。 */
+    @Column(name = "ai_postcard_monthly_limit", nullable = false)
+    private int aiPostcardMonthlyLimit = 0;
+
     @Column(name = "ai_travel_summary", nullable = false)
     private boolean aiTravelSummary;
 
@@ -76,6 +80,10 @@ public class SubscriptionPlanEntity {
     public void setCloudBackup(boolean cloudBackup) { this.cloudBackup = cloudBackup; }
     public int getPosterTemplates() { return posterTemplates; }
     public void setPosterTemplates(int posterTemplates) { this.posterTemplates = posterTemplates; }
+    public int getAiPostcardMonthlyLimit() { return aiPostcardMonthlyLimit; }
+    public void setAiPostcardMonthlyLimit(int aiPostcardMonthlyLimit) {
+        this.aiPostcardMonthlyLimit = aiPostcardMonthlyLimit;
+    }
     public boolean isAiTravelSummary() { return aiTravelSummary; }
     public void setAiTravelSummary(boolean aiTravelSummary) { this.aiTravelSummary = aiTravelSummary; }
     public Integer getCollaborationMapMembers() { return collaborationMapMembers; }
@@ -104,6 +112,30 @@ public class SubscriptionPlanEntity {
             boolean supportsTrial,
             int trialDays,
             Integer collaborationMapMembers) {
+        return create(
+                tier, name, tagline,
+                yearlyPriceCents, monthlyPriceCents, originalYearlyPriceCents,
+                maxAlbums, maxPhotosPerLocation, cloudBackup, posterTemplates,
+                defaultPostcardLimit(tier),
+                aiTravelSummary, supportsTrial, trialDays, collaborationMapMembers);
+    }
+
+    public static SubscriptionPlanEntity create(
+            String tier,
+            String name,
+            String tagline,
+            int yearlyPriceCents,
+            int monthlyPriceCents,
+            Integer originalYearlyPriceCents,
+            Integer maxAlbums,
+            Integer maxPhotosPerLocation,
+            boolean cloudBackup,
+            int posterTemplates,
+            int aiPostcardMonthlyLimit,
+            boolean aiTravelSummary,
+            boolean supportsTrial,
+            int trialDays,
+            Integer collaborationMapMembers) {
         SubscriptionPlanEntity p = new SubscriptionPlanEntity();
         p.tier = tier;
         p.name = name;
@@ -115,11 +147,20 @@ public class SubscriptionPlanEntity {
         p.maxPhotosPerLocation = maxPhotosPerLocation;
         p.cloudBackup = cloudBackup;
         p.posterTemplates = posterTemplates;
+        p.aiPostcardMonthlyLimit = aiPostcardMonthlyLimit;
         p.aiTravelSummary = aiTravelSummary;
         p.supportsTrial = supportsTrial;
         p.trialDays = trialDays;
         p.collaborationMapMembers = collaborationMapMembers;
         p.isActive = true;
         return p;
+    }
+
+    private static int defaultPostcardLimit(String tier) {
+        return switch (tier) {
+            case "pro" -> 20;
+            case "max", "explorer" -> 100;
+            default -> 1;
+        };
     }
 }

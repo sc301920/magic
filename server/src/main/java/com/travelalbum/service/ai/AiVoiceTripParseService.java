@@ -12,6 +12,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -63,7 +64,7 @@ public class AiVoiceTripParseService {
                 只输出严格 JSON，不要 Markdown，不要解释。
                 JSON 字段：
                 {
-                  "cityName": "城市或县名，尽量用地名简称如杭州、婺源；没有则为 null",
+                  "cityName": "城市、县名或具体地点（如杭州、涠洲岛）；没有则为 null",
                   "startDate": "YYYY-MM-DD 或 null",
                   "endDate": "YYYY-MM-DD 或 null",
                   "fuzzyDateLabel": "模糊时间如 2025年夏天/去年国庆，精确日期时可为 null",
@@ -74,11 +75,13 @@ public class AiVoiceTripParseService {
                   "dateNeedsConfirm": true/false
                 }
                 规则：
-                1. 今天是 %s，相对时间（去年/今年/上周末/国庆）请换算成具体日期；无法准确到「日」时（如仅说今年3月、夏天），startDate/endDate 填 null，fuzzyDateLabel 填「2026年3月」这类年月或季节文案，并 dateNeedsConfirm=true。
-                2. 若有候选城市列表，cityName 必须优先匹配列表中的名称（可去市/县后缀）。
-                3. companions 不要把城市名、时间词当成同行人；独自出行时 isSolo=true 且 companions=[]。
-                4. description 提取「最喜欢…」「感觉…」等感受，不要重复整段原文。
-                5. 只有用户明确说到具体日（如 3月5日、五一当天）时，才填写 startDate/endDate。
+                1. 今天是 %s，相对时间（去年/今年/上周末/国庆）请换算成具体日期；无法准确到「日」时（如仅说今年3月、夏天、2025年国庆），startDate/endDate 填 null，fuzzyDateLabel 填「2026年3月」「2025年国庆」这类文案，并 dateNeedsConfirm=true。
+                2. cityName 必须是地点，绝不能填节假日或时间片段（如「国庆」「年国庆」「2025年」）；候选城市列表仅供参考。
+                3. 若用户说的是具体景点/岛屿/景区（如涠洲岛、鼓浪屿、平潭），cityName 保留用户原话中的地名，不要强行改成列表里的上级地级市。
+                4. 若候选列表中有与原文完全匹配的地名，优先使用列表中的规范名称。
+                5. companions 不要把城市名、时间词当成同行人；独自出行时 isSolo=true 且 companions=[]。
+                6. description 提取「最喜欢…」「感觉…」等感受，不要重复整段原文，不要输出残句。
+                7. 只有用户明确说到具体日（如 3月5日、五一当天）时，才填写 startDate/endDate。
                 """.formatted(today);
 
         StringBuilder user = new StringBuilder();
@@ -90,15 +93,21 @@ public class AiVoiceTripParseService {
         }
 
         String raw = deepSeekClient.chatJson(system, user.toString(), 0.2, 800);
-        return parseResponse(raw, candidates);
+        return parseResponse(raw, candidates, transcript);
     }
 
-    private VoiceTripParseResponse parseResponse(String raw, List<String> candidates) {
+    private VoiceTripParseResponse parseResponse(
+            String raw,
+            List<String> candidates,
+            String transcript) {
         String json = extractJson(raw);
         try {
             JsonNode root = objectMapper.readTree(json);
             String cityName = textOrNull(root, "cityName");
-            cityName = matchCandidate(cityName, candidates);
+            cityName = matchCandidate(cityName, candidates, transcript);
+            if (!isPlausiblePlaceName(cityName)) {
+                cityName = null;
+            }
 
             String startDate = normalizeDate(textOrNull(root, "startDate"));
             String endDate = normalizeDate(textOrNull(root, "endDate"));
@@ -151,7 +160,10 @@ public class AiVoiceTripParseService {
         }
     }
 
-    private static String matchCandidate(String cityName, List<String> candidates) {
+    private static String matchCandidate(
+            String cityName,
+            List<String> candidates,
+            String transcript) {
         if (cityName == null || cityName.isBlank()) {
             return null;
         }
@@ -159,6 +171,9 @@ public class AiVoiceTripParseService {
         if (candidates.isEmpty()) {
             return key;
         }
+        String normalizedTranscript = transcript == null
+                ? ""
+                : transcript.replaceAll("\\s+", "");
         for (String c : candidates) {
             if (c.equals(key)) {
                 return c;
@@ -167,11 +182,40 @@ public class AiVoiceTripParseService {
         String shortKey = key.replaceAll("(特别行政区|自治区|市|县|州|盟)$", "");
         for (String c : candidates) {
             String shortC = c.replaceAll("(特别行政区|自治区|市|县|州|盟)$", "");
-            if (c.contains(key) || key.contains(c) || shortC.equals(shortKey)) {
+            if (shortC.equals(shortKey)) {
+                return c;
+            }
+        }
+        // 仅当原文也提到候选城市时，才做模糊映射，避免把「涠洲岛」改成「北海」等上级市。
+        for (String c : candidates) {
+            String shortC = c.replaceAll("(特别行政区|自治区|市|县|州|盟)$", "");
+            boolean mentioned = normalizedTranscript.contains(c)
+                    || (!shortC.isEmpty() && normalizedTranscript.contains(shortC));
+            if (!mentioned) {
+                continue;
+            }
+            if (c.contains(key) || key.contains(c)) {
                 return c;
             }
         }
         return key;
+    }
+
+    private static boolean isPlausiblePlaceName(String cityName) {
+        if (cityName == null || cityName.isBlank()) {
+            return false;
+        }
+        String n = cityName.trim();
+        if (n.length() < 2) {
+            return false;
+        }
+        if (n.matches("^\\d+年?$") || n.startsWith("年")) {
+            return false;
+        }
+        if (n.matches(".*(国庆|春节|过年|五一|劳动|中秋|元旦|清明|端午|周末|去年|今年|前年|春天|夏天|秋天|冬天|季节)$")) {
+            return false;
+        }
+        return !Set.of("朋友", "家人", "我们", "他们", "一起", "玩了", "天").contains(n);
     }
 
     private static String normalizeDate(String raw) {

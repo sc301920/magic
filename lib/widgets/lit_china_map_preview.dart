@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -159,12 +160,23 @@ class _LitChinaPreviewPainter extends CustomPainter {
       size.height - pad * 2,
     );
 
+    final double lngSpan = _maxLng - _minLng;
+    final double latSpan = _maxLat - _minLat;
+    final double midLat = (_minLat + _maxLat) / 2;
+    // 经度在较高纬度会收缩，不校正会把中国地图横向拉扁。
+    final double cosRef = math.cos(midLat * math.pi / 180);
+    final double geoW = lngSpan * cosRef;
+    final double geoH = latSpan;
+    final double scale = math.min(plot.width / geoW, plot.height / geoH);
+    final double drawW = geoW * scale;
+    final double drawH = geoH * scale;
+    final double offsetX = plot.left + (plot.width - drawW) / 2;
+    final double offsetY = plot.top + (plot.height - drawH) / 2;
+
     Offset project(LatLng p) {
-      final double nx = ((p.longitude - _minLng) / (_maxLng - _minLng))
-          .clamp(0.0, 1.0);
-      final double ny = (1 - (p.latitude - _minLat) / (_maxLat - _minLat))
-          .clamp(0.0, 1.0);
-      return Offset(plot.left + nx * plot.width, plot.top + ny * plot.height);
+      final double x = offsetX + (p.longitude - _minLng) * cosRef * scale;
+      final double y = offsetY + (_maxLat - p.latitude) * scale;
+      return Offset(x, y);
     }
 
     void drawRegion(

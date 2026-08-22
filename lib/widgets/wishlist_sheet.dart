@@ -2,9 +2,12 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../data/city_icon_assets.dart';
+import '../data/city_name_utils.dart';
 import '../models/travel_city.dart';
+import '../services/amap_city_guide_service.dart';
 import '../services/location_service.dart';
 import '../widgets/app_dialogs.dart';
 import '../widgets/city_name_autocomplete_field.dart';
@@ -152,7 +155,7 @@ class _WishlistSheetState extends State<WishlistSheet> {
               cityNames: widget.cityNameOptions,
               validator: (String? value) {
                 if (value == null || value.trim().isEmpty) {
-                  return '请输入或选择城市或县名';
+                  return '请输入或选择城市、县或具体地点';
                 }
                 return null;
               },
@@ -938,7 +941,7 @@ class _WishlistSwipeCard extends StatelessWidget {
               Expanded(
                 flex: 7,
                 child: _WishlistCityThumb(
-                  cityName: city.name,
+                  city: city,
                   color: thumbColor,
                 ),
               ),
@@ -1040,21 +1043,99 @@ class _WishlistSwipeCard extends StatelessWidget {
   }
 }
 
-class _WishlistCityThumb extends StatelessWidget {
+class _WishlistCityThumb extends StatefulWidget {
   const _WishlistCityThumb({
-    required this.cityName,
+    required this.city,
     required this.color,
   });
 
-  final String cityName;
+  final TravelCity city;
   final Color color;
 
   @override
+  State<_WishlistCityThumb> createState() => _WishlistCityThumbState();
+}
+
+class _WishlistCityThumbState extends State<_WishlistCityThumb> {
+  String? _networkUrl;
+  bool _loadingNetwork = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _maybeLoadNetworkCover();
+  }
+
+  @override
+  void didUpdateWidget(covariant _WishlistCityThumb oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.city.name != widget.city.name ||
+        oldWidget.city.coordinate.latitude !=
+            widget.city.coordinate.latitude ||
+        oldWidget.city.coordinate.longitude !=
+            widget.city.coordinate.longitude) {
+      _networkUrl = null;
+      _maybeLoadNetworkCover();
+    }
+  }
+
+  Future<void> _maybeLoadNetworkCover() async {
+    final String? assetPath = cityIconAssetPathForName(widget.city.name);
+    if (assetPath != null || _loadingNetwork) {
+      return;
+    }
+    _loadingNetwork = true;
+    final String? url = await _fetchCoverUrl();
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _networkUrl = url;
+      _loadingNetwork = false;
+    });
+  }
+
+  Future<String?> _fetchCoverUrl() async {
+    final String name = widget.city.name;
+    final LatLng location = widget.city.coordinate;
+    if (!isStandardAdminPlaceName(name)) {
+      final CityGuide guide = await AmapCityGuideService.fetchPlaceGuide(
+        placeName: name,
+        location: location,
+      );
+      for (final CityAttraction attraction in guide.attractions) {
+        final String? url = attraction.photoUrl;
+        if (url != null && url.isNotEmpty) {
+          return url;
+        }
+      }
+    }
+    return AmapCityGuideService.fetchCityCoverUrl(
+      cityName: name,
+      location: location,
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final String? assetPath = cityIconAssetPathForName(cityName);
+    final String? assetPath = cityIconAssetPathForName(widget.city.name);
     if (assetPath != null) {
       return Image.asset(
         assetPath,
+        fit: BoxFit.cover,
+        width: double.infinity,
+        height: double.infinity,
+        errorBuilder: (_, __, ___) => _networkOrPlaceholder(),
+      );
+    }
+    return _networkOrPlaceholder();
+  }
+
+  Widget _networkOrPlaceholder() {
+    final String? url = _networkUrl;
+    if (url != null && url.isNotEmpty) {
+      return Image.network(
+        url,
         fit: BoxFit.cover,
         width: double.infinity,
         height: double.infinity,
@@ -1066,7 +1147,7 @@ class _WishlistCityThumb extends StatelessWidget {
 
   Widget _placeholder() {
     return ColoredBox(
-      color: color,
+      color: widget.color,
       child: const Center(
         child: Icon(
           Icons.landscape_rounded,

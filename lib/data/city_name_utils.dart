@@ -1,3 +1,6 @@
+import 'package:latlong2/latlong.dart';
+
+import '../models/travel_city.dart';
 import 'city_display_aliases.dart';
 
 const Set<String> _directControlledCityNames = <String>{
@@ -9,13 +12,16 @@ const Set<String> _directControlledCityNames = <String>{
   '澳门',
 };
 
-/// 判断是否为县级行政区名（县 / 旗 / 自治县 / 林区；不含普通「区」）。
+/// 判断是否为县级行政区名（县 / 旗 / 自治县 / 林区 / 综合实验区等）。
 bool isCountyLevelAdminName(String name) {
   final String trimmed = name.trim();
   if (trimmed.isEmpty) {
     return false;
   }
-  return RegExp(r'(自治县|林区|县|旗)$').hasMatch(trimmed);
+  if (RegExp(r'(自治县|林区|县|旗)$').hasMatch(trimmed)) {
+    return true;
+  }
+  return trimmed.endsWith('综合实验区');
 }
 
 /// 判断是否为地级市热点名（过滤 POI、县、区等）。
@@ -46,6 +52,39 @@ bool isCityLevelAdminName(String name) {
     return true;
   }
   return false;
+}
+
+bool isLatLngInChina(LatLng point) {
+  return point.latitude >= 3.5 &&
+      point.latitude <= 54.0 &&
+      point.longitude >= 73.0 &&
+      point.longitude <= 135.5;
+}
+
+/// 标准行政区划名（省/市/县/区等）。
+bool isStandardAdminPlaceName(String name) {
+  final String trimmed = name.trim();
+  if (trimmed.isEmpty) {
+    return false;
+  }
+  if (RegExp(r'(省|自治区|特别行政区)$').hasMatch(trimmed)) {
+    return true;
+  }
+  if (RegExp(r'(自治县|林区|县|区|旗)$').hasMatch(trimmed)) {
+    return true;
+  }
+  if (RegExp(r'(市|地区|盟|自治州)$').hasMatch(trimmed)) {
+    return true;
+  }
+  return false;
+}
+
+/// 是否为「具体地点」记录（非标准地级市/县级行政区）。
+bool isPlacePoiRecord(TravelCity city) {
+  if (city.isPersisted) {
+    return false;
+  }
+  return !isStandardAdminPlaceName(city.name);
 }
 
 /// 将 GeoJSON / 用户输入的地名规范为展示用短名（与热门池、图标映射一致）。

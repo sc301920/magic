@@ -33,6 +33,7 @@ class TravelCity {
   bool get isPersisted => id != null && id!.isNotEmpty;
   bool get isVisited => status == 'visited';
   bool get isWishlist => status == 'wishlist';
+  bool get hasTravelogue => isPersisted && isVisited;
 
   static final List<TravelCity> demoVisited = <TravelCity>[
     TravelCity(

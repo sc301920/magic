@@ -14,7 +14,8 @@ public final class SubscriptionDtos {
             boolean cloudBackup,
             int posterTemplates,
             boolean aiTravelSummary,
-            Integer collaborationMapMembers
+            Integer collaborationMapMembers,
+            int aiPostcardMonthlyLimit
     ) {}
 
     public record SubscriptionPlanResponse(

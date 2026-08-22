@@ -84,13 +84,14 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
     super.initState();
     _scrollController.addListener(_onScroll);
     _auth.addListener(_onAuthChanged);
+    _locations.addListener(_onLocationsChanged);
     // 先用首页已缓存的足迹填一屏，避免进入时空白→转圈→内容的闪烁
-    _seedFromLocalCache();
+    _applyLocalCache();
     _reload(reset: true);
   }
 
-  /// 首屏同步填充：登录用 LocationService 缓存，游客用演示数据。
-  void _seedFromLocalCache() {
+  /// 同步填充：登录用 LocationService 缓存，游客用演示数据。
+  void _applyLocalCache({bool notify = false}) {
     final List<TravelCity> all = _sortedCities(
       _isGuestPreview ? TravelCity.demoVisited : _locations.displayVisited,
     );
@@ -98,13 +99,22 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
       return;
     }
     final List<TravelCity> filtered = _filterCities(all);
-    _overview = VisitedOverview.fromCities(all);
+    final VisitedOverview overview = VisitedOverview.fromCities(all);
     final int end = math.min(_pageSize, filtered.length);
-    _items
-      ..clear()
-      ..addAll(filtered.take(end));
-    _hasMore = end < filtered.length;
-    _page = 0;
+    void apply() {
+      _overview = overview;
+      _items
+        ..clear()
+        ..addAll(filtered.take(end));
+      _hasMore = end < filtered.length;
+      _page = 0;
+    }
+
+    if (notify) {
+      setState(apply);
+    } else {
+      apply();
+    }
   }
 
   @override
@@ -113,6 +123,7 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
     _searchController.dispose();
     _searchFocus.dispose();
     _auth.removeListener(_onAuthChanged);
+    _locations.removeListener(_onLocationsChanged);
     super.dispose();
   }
 
@@ -120,6 +131,51 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
     if (mounted) {
       _reload(reset: true);
     }
+  }
+
+  void _onLocationsChanged() {
+    if (!mounted || _isGuestPreview) {
+      return;
+    }
+    _applyLocalCache(notify: true);
+  }
+
+  /// 分页接口可能略滞后于本地 create/update，首页需合并本地缓存避免闪没。
+  List<TravelCity> _mergePageWithLocal(List<TravelCity> apiItems, {required int page}) {
+    if (_isGuestPreview || page != 0) {
+      return apiItems;
+    }
+    final Set<String?> seen =
+        apiItems.map((TravelCity city) => city.id).toSet();
+    final List<TravelCity> extras = <TravelCity>[];
+    for (final TravelCity city in _locations.displayVisited) {
+      final String? id = city.id;
+      if (id == null || seen.contains(id)) {
+        continue;
+      }
+      if (!_filterCities(<TravelCity>[city]).isEmpty) {
+        extras.add(city);
+        seen.add(id);
+      }
+    }
+    if (extras.isEmpty) {
+      return apiItems;
+    }
+    return _sortedCities(<TravelCity>[...apiItems, ...extras]);
+  }
+
+  /// 点亮后 overview 接口可能尚未统计到新城市，优先展示较新的本地汇总。
+  VisitedOverview _preferNewerOverview(VisitedOverview api) {
+    if (_isGuestPreview) {
+      return api;
+    }
+    final VisitedOverview local = VisitedOverview.fromCities(
+      _sortedCities(_locations.displayVisited),
+    );
+    if (local.cityCount > api.cityCount) {
+      return local;
+    }
+    return api;
   }
 
   void _onScroll() {
@@ -214,10 +270,11 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
         return;
       }
 
-      final VisitedOverview overview =
+      final VisitedOverview apiOverview =
           (!refreshOverview && _overview != null)
               ? _overview!
               : await _locations.fetchVisitedOverview();
+      final VisitedOverview overview = _preferNewerOverview(apiOverview);
       final PagedLocations page = await _locations.fetchVisitedPage(
         page: 0,
         size: _pageSize,
@@ -227,12 +284,15 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
       if (!mounted) {
         return;
       }
+      final List<TravelCity> merged =
+          _mergePageWithLocal(page.items, page: 0);
+      final List<TravelCity> display = merged.take(_pageSize).toList();
       setState(() {
         _overview = overview;
         _items
           ..clear()
-          ..addAll(page.items);
-        _hasMore = page.hasMore;
+          ..addAll(display);
+        _hasMore = page.hasMore || merged.length > _pageSize;
         _page = 0;
         _loading = false;
       });

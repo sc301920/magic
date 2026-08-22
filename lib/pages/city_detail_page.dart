@@ -626,6 +626,10 @@ class _CityDetailPageState extends State<CityDetailPage> {
   }
 
   void _onGeneratePoster() {
+    if (_city.photoItems.isEmpty) {
+      AppDialogs.tip(context, '有图片的分享更有记忆点');
+      return;
+    }
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (BuildContext _) => TravelPosterPage(
@@ -1265,6 +1269,8 @@ class _CityDetailPageState extends State<CityDetailPage> {
     final double heroHeight =
         (MediaQuery.sizeOf(context).width * 0.72).clamp(240.0, 340.0);
 
+    final bool canSharePoster = _city.photoItems.isNotEmpty;
+
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (bool didPop, Object? result) {
@@ -1315,20 +1321,24 @@ class _CityDetailPageState extends State<CityDetailPage> {
               right: 20,
               bottom: padding.bottom + 20,
               child: Material(
-                color: const Color(0xFF111111),
+                color: canSharePoster
+                    ? const Color(0xFF111111)
+                    : const Color(0xFFE8ECF0),
                 shape: const CircleBorder(),
-                elevation: 6,
+                elevation: canSharePoster ? 6 : 0,
                 shadowColor: Colors.black.withValues(alpha: 0.28),
                 child: InkWell(
                   customBorder: const CircleBorder(),
                   onTap: _onGeneratePoster,
-                  child: const SizedBox(
+                  child: SizedBox(
                     width: 56,
                     height: 56,
                     child: Icon(
                       Icons.ios_share_outlined,
                       size: 24,
-                      color: Colors.white,
+                      color: canSharePoster
+                          ? Colors.white
+                          : const Color(0xFFB0B8C0),
                     ),
                   ),
                 ),

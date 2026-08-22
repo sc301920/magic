@@ -5,8 +5,10 @@ import 'package:latlong2/latlong.dart';
 
 import '../config/api_config.dart';
 import '../data/city_name_utils.dart';
+import '../models/subscription_plan.dart';
 import '../models/travel_city.dart';
 import 'app_dialogs.dart';
+import 'membership_badge.dart';
 import 'profile_avatar.dart';
 
 /// 杂志风旅行分享海报（按照片数切换布局，默认推荐 5 张：主图 + 四宫格）。
@@ -24,6 +26,7 @@ class MagazineTravelPoster extends StatelessWidget {
     this.displayName = '旅人',
     this.avatarUrl,
     this.avatarBytes,
+    this.membershipTier = SubscriptionTier.free,
     this.achievementTitle = '准备出发',
     this.achievementEyebrow = 'Lv.0',
     this.coverPhotoId,
@@ -40,6 +43,7 @@ class MagazineTravelPoster extends StatelessWidget {
   final String displayName;
   final String? avatarUrl;
   final Uint8List? avatarBytes;
+  final SubscriptionTier membershipTier;
   final String achievementTitle;
   final String achievementEyebrow;
   /// 杂志风主图；为空则用行程第一张。
@@ -214,6 +218,7 @@ class MagazineTravelPoster extends StatelessWidget {
                       displayName: displayName,
                       avatarUrl: avatarUrl,
                       avatarBytes: avatarBytes,
+                      membershipTier: membershipTier,
                       achievementTitle: achievementTitle,
                       achievementEyebrow: achievementEyebrow,
                     ),
@@ -332,11 +337,13 @@ class _AuthorBlock extends StatelessWidget {
     required this.achievementEyebrow,
     this.avatarUrl,
     this.avatarBytes,
+    this.membershipTier = SubscriptionTier.free,
   });
 
   final String displayName;
   final String? avatarUrl;
   final Uint8List? avatarBytes;
+  final SubscriptionTier membershipTier;
   final String achievementTitle;
   final String achievementEyebrow;
 
@@ -347,11 +354,26 @@ class _AuthorBlock extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          ProfileAvatar(
-            avatarUrl: avatarUrl,
-            displayName: displayName,
-            radius: 28,
-            imageBytes: avatarBytes,
+          Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.center,
+            children: <Widget>[
+              ProfileAvatar(
+                avatarUrl: avatarUrl,
+                displayName: displayName,
+                radius: 28,
+                imageBytes: avatarBytes,
+              ),
+              if (MembershipBadge.shouldShow(membershipTier))
+                Positioned(
+                  bottom: -2,
+                  right: -6,
+                  child: MembershipBadge(
+                    tier: membershipTier,
+                    size: MembershipBadgeSize.small,
+                  ),
+                ),
+            ],
           ),
           const SizedBox(height: 8),
           Text(

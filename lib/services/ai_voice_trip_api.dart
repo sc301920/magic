@@ -59,7 +59,7 @@ class AiVoiceTripApi {
   VoiceTripDraft _fromAiResponse(String transcript, Map<String, dynamic> res) {
     final VoiceTripDraft draft = VoiceTripDraft(transcript: transcript);
     final String? city = _str(res['cityName']);
-    if (city != null) {
+    if (city != null && VoiceTripParser.isPlausiblePlaceName(city)) {
       draft.cityName = city;
     }
     draft.startDate = _date(res['startDate']);

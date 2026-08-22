@@ -150,3 +150,22 @@ apps/api/
 - 阿里云短信 + 人机验证生产对接
 - Google ID Token 正式校验
 - 微信/Apple 支付回调与 `subscription_payments` 对账
+
+## AI 明信片海报
+
+基于 [photo-abstract-editorial](https://github.com/ZzzLc0405/photo-abstract-editorial) 构图规范。
+
+| 接口 | 说明 |
+|------|------|
+| `GET /v1/poster/quota` | 套餐剩余 + 加购余额 |
+| `POST /v1/poster/uploads` | 源图上传（本地联调） |
+| `POST /v1/poster/jobs` | 创建任务并扣次 |
+| `GET /v1/poster/jobs/{id}` | 轮询状态 |
+| `GET /v1/poster/jobs/{id}/result` | 下载成品 |
+| `POST /v1/poster/credits/purchase` | 演示加购（10 张/包） |
+
+本地默认 `app.poster.embedded-worker=true`（Java 合成占位）。  
+正式链路关闭嵌入式 worker，启动 `workers/poster-editorial`（Seedream 5.0 Lite + Sharp）。
+
+
+配额：Free 1 张（终身） / Pro 20/月 / Max 100/月 / 加购 10 张/包。
