@@ -22,7 +22,7 @@ export function Hero() {
             </div>
           </div>
           <div className="hero-visual">
-            <img className="hero-skyline" src="/hero-skyline-v2.png" alt="中国城市天际线" />
+            <img className="hero-skyline" src="/hero-skyline.png" alt="中国城市天际线" />
           </div>
         </div>
       </div>
