@@ -4,7 +4,14 @@ export function Memories() {
       <div className="container">
         <header className="section-head">
           <h2>纯粹的记忆</h2>
-          <p>城市详情里收藏精彩瞬间与旅行随感，把零散照片整理成可回望的叙事。</p>
+          <p>
+            城市详情支持照片上传与云端记忆存储，把精彩瞬间和旅行随感一起收进足迹，随时回看、随时续写。
+          </p>
+          <ul className="memory-points">
+            <li>一键上传旅途照片，自动整理进对应城市</li>
+            <li>随感与影像一起保存，形成可回望的叙事</li>
+            <li>登录后云端同步，换设备也不丢回忆</li>
+          </ul>
         </header>
         <div className="memory-grid">
           <figure

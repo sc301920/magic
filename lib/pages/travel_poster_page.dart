@@ -13,6 +13,7 @@ import '../map/china_geo.dart';
 import '../models/city_achievement.dart';
 import '../models/subscription_plan.dart';
 import '../models/travel_city.dart';
+import '../services/achievement_service.dart';
 import '../services/auth_service.dart';
 import '../services/location_service.dart';
 import '../services/subscription_service.dart';

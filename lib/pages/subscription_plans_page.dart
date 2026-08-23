@@ -134,7 +134,7 @@ class _SubscriptionPlansPageState extends State<SubscriptionPlansPage> {
             ),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
                 children: <Widget>[
                   const Text(
                     '选择适合你的旅行记录方式',
@@ -161,7 +161,7 @@ class _SubscriptionPlansPageState extends State<SubscriptionPlansPage> {
                       _service.setPreferredCycle(c);
                     },
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 16),
                   _PlanCard(
                     plan: SubscriptionPlan.free,
                     cycle: _cycle,
@@ -169,7 +169,7 @@ class _SubscriptionPlansPageState extends State<SubscriptionPlansPage> {
                     isSelected: _selectedTier == SubscriptionTier.free,
                     onTap: () => _selectTier(SubscriptionTier.free),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
                   _PlanCard(
                     plan: SubscriptionPlan.pro,
                     cycle: _cycle,
@@ -177,7 +177,7 @@ class _SubscriptionPlansPageState extends State<SubscriptionPlansPage> {
                     isSelected: _selectedTier == SubscriptionTier.pro,
                     onTap: () => _selectTier(SubscriptionTier.pro),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
                   _PlanCard(
                     plan: SubscriptionPlan.max,
                     cycle: _cycle,
@@ -306,6 +306,7 @@ class _BillingToggle extends StatelessWidget {
         color: Colors.white,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: const Color(0xFFE8EAED)),
+        boxShadow: AppTheme.cardShadow,
       ),
       child: Row(
         children: <Widget>[
@@ -325,27 +326,41 @@ class _BillingToggle extends StatelessWidget {
                 onChanged(v ? BillingCycle.yearly : BillingCycle.monthly),
           ),
           const SizedBox(width: 10),
-          const Text(
+          Text(
             '按年付费',
             style: TextStyle(
               fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: AppTheme.title,
+              fontWeight: yearly ? FontWeight.w700 : FontWeight.w500,
+              color: yearly ? AppTheme.title : const Color(0xFF6C737A),
             ),
           ),
           const Spacer(),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: AppTheme.primarySoft,
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: const Text(
-              '省 40%',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.primary,
+          AnimatedOpacity(
+            duration: const Duration(milliseconds: 180),
+            opacity: yearly ? 1 : 0.55,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: AppTheme.accent,
+                borderRadius: BorderRadius.circular(8),
+                boxShadow: yearly
+                    ? const <BoxShadow>[
+                        BoxShadow(
+                          color: Color(0x33E7C15A),
+                          blurRadius: 8,
+                          offset: Offset(0, 2),
+                        ),
+                      ]
+                    : null,
+              ),
+              child: const Text(
+                '年付省 40%',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.2,
+                  color: Color(0xFF1A1C1E),
+                ),
               ),
             ),
           ),
@@ -385,182 +400,207 @@ class _PlanCard extends StatelessWidget {
       borderColor = accent;
       borderWidth = 2;
     } else if (plan.isMostPopular) {
-      borderColor = accent.withValues(alpha: 0.45);
+      borderColor = accent.withValues(alpha: 0.35);
       borderWidth = 1.5;
     } else if (isCurrent) {
       borderColor = AppTheme.primarySoftBorder;
       borderWidth = 1.5;
     }
 
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        onTap: onTap,
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        child: Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            color: isSelected ? AppTheme.primarySoft : Colors.white,
-            border: Border.all(color: borderColor, width: borderWidth),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  _SelectionIndicator(selected: isSelected),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Row(
-                          children: <Widget>[
-                            Text(
-                              plan.name,
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
-                                color: isPaid ? accent : titleColor,
+        border: Border.all(color: borderColor, width: borderWidth),
+        boxShadow: AppTheme.cardShadow,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          splashColor: accent.withValues(alpha: 0.06),
+          highlightColor: accent.withValues(alpha: 0.04),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    _SelectionIndicator(selected: isSelected),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: <Widget>[
+                              Text(
+                                plan.name,
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w800,
+                                  color: isPaid ? accent : titleColor,
+                                ),
                               ),
-                            ),
-                            if (plan.badgeLabel != null) ...<Widget>[
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppTheme.primarySoft,
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text(
-                                  plan.badgeLabel!,
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppTheme.primary,
+                              if (plan.badgeLabel != null)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.primarySoft,
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    plan.badgeLabel!,
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppTheme.primary,
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ],
-                            if (isCurrent) ...<Widget>[
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFE8F5E9),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: const Text(
-                                  '当前',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    color: Color(0xFF2E7D32),
+                              if (isCurrent)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFE8F5E9),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: const Text(
+                                    '当前',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF2E7D32),
+                                    ),
                                   ),
                                 ),
-                              ),
                             ],
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          plan.tagline,
-                          style: const TextStyle(fontSize: 13, color: subColor),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (isPaid)
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: <Widget>[
-                        Text(
-                          plan.priceLabel(cycle),
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            color: accent,
                           ),
-                        ),
-                        if (plan.originalYearlyPriceYuan != null &&
-                            cycle == BillingCycle.yearly)
+                          const SizedBox(height: 4),
                           Text(
-                            '¥${plan.originalYearlyPriceYuan}',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.grey.shade500,
-                              decoration: TextDecoration.lineThrough,
-                            ),
+                            plan.tagline,
+                            style: const TextStyle(fontSize: 13, color: subColor),
                           ),
-                      ],
-                    )
-                  else
-                    const Text(
-                      '免费',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: titleColor,
+                        ],
                       ),
                     ),
+                    const SizedBox(width: 8),
+                    if (isPaid)
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: <Widget>[
+                          Text(
+                            plan.priceLabel(cycle),
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: accent,
+                            ),
+                          ),
+                          if (plan.originalYearlyPriceYuan != null &&
+                              cycle == BillingCycle.yearly)
+                            Text(
+                              '¥${plan.originalYearlyPriceYuan}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.grey.shade500,
+                                decoration: TextDecoration.lineThrough,
+                              ),
+                            ),
+                        ],
+                      )
+                    else
+                      const Text(
+                        '免费',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: titleColor,
+                        ),
+                      ),
+                  ],
+                ),
+                if (plan.highlightFeatures != null) ...<Widget>[
+                  const SizedBox(height: 14),
+                  ...plan.highlightFeatures!.map(
+                    (String f) => Padding(
+                      padding: const EdgeInsets.only(bottom: 7),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Icon(
+                            Icons.check_rounded,
+                            size: 16,
+                            color: isPaid ? accent : const Color(0xFF2E7D32),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              f,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                height: 1.35,
+                                color: titleColor,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ],
-              ),
-              if (plan.highlightFeatures != null) ...<Widget>[
-                const SizedBox(height: 14),
-                ...plan.highlightFeatures!.map(
-                  (String f) => Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Icon(
-                          Icons.check,
-                          size: 16,
-                          color: isPaid ? accent : const Color(0xFF2E7D32),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            f,
-                            style: const TextStyle(fontSize: 13, color: titleColor),
-                          ),
-                        ),
-                      ],
+                if (plan.excludedFeatures != null &&
+                    plan.excludedFeatures!.isNotEmpty) ...<Widget>[
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2, bottom: 8),
+                    child: Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: Colors.grey.shade200,
                     ),
                   ),
-                ),
-              ],
-              if (plan.excludedFeatures != null) ...<Widget>[
-                const SizedBox(height: 4),
-                ...plan.excludedFeatures!.map(
-                  (String f) => Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Icon(Icons.close, size: 16, color: Colors.grey.shade400),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            f,
-                            style: TextStyle(fontSize: 13, color: Colors.grey.shade500),
+                  ...plan.excludedFeatures!.map(
+                    (String f) => Padding(
+                      padding: const EdgeInsets.only(bottom: 7),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Icon(
+                            Icons.close_rounded,
+                            size: 16,
+                            color: Colors.grey.shade400,
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              f,
+                              style: TextStyle(
+                                fontSize: 13,
+                                height: 1.35,
+                                color: Colors.grey.shade500,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

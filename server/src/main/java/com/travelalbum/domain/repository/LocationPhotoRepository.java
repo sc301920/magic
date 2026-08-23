@@ -25,6 +25,8 @@ public interface LocationPhotoRepository extends JpaRepository<LocationPhoto, UU
 
     long countByLocation_IdAndDeletedAtIsNull(UUID locationId);
 
+    long countByDeletedAtIsNullAndModerationStatus(String moderationStatus);
+
     @Query("""
             SELECT p.location.id, COUNT(p.id)
             FROM LocationPhoto p
@@ -47,12 +49,14 @@ public interface LocationPhotoRepository extends JpaRepository<LocationPhoto, UU
     @Query("""
             SELECT p FROM LocationPhoto p
             WHERE p.deletedAt IS NULL
+              AND (:userId IS NULL OR p.user.id = :userId)
               AND (:status IS NULL OR :status = '' OR p.moderationStatus = :status)
               AND (:keyword IS NULL OR :keyword = ''
                    OR LOWER(COALESCE(p.user.displayName, '')) LIKE LOWER(CONCAT('%', :keyword, '%'))
                    OR LOWER(COALESCE(p.location.name, '')) LIKE LOWER(CONCAT('%', :keyword, '%')))
             """)
     Page<LocationPhoto> searchForModeration(
+            @Param("userId") UUID userId,
             @Param("status") String status,
             @Param("keyword") String keyword,
             Pageable pageable);

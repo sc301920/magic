@@ -22,6 +22,7 @@ import '../models/travel_city.dart';
 import '../models/visited_records.dart';
 import '../services/auth_service.dart';
 import '../services/amap_place_search_service.dart';
+import '../services/feedback_inbox_service.dart';
 import '../services/location_service.dart';
 import '../services/subscription_service.dart';
 import '../utils/auth_gate.dart';
@@ -50,7 +51,7 @@ class HomeMapPage extends StatefulWidget {
 }
 
 class _HomeMapPageState extends State<HomeMapPage>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   final HomeMapCameraController _mapCamera = HomeMapCameraController();
   late final AnimationController _routeAnimationController;
   List<List<LatLng>> _animatedRouteSegments = <List<LatLng>>[];
@@ -118,6 +119,9 @@ class _HomeMapPageState extends State<HomeMapPage>
   final AuthService _auth = AuthService.instance;
   final LocationService _locations = LocationService.instance;
   final SubscriptionService _subscription = SubscriptionService.instance;
+  final FeedbackInboxService _feedbackInbox = FeedbackInboxService.instance;
+  /// 用于区分「刚登录」和改密/刷新资料等其它鉴权通知。
+  late bool _wasLoggedIn;
   final Set<String> _viewedRecommendedCityNames = <String>{};
   _RecommendFilter _recommendFilter = _RecommendFilter.all;
   static const Map<String, String> _countyToCityFallback = <String, String>{
@@ -190,9 +194,15 @@ class _HomeMapPageState extends State<HomeMapPage>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _wasLoggedIn = _auth.isLoggedIn;
     _auth.addListener(_onAuthOrLocationsChanged);
     _locations.addListener(_onAuthOrLocationsChanged);
     _subscription.addListener(_onAuthOrLocationsChanged);
+    _feedbackInbox.addListener(_onFeedbackInboxChanged);
+    if (_auth.isLoggedIn) {
+      unawaited(_feedbackInbox.refresh());
+    }
     _routeAnimationController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 3200),
@@ -257,7 +267,8 @@ class _HomeMapPageState extends State<HomeMapPage>
     if (mounted) {
       setState(() {
         _showOnboarding = false;
-        _focusMode = true;
+        // 引导刚讲过总览，结束后先留着，方便用户对照着去点亮。
+        _focusMode = false;
       });
       unawaited(_maybeAutoLightCurrentCity());
     }
@@ -295,9 +306,15 @@ class _HomeMapPageState extends State<HomeMapPage>
     if (!mounted) {
       return;
     }
+    final bool justLoggedIn = _auth.isLoggedIn && !_wasLoggedIn;
+    if (!_auth.isLoggedIn) {
+      _autoLightChecked = false;
+    }
+    _wasLoggedIn = _auth.isLoggedIn;
     setState(_refreshRoutePoints);
-    // 地点 refresh 自身也会触发本回调，勿在此再次 refresh，避免请求风暴
-    if (!_autoLightChecked && !_autoLightInFlight) {
+    // 地点 refresh 自身也会触发本回调，勿在此再次 refresh，避免请求风暴。
+    // 改密会重新下发登录态，不能当成「刚登录」去自动点亮。
+    if (justLoggedIn && !_autoLightChecked && !_autoLightInFlight) {
       unawaited(_maybeAutoLightCurrentCity());
     }
   }
@@ -356,12 +373,30 @@ class _HomeMapPageState extends State<HomeMapPage>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     HomeOnboardingPrefs.replayTicket.removeListener(_onOnboardingReplay);
     _auth.removeListener(_onAuthOrLocationsChanged);
     _locations.removeListener(_onAuthOrLocationsChanged);
     _subscription.removeListener(_onAuthOrLocationsChanged);
+    _feedbackInbox.removeListener(_onFeedbackInboxChanged);
     _routeAnimationController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _feedbackInbox.onAppResumed();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _feedbackInbox.onAppPaused();
+    }
+  }
+
+  void _onFeedbackInboxChanged() {
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   @override
@@ -429,6 +464,7 @@ class _HomeMapPageState extends State<HomeMapPage>
               visitedCities: displayVisitedCities,
               showOverview: onMapTab && (!_focusMode || _showOnboarding),
               selectedTabIndex: _homeTabIndex,
+              showMineBadge: _feedbackInbox.hasUnread,
               onFeaturedCityTap: _openCityDetail,
               onMapTap: () => unawaited(_selectHomeTab(0)),
               onListTap: () => unawaited(_selectHomeTab(1)),
@@ -538,6 +574,10 @@ class _HomeMapPageState extends State<HomeMapPage>
             (index == 1 && _footprintTabBuilt) ||
             (index == 2 && _wishlistTabBuilt) ||
             (index == 3 && _profileTabBuilt))) {
+      // 已在「我的」时再点一次：仍刷新未读，避免角标与列表不同步
+      if (index == 3 && _auth.isLoggedIn) {
+        unawaited(_feedbackInbox.refresh());
+      }
       return;
     }
     if (index == 2 &&
@@ -555,6 +595,9 @@ class _HomeMapPageState extends State<HomeMapPage>
         _profileTabBuilt = true;
       }
     });
+    if (index == 3 && _auth.isLoggedIn) {
+      unawaited(_feedbackInbox.refresh());
+    }
   }
 
   Future<void> _openLogin() async {
@@ -2188,14 +2231,9 @@ class _HomeMapPageState extends State<HomeMapPage>
       }
 
       LatLng? point;
-      bool usedMock = false;
       final position = await tryGetCurrentDevicePosition();
       if (position != null) {
         point = LatLng(position.latitude, position.longitude);
-      } else if (useAmapWebView) {
-        // Windows 常无法授权定位：用杭州坐标做开发模拟，便于测点亮弹窗
-        point = const LatLng(30.2741, 120.1551);
-        usedMock = true;
       }
       if (!mounted || point == null) {
         _autoLightChecked = true;
@@ -2205,7 +2243,6 @@ class _HomeMapPageState extends State<HomeMapPage>
       await _lightCityAtPoint(
         point,
         skipIfAlreadyLit: true,
-        messagePrefix: usedMock ? '（模拟定位）' : '',
       );
       _autoLightChecked = true;
     } on LocationException {
@@ -2352,11 +2389,13 @@ class _HomeBottomDock extends StatelessWidget {
     required this.onWishlistTap,
     required this.onMineTap,
     required this.onAiRecommendTap,
+    this.showMineBadge = false,
   });
 
   final List<TravelCity> visitedCities;
   final bool showOverview;
   final int selectedTabIndex;
+  final bool showMineBadge;
   final ValueChanged<TravelCity> onFeaturedCityTap;
   final VoidCallback onMapTap;
   final VoidCallback onListTap;
@@ -2397,6 +2436,7 @@ class _HomeBottomDock extends StatelessWidget {
         ),
         _HomeBottomNavBar(
           selectedTabIndex: selectedTabIndex,
+          showMineBadge: showMineBadge,
           onMapTap: onMapTap,
           onListTap: onListTap,
           onCheckInTap: onCheckInTap,
@@ -2812,9 +2852,11 @@ class _HomeBottomNavBar extends StatelessWidget {
     required this.onCheckInTap,
     required this.onWishlistTap,
     required this.onMineTap,
+    this.showMineBadge = false,
   });
 
   final int selectedTabIndex;
+  final bool showMineBadge;
   final VoidCallback onMapTap;
   final VoidCallback onListTap;
   final VoidCallback onCheckInTap;
@@ -2930,6 +2972,7 @@ class _HomeBottomNavBar extends StatelessWidget {
                         selectedIcon: Icons.person_rounded,
                         label: '我的',
                         selected: selectedTabIndex == 3,
+                        showBadge: showMineBadge,
                         onTap: onMineTap,
                       ),
                     ),
@@ -3003,6 +3046,7 @@ class _HomeBottomNavItem extends StatelessWidget {
     required this.onTap,
     this.selectedIcon,
     this.selected = false,
+    this.showBadge = false,
   });
 
   final IconData icon;
@@ -3010,6 +3054,7 @@ class _HomeBottomNavItem extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
   final bool selected;
+  final bool showBadge;
 
   @override
   Widget build(BuildContext context) {
@@ -3023,10 +3068,28 @@ class _HomeBottomNavItem extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(
-              selected ? (selectedIcon ?? icon) : icon,
-              size: 22,
-              color: color,
+            Stack(
+              clipBehavior: Clip.none,
+              children: <Widget>[
+                Icon(
+                  selected ? (selectedIcon ?? icon) : icon,
+                  size: 22,
+                  color: color,
+                ),
+                if (showBadge)
+                  Positioned(
+                    right: -3,
+                    top: -2,
+                    child: Container(
+                      width: 8,
+                      height: 8,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFFA5151),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+              ],
             ),
             const SizedBox(height: 2),
             Text(

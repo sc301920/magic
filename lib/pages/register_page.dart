@@ -43,6 +43,20 @@ class _RegisterPageState extends State<RegisterPage> {
   bool _sendingOtp = false;
   bool _agreedToTerms = false;
 
+  static const List<BoxShadow> _cardShadows = <BoxShadow>[
+    BoxShadow(
+      color: Color(0x18000000),
+      blurRadius: 36,
+      offset: Offset(0, 16),
+      spreadRadius: -2,
+    ),
+    BoxShadow(
+      color: Color(0x0F000000),
+      blurRadius: 10,
+      offset: Offset(0, 4),
+    ),
+  ];
+
   @override
   void initState() {
     super.initState();
@@ -297,32 +311,11 @@ class _RegisterPageState extends State<RegisterPage> {
   Widget _buildHero() {
     return Column(
       children: <Widget>[
-        Container(
-          width: 78,
-          height: 78,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: Colors.white,
-            boxShadow: <BoxShadow>[
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.12),
-                blurRadius: 22,
-                spreadRadius: 2,
-              ),
-              BoxShadow(
-                color: Colors.black.withOpacity(0.06),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
-              ),
-            ],
-            border: Border.all(color: AppTheme.primarySoftBorder, width: 3),
-          ),
-          child: const ClipOval(
-            child: Image(
-              image: AssetImage('assets/app_icon.png'),
-              fit: BoxFit.cover,
-            ),
-          ),
+        const Image(
+          image: AssetImage('assets/logo.png'),
+          width: 64,
+          height: 64,
+          filterQuality: FilterQuality.high,
         ),
         const SizedBox(height: 18),
         const Text(
@@ -358,139 +351,115 @@ class _RegisterPageState extends State<RegisterPage> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(28),
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: AppTheme.primary.withValues(alpha: 0.08),
-            blurRadius: 28,
-            offset: const Offset(0, 12),
-          ),
-        ],
+        boxShadow: _cardShadows,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          _fieldLabel('手机号'),
-          TextField(
-            controller: _phoneCtrl,
-            keyboardType: TextInputType.phone,
-            inputFormatters: <TextInputFormatter>[
-              FilteringTextInputFormatter.digitsOnly,
-              LengthLimitingTextInputFormatter(11),
-            ],
-            decoration: _fieldDecoration(
-              hint: '请输入手机号',
-              prefixIcon: Icons.phone_iphone_rounded,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            _fieldLabel('手机号'),
+            TextField(
+              controller: _phoneCtrl,
+              keyboardType: TextInputType.phone,
+              inputFormatters: <TextInputFormatter>[
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(11),
+              ],
+              decoration: _fieldDecoration(
+                hint: '请输入手机号',
+                prefixIcon: Icons.phone_iphone_rounded,
+              ),
             ),
-          ),
-          const SizedBox(height: 16),
-          _fieldLabel('验证码'),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: TextField(
-                  controller: _otpCtrl,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: <TextInputFormatter>[
-                    FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(6),
-                  ],
-                  decoration: _fieldDecoration(
-                    hint: '请输入 6 位验证码',
-                    prefixIcon: Icons.sms_outlined,
+            const SizedBox(height: 16),
+            _fieldLabel('验证码'),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: TextField(
+                    controller: _otpCtrl,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: <TextInputFormatter>[
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(6),
+                    ],
+                    decoration: _fieldDecoration(
+                      hint: '请输入 6 位验证码',
+                      prefixIcon: Icons.sms_outlined,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                OutlinedButton(
+                  onPressed: canSend ? _sendOtp : null,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppTheme.accent,
+                    side: const BorderSide(color: _border),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 16,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  child: Text(
+                    _sendingOtp
+                        ? '发送中'
+                        : (_secondsLeft > 0 ? '${_secondsLeft}s' : '获取验证码'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            _fieldLabel('设置密码'),
+            TextField(
+              controller: _passwordCtrl,
+              obscureText: _obscurePassword,
+              decoration: _fieldDecoration(
+                hint: '至少 8 位，含字母和数字',
+                prefixIcon: Icons.lock_outline_rounded,
+                suffix: IconButton(
+                  onPressed: () =>
+                      setState(() => _obscurePassword = !_obscurePassword),
+                  icon: Icon(
+                    _obscurePassword
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                    size: 20,
+                    color: const Color(0xFF8A97A5),
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
-              OutlinedButton(
-                onPressed: canSend ? _sendOtp : null,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppTheme.accent,
-                  side: const BorderSide(color: _border),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 16,
+            ),
+            const SizedBox(height: 16),
+            _fieldLabel('确认密码'),
+            TextField(
+              controller: _confirmPasswordCtrl,
+              obscureText: _obscureConfirm,
+              decoration: _fieldDecoration(
+                hint: '请再次输入密码',
+                prefixIcon: Icons.lock_outline_rounded,
+                suffix: IconButton(
+                  onPressed: () =>
+                      setState(() => _obscureConfirm = !_obscureConfirm),
+                  icon: Icon(
+                    _obscureConfirm
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                    size: 20,
+                    color: const Color(0xFF8A97A5),
                   ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                child: Text(
-                  _sendingOtp
-                      ? '发送中'
-                      : (_secondsLeft > 0 ? '${_secondsLeft}s' : '获取验证码'),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          _fieldLabel('设置密码'),
-          TextField(
-            controller: _passwordCtrl,
-            obscureText: _obscurePassword,
-            decoration: _fieldDecoration(
-              hint: '至少 8 位，含字母和数字',
-              prefixIcon: Icons.lock_outline_rounded,
-              suffix: IconButton(
-                onPressed: () =>
-                    setState(() => _obscurePassword = !_obscurePassword),
-                icon: Icon(
-                  _obscurePassword
-                      ? Icons.visibility_outlined
-                      : Icons.visibility_off_outlined,
-                  size: 20,
-                  color: const Color(0xFF8A97A5),
                 ),
               ),
             ),
-          ),
-          const SizedBox(height: 16),
-          _fieldLabel('确认密码'),
-          TextField(
-            controller: _confirmPasswordCtrl,
-            obscureText: _obscureConfirm,
-            decoration: _fieldDecoration(
-              hint: '请再次输入密码',
-              prefixIcon: Icons.lock_outline_rounded,
-              suffix: IconButton(
-                onPressed: () =>
-                    setState(() => _obscureConfirm = !_obscureConfirm),
-                icon: Icon(
-                  _obscureConfirm
-                      ? Icons.visibility_outlined
-                      : Icons.visibility_off_outlined,
-                  size: 20,
-                  color: const Color(0xFF8A97A5),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          _buildAgreementRow(),
-          const SizedBox(height: 16),
-          SizedBox(
-            height: 52,
-            child: FilledButton(
+            const SizedBox(height: 16),
+            _buildAgreementRow(),
+            const SizedBox(height: 16),
+            _RegisterPrimaryButton(
+              label: _loading ? '注册中…' : '注册',
               onPressed: _loading ? null : _submitRegister,
-              style: FilledButton.styleFrom(
-                backgroundColor: AppTheme.accent,
-                foregroundColor: Colors.white,
-                disabledBackgroundColor: AppTheme.accent.withOpacity(0.45),
-                elevation: 2,
-                shadowColor: AppTheme.accent.withOpacity(0.35),
-                shape: const StadiumBorder(),
-              ),
-              child: Text(
-                _loading ? '注册中…' : '注册',
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.4,
-                ),
-              ),
             ),
-          ),
-        ],
-      ),
+          ],
+        ),
     );
   }
 
@@ -588,6 +557,39 @@ class _RegisterPageState extends State<RegisterPage> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _RegisterPrimaryButton extends StatelessWidget {
+  const _RegisterPrimaryButton({required this.label, required this.onPressed});
+
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 52,
+      child: FilledButton(
+        onPressed: onPressed,
+        style: FilledButton.styleFrom(
+          backgroundColor: AppTheme.accent,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: AppTheme.accent.withValues(alpha: 0.45),
+          elevation: 3,
+          shadowColor: const Color(0x3D000000),
+          shape: const StadiumBorder(),
+        ),
+        child: Text(
+          label,
+          style: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.4,
+          ),
+        ),
+      ),
     );
   }
 }

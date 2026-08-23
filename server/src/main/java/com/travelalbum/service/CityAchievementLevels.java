@@ -1,7 +1,7 @@
 package com.travelalbum.service;
 
 /**
- * 与 App 端 {@code city_achievement.dart} 对齐的足迹等级。
+ * @deprecated 使用 {@link AchievementService}，定义见 {@link com.travelalbum.achievement.AchievementCatalog}
  */
 public final class CityAchievementLevels {
 

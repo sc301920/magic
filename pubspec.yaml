@@ -82,6 +82,7 @@ flutter:
     - assets/city_icons/
     - assets/avatars/default_avatar.png
     - assets/app_icon.png
+    - assets/logo.png
     - assets/map_loading_china.png
     - assets/poster_examples/
 

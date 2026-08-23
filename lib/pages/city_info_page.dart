@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../data/city_icon_assets.dart';
 import '../data/city_name_utils.dart';
-import '../data/city_recommend_catalog.dart';
 import '../models/travel_city.dart';
 import '../services/amap_city_guide_service.dart';
 import '../widgets/app_dialogs.dart';
@@ -104,27 +103,6 @@ class _CityInfoPageState extends State<CityInfoPage> {
     }
   }
 
-  String _subtitleFor(CityGuide guide) {
-    for (final RecommendCityProfile p in kRecommendCityCatalog) {
-      if (p.name == widget.city.name) {
-        final String tag = p.tagline.trim();
-        if (tag.isNotEmpty) {
-          return tag.length > 18 ? '${tag.substring(0, 18)}…' : tag;
-        }
-      }
-    }
-    final String intro = guide.intro.trim();
-    if (intro.isEmpty) {
-      return '值得慢慢探索的下一站';
-    }
-    final int cut = intro.indexOf('。');
-    final String first = cut > 0 ? intro.substring(0, cut) : intro;
-    if (first.length <= 18) {
-      return first;
-    }
-    return '${first.substring(0, 18)}…';
-  }
-
   String? _heroNetworkUrl(CityGuide guide) {
     for (final CityAttraction a in guide.attractions) {
       final String? url = a.photoUrl;
@@ -177,16 +155,13 @@ class _CityInfoPageState extends State<CityInfoPage> {
                     : '${widget.city.name}是一座值得探索的城市。',
                 attractions: const <CityAttraction>[],
               );
-          final String subtitle = _subtitleFor(guide);
           final String? networkHero = _heroNetworkUrl(guide);
-          final bool placeMode = isPlacePoiRecord(widget.city);
 
           return ListView(
             padding: const EdgeInsets.only(bottom: 24),
             children: <Widget>[
               _HeroBanner(
                 cityName: widget.city.name,
-                subtitle: subtitle,
                 localAsset: localHero,
                 networkUrl: networkHero,
               ),
@@ -198,7 +173,7 @@ class _CityInfoPageState extends State<CityInfoPage> {
                     _CityIntroCard(intro: guide.intro),
                     const SizedBox(height: 22),
                     Text(
-                      placeMode ? '周边推荐' : '主要景点',
+                      '景点',
                       style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
@@ -388,13 +363,11 @@ class _AttractionGrid extends StatelessWidget {
 class _HeroBanner extends StatelessWidget {
   const _HeroBanner({
     required this.cityName,
-    required this.subtitle,
     this.localAsset,
     this.networkUrl,
   });
 
   final String cityName;
-  final String subtitle;
   final String? localAsset;
   final String? networkUrl;
 
@@ -423,30 +396,14 @@ class _HeroBanner extends StatelessWidget {
             left: 20,
             right: 20,
             bottom: 18,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  cityName,
-                  style: const TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.w900,
-                    color: Colors.white,
-                    height: 1.1,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    color: Colors.white.withValues(alpha: 0.92),
-                  ),
-                ),
-              ],
+            child: Text(
+              cityName,
+              style: const TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.w900,
+                color: Colors.white,
+                height: 1.1,
+              ),
             ),
           ),
         ],

@@ -84,6 +84,10 @@ bool isPlacePoiRecord(TravelCity city) {
   if (city.isPersisted) {
     return false;
   }
+  // 地图行政区（有 adcode）按城市处理，避免「临汾」等短名被当成 POI。
+  if (city.adcodePrefix != null && city.adcodePrefix!.trim().isNotEmpty) {
+    return false;
+  }
   return !isStandardAdminPlaceName(city.name);
 }
 

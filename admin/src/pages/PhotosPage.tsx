@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { adminApi } from '@/api/admin'
 import { getToken } from '@/auth/session'
 import type { AdminPhotoItem } from '@/types/admin'
+import { notifyAdminBadgesChanged } from '@/utils/feedbackPending'
 import dayjs from 'dayjs'
 
 export default function PhotosPage() {
@@ -65,6 +66,7 @@ export default function PhotosPage() {
     try {
       await adminApi.moderatePhoto(id, next, `人工审核：${next}`)
       message.success('已更新')
+      notifyAdminBadgesChanged()
       await load()
     } catch (e) {
       message.error(e instanceof Error ? e.message : '操作失败')

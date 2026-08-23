@@ -43,6 +43,10 @@ public class PhoneOtpRequest {
     @Column(name = "captcha_passed", nullable = false)
     private boolean captchaPassed = false;
 
+    /** 仅本地/开发在开启 plaintext 日志时写入，生产环境为 null。 */
+    @Column(name = "dev_code", length = 10)
+    private String devCode;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -65,5 +69,7 @@ public class PhoneOtpRequest {
     public void setDeviceId(String deviceId) { this.deviceId = deviceId; }
     public boolean isCaptchaPassed() { return captchaPassed; }
     public void setCaptchaPassed(boolean captchaPassed) { this.captchaPassed = captchaPassed; }
+    public String getDevCode() { return devCode; }
+    public void setDevCode(String devCode) { this.devCode = devCode; }
     public Instant getCreatedAt() { return createdAt; }
 }

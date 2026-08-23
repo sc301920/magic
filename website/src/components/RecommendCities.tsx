@@ -3,22 +3,19 @@ const cities = [
     name: '大理',
     reason: '匹配你偏爱的慢旅行节奏',
     season: '适合春季前往',
-    image:
-      'https://images.unsplash.com/photo-1547981609-4b6bfe67ca0b?auto=format&fit=crop&w=900&q=80',
+    image: '/recommend/dali.jpg',
   },
   {
     name: '厦门',
     reason: '与已点亮的沿海城市气质相近',
     season: '适合初秋前往',
-    image:
-      'https://images.unsplash.com/photo-1559592413-7cec4d0cae2b?auto=format&fit=crop&w=900&q=80',
+    image: '/recommend/xiamen.jpg',
   },
   {
     name: '西安',
     reason: '补全中西部足迹的下一站',
     season: '适合深秋前往',
-    image:
-      'https://images.unsplash.com/photo-1508804185872-d7aad8140002?auto=format&fit=crop&w=900&q=80',
+    image: '/recommend/xian.jpg',
   },
 ]
 

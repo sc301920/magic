@@ -1,5 +1,6 @@
 package com.travelalbum.config;
 
+import com.travelalbum.security.ApiRequestLogFilter;
 import com.travelalbum.security.JwtAuthenticationFilter;
 import com.travelalbum.security.RegistrationCompletionFilter;
 import org.springframework.context.annotation.Bean;
@@ -25,12 +26,15 @@ public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtFilter;
     private final RegistrationCompletionFilter registrationCompletionFilter;
+    private final ApiRequestLogFilter apiRequestLogFilter;
 
     public SecurityConfig(
             JwtAuthenticationFilter jwtFilter,
-            RegistrationCompletionFilter registrationCompletionFilter) {
+            RegistrationCompletionFilter registrationCompletionFilter,
+            ApiRequestLogFilter apiRequestLogFilter) {
         this.jwtFilter = jwtFilter;
         this.registrationCompletionFilter = registrationCompletionFilter;
+        this.apiRequestLogFilter = apiRequestLogFilter;
     }
 
     @Bean
@@ -56,6 +60,7 @@ public class SecurityConfig {
                         ).permitAll()
                         .requestMatchers(HttpMethod.GET, "/v1/subscription/plans").permitAll()
                         .requestMatchers(HttpMethod.GET, "/v1/help/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/v1/achievements").permitAll()
                         .requestMatchers("/v1/admin/auth/login").permitAll()
                         .requestMatchers("/admin", "/admin/", "/admin/**").permitAll()
                         .requestMatchers("/v1/internal/poster/**").permitAll()
@@ -63,7 +68,8 @@ public class SecurityConfig {
                         .requestMatchers("/v1/**").authenticated()
                         .anyRequest().permitAll())
                 .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
-                .addFilterAfter(registrationCompletionFilter, JwtAuthenticationFilter.class);
+                .addFilterAfter(registrationCompletionFilter, JwtAuthenticationFilter.class)
+                .addFilterAfter(apiRequestLogFilter, RegistrationCompletionFilter.class);
 
         return http.build();
     }

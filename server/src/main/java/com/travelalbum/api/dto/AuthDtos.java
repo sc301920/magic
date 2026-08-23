@@ -52,6 +52,18 @@ public final class AuthDtos {
             Boolean keepCurrentSession
     ) {}
 
+    public record ChangePasswordRequest(
+            @NotBlank String oldPassword,
+            @NotBlank String newPassword,
+            String refreshToken,
+            String deviceId,
+            String platform
+    ) {}
+
+    public record SetPasswordRequest(
+            @NotBlank String newPassword
+    ) {}
+
     public record GoogleLoginRequest(
             @NotBlank String idToken,
             String deviceId,

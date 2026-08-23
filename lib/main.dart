@@ -7,7 +7,9 @@ import 'config/amap_config.dart';
 import 'pages/home_map_page.dart';
 import 'pages/privacy_consent_dialog.dart';
 import 'pages/welcome_page.dart';
+import 'services/achievement_service.dart';
 import 'services/auth_service.dart';
+import 'services/feedback_inbox_service.dart';
 import 'services/location_service.dart';
 import 'services/push_service.dart';
 import 'utils/welcome_prefs.dart';
@@ -22,6 +24,8 @@ Future<void> main() async {
 }
 
 Future<void> _bootstrapSession() async {
+  await AchievementService.instance.loadCached();
+  await AchievementService.instance.refreshFromServer();
   try {
     await AuthService.instance.restoreSession();
   } catch (_) {
@@ -33,6 +37,7 @@ Future<void> _bootstrapSession() async {
     } catch (_) {
       // 后端未启动时仍允许使用地图
     }
+    unawaited(FeedbackInboxService.instance.refresh());
   }
 }
 

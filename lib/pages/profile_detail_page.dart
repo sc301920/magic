@@ -152,7 +152,9 @@ class _ProfileDetailPageState extends State<ProfileDetailPage> {
         setState(() => _passwordExpanded = false);
         AppDialogs.tip(
           context,
-          _auth.user!.hasPassword ? '密码已更新' : '密码已设置',
+          _auth.user!.hasPassword
+              ? '密码已更新，其他设备已退出登录'
+              : '密码已设置',
         );
       }
     } on AuthException catch (e) {

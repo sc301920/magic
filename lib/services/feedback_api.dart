@@ -36,6 +36,7 @@ class FeedbackItem {
     required this.createdAt,
     this.updatedAt,
     this.messages = const <FeedbackMessage>[],
+    this.hasUnreadStaffReply = false,
   });
 
   final String id;
@@ -46,12 +47,27 @@ class FeedbackItem {
   final DateTime createdAt;
   final DateTime? updatedAt;
   final List<FeedbackMessage> messages;
+  final bool hasUnreadStaffReply;
 
   bool get hasReply =>
       (reply != null && reply!.trim().isNotEmpty) ||
       messages.any((FeedbackMessage m) => !m.isMine);
 
   bool get canContinue => status.toUpperCase() != 'CLOSED';
+
+  FeedbackItem copyWith({bool? hasUnreadStaffReply}) {
+    return FeedbackItem(
+      id: id,
+      content: content,
+      status: status,
+      reply: reply,
+      repliedAt: repliedAt,
+      createdAt: createdAt,
+      updatedAt: updatedAt,
+      messages: messages,
+      hasUnreadStaffReply: hasUnreadStaffReply ?? this.hasUnreadStaffReply,
+    );
+  }
 
   String get statusLabel => switch (status.toUpperCase()) {
         'REPLIED' => '已回复',
@@ -105,9 +121,11 @@ class FeedbackItem {
       createdAt: parseTime(json['createdAt']) ?? DateTime.now(),
       updatedAt: parseTime(json['updatedAt']),
       messages: raw
-          .whereType<Map<String, dynamic>>()
-          .map(FeedbackMessage.fromJson)
+          .whereType<Map>()
+          .map((Map<dynamic, dynamic> e) =>
+              FeedbackMessage.fromJson(Map<String, dynamic>.from(e)))
           .toList(),
+      hasUnreadStaffReply: json['hasUnreadStaffReply'] as bool? ?? false,
     );
   }
 
@@ -194,6 +212,59 @@ class FeedbackApi {
         ),
       );
       return FeedbackItem.fromJson(json);
+    } on ApiException catch (e) {
+      throw FeedbackException(e.message, code: e.code);
+    } on AuthException catch (e) {
+      throw FeedbackException(e.message);
+    }
+  }
+
+  Future<int> unreadCount() async {
+    try {
+      final Map<String, dynamic> json =
+          await AuthService.instance.withFreshToken(
+        (String? token) =>
+            _api.get('/v1/feedback/unread-count', accessToken: token),
+      );
+      final Object? raw = json['count'];
+      if (raw is num) {
+        return raw.toInt();
+      }
+      return 0;
+    } on ApiException catch (e) {
+      throw FeedbackException(e.message, code: e.code);
+    } on AuthException catch (e) {
+      throw FeedbackException(e.message);
+    }
+  }
+
+  Future<FeedbackItem> markRead(String id) async {
+    try {
+      final Map<String, dynamic> json =
+          await AuthService.instance.withFreshToken(
+        (String? token) => _api.post(
+          '/v1/feedback/$id/read',
+          body: <String, dynamic>{},
+          accessToken: token,
+        ),
+      );
+      return FeedbackItem.fromJson(json);
+    } on ApiException catch (e) {
+      throw FeedbackException(e.message, code: e.code);
+    } on AuthException catch (e) {
+      throw FeedbackException(e.message);
+    }
+  }
+
+  Future<void> markAllRead() async {
+    try {
+      await AuthService.instance.withFreshToken(
+        (String? token) => _api.post(
+          '/v1/feedback/read-all',
+          body: <String, dynamic>{},
+          accessToken: token,
+        ),
+      );
     } on ApiException catch (e) {
       throw FeedbackException(e.message, code: e.code);
     } on AuthException catch (e) {

@@ -41,11 +41,20 @@ public class SmsSendLog {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    public UUID getId() { return id; }
+    public String getPhoneE164() { return phoneE164; }
     public void setPhoneE164(String phoneE164) { this.phoneE164 = phoneE164; }
+    public String getPurpose() { return purpose; }
     public void setPurpose(String purpose) { this.purpose = purpose; }
+    public boolean isSuccess() { return success; }
     public void setSuccess(boolean success) { this.success = success; }
+    public String getFailureReason() { return failureReason; }
     public void setFailureReason(String failureReason) { this.failureReason = failureReason; }
+    public String getDeviceId() { return deviceId; }
     public void setDeviceId(String deviceId) { this.deviceId = deviceId; }
+    public boolean isCaptchaPassed() { return captchaPassed; }
     public void setCaptchaPassed(boolean captchaPassed) { this.captchaPassed = captchaPassed; }
+    public UUID getOtpRequestId() { return otpRequestId; }
     public void setOtpRequestId(UUID otpRequestId) { this.otpRequestId = otpRequestId; }
+    public Instant getCreatedAt() { return createdAt; }
 }

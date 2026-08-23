@@ -3,6 +3,7 @@ package com.travelalbum.api.controller;
 import com.travelalbum.api.dto.FeedbackDtos.AppendFeedbackRequest;
 import com.travelalbum.api.dto.FeedbackDtos.CreateFeedbackRequest;
 import com.travelalbum.api.dto.FeedbackDtos.FeedbackResponse;
+import com.travelalbum.api.dto.FeedbackDtos.FeedbackUnreadResponse;
 import com.travelalbum.api.dto.FeedbackDtos.ReplyFeedbackRequest;
 import com.travelalbum.security.CurrentUser;
 import com.travelalbum.service.FeedbackService;
@@ -34,9 +35,26 @@ public class FeedbackController {
         return feedbackService.listMine(CurrentUser.requireUserId());
     }
 
+    @GetMapping("/unread-count")
+    public FeedbackUnreadResponse unreadCount() {
+        return new FeedbackUnreadResponse(
+                feedbackService.unreadStaffReplyCount(CurrentUser.requireUserId()));
+    }
+
+    @PostMapping("/read-all")
+    public FeedbackUnreadResponse markAllRead() {
+        feedbackService.markAllStaffRepliesRead(CurrentUser.requireUserId());
+        return new FeedbackUnreadResponse(0);
+    }
+
     @GetMapping("/{id}")
     public FeedbackResponse getMine(@PathVariable UUID id) {
         return feedbackService.getMine(CurrentUser.requireUserId(), id);
+    }
+
+    @PostMapping("/{id}/read")
+    public FeedbackResponse markRead(@PathVariable UUID id) {
+        return feedbackService.markRead(CurrentUser.requireUserId(), id);
     }
 
     @PostMapping

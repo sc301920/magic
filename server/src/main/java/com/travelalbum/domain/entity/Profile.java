@@ -69,6 +69,14 @@ public class Profile {
     @Column(name = "disabled", nullable = false)
     private boolean disabled = false;
 
+    /** 管理后台角色编码，仅 ADMIN 账号使用 */
+    @Column(name = "admin_role_code", length = 40)
+    private String adminRoleCode;
+
+    /** 最近登录客户端平台：APP | MINIPROGRAM | WEB | UNKNOWN */
+    @Column(name = "client_platform", length = 20)
+    private String clientPlatform;
+
     public Profile() {
         this.id = UUID.randomUUID();
     }
@@ -105,6 +113,10 @@ public class Profile {
     public void setRole(String role) { this.role = role; }
     public boolean isDisabled() { return disabled; }
     public void setDisabled(boolean disabled) { this.disabled = disabled; }
+    public String getAdminRoleCode() { return adminRoleCode; }
+    public void setAdminRoleCode(String adminRoleCode) { this.adminRoleCode = adminRoleCode; }
+    public String getClientPlatform() { return clientPlatform; }
+    public void setClientPlatform(String clientPlatform) { this.clientPlatform = clientPlatform; }
 
     public boolean isAdmin() {
         return "ADMIN".equalsIgnoreCase(role);

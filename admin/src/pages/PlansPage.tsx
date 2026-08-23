@@ -28,7 +28,7 @@ export default function PlansPage() {
   return (
     <Space direction="vertical" size={16} style={{ width: '100%' }}>
       <Typography.Title level={4} style={{ margin: 0 }}>
-        订阅套餐配置
+        套餐管理
       </Typography.Title>
       <Row gutter={[16, 16]}>
         {plans.map((p) => (

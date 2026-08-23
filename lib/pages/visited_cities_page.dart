@@ -7,6 +7,7 @@ import '../data/city_icon_assets.dart';
 import '../models/city_achievement.dart';
 import '../models/travel_city.dart';
 import '../models/visited_records.dart';
+import '../services/achievement_service.dart';
 import '../services/auth_service.dart';
 import '../services/location_service.dart';
 import '../utils/auth_gate.dart';
@@ -85,6 +86,7 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
     _scrollController.addListener(_onScroll);
     _auth.addListener(_onAuthChanged);
     _locations.addListener(_onLocationsChanged);
+    AchievementService.instance.addListener(_onAchievementsChanged);
     // 先用首页已缓存的足迹填一屏，避免进入时空白→转圈→内容的闪烁
     _applyLocalCache();
     _reload(reset: true);
@@ -124,6 +126,7 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
     _searchFocus.dispose();
     _auth.removeListener(_onAuthChanged);
     _locations.removeListener(_onLocationsChanged);
+    AchievementService.instance.removeListener(_onAchievementsChanged);
     super.dispose();
   }
 
@@ -138,6 +141,12 @@ class _VisitedCitiesPageState extends State<VisitedCitiesPage> {
       return;
     }
     _applyLocalCache(notify: true);
+  }
+
+  void _onAchievementsChanged() {
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   /// 分页接口可能略滞后于本地 create/update，首页需合并本地缓存避免闪没。
@@ -1230,6 +1239,7 @@ class _FootprintAchievementTitle extends StatelessWidget {
   }
 
   void _showAchievementWall(BuildContext context) {
+    AchievementService.instance.refreshFromServer();
     final int unlockedLevel = progress.current.level;
     showModalBottomSheet<void>(
       context: context,
@@ -1276,92 +1286,99 @@ class _FootprintAchievementTitle extends StatelessWidget {
                 const SizedBox(height: 14),
                 SizedBox(
                   height: MediaQuery.sizeOf(context).height * 0.55,
-                  child: ListView.separated(
-                    itemCount: kCityAchievements.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 8),
-                    itemBuilder: (BuildContext context, int index) {
-                      final CityAchievement item = kCityAchievements[index];
-                      final bool unlocked = item.level <= unlockedLevel;
-                      return Container(
-                        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                        decoration: BoxDecoration(
-                          color: unlocked
-                              ? AppTheme.primarySoft
-                              : const Color(0xFFF7F8FA),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: unlocked
-                                ? AppTheme.accent
-                                : const Color(0xFFE8EAED),
-                            width: unlocked ? 1.5 : 1,
-                          ),
-                        ),
-                        child: Row(
-                          children: <Widget>[
-                            Container(
-                              width: 42,
-                              height: 42,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
+                  child: ListenableBuilder(
+                    listenable: AchievementService.instance,
+                    builder: (BuildContext context, Widget? child) {
+                      final List<CityAchievement> items =
+                          AchievementService.instance.items;
+                      return ListView.separated(
+                        itemCount: items.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 8),
+                        itemBuilder: (BuildContext context, int index) {
+                          final CityAchievement item = items[index];
+                          final bool unlocked = item.level <= unlockedLevel;
+                          return Container(
+                            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                            decoration: BoxDecoration(
+                              color: unlocked
+                                  ? AppTheme.primarySoft
+                                  : const Color(0xFFF7F8FA),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
                                 color: unlocked
-                                    ? AppTheme.primary.withValues(alpha: 0.08)
-                                    : const Color(0xFFECEFF3),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Text(
-                                'Lv.${item.level}',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w800,
-                                  color: unlocked
-                                      ? AppTheme.primary
-                                      : const Color(0xFF9AA3AE),
-                                ),
+                                    ? AppTheme.accent
+                                    : const Color(0xFFE8EAED),
+                                width: unlocked ? 1.5 : 1,
                               ),
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: <Widget>[
-                                  Text(
-                                    item.title,
+                            child: Row(
+                              children: <Widget>[
+                                Container(
+                                  width: 42,
+                                  height: 42,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: unlocked
+                                        ? AppTheme.primary.withValues(alpha: 0.08)
+                                        : const Color(0xFFECEFF3),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Text(
+                                    'Lv.${item.level}',
                                     style: TextStyle(
-                                      fontSize: 15,
+                                      fontSize: 12,
                                       fontWeight: FontWeight.w800,
                                       color: unlocked
                                           ? AppTheme.primary
                                           : const Color(0xFF9AA3AE),
                                     ),
                                   ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    item.description,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: unlocked
-                                          ? const Color(0xFF6B7280)
-                                          : const Color(0xFFB0B7C0),
-                                    ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: <Widget>[
+                                      Text(
+                                        item.title,
+                                        style: TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w800,
+                                          color: unlocked
+                                              ? AppTheme.primary
+                                              : const Color(0xFF9AA3AE),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        item.description,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: unlocked
+                                              ? const Color(0xFF6B7280)
+                                              : const Color(0xFFB0B7C0),
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                ],
-                              ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  '${item.minCities}城',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: unlocked
+                                        ? AppTheme.primary
+                                        : const Color(0xFFB0B7C0),
+                                  ),
+                                ),
+                              ],
                             ),
-                            const SizedBox(width: 8),
-                            Text(
-                              '${item.minCities}城',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: unlocked
-                                    ? AppTheme.primary
-                                    : const Color(0xFFB0B7C0),
-                              ),
-                            ),
-                          ],
-                        ),
+                          );
+                        },
                       );
                     },
                   ),

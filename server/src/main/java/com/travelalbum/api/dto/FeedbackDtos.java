@@ -37,6 +37,9 @@ public final class FeedbackDtos {
             Instant repliedAt,
             Instant createdAt,
             Instant updatedAt,
-            List<FeedbackMessageResponse> messages
+            List<FeedbackMessageResponse> messages,
+            boolean hasUnreadStaffReply
     ) {}
+
+    public record FeedbackUnreadResponse(long count) {}
 }

@@ -4,8 +4,10 @@ import com.travelalbum.api.dto.AuthDtos.AuthTokenResponse;
 import com.travelalbum.config.AppProperties;
 import com.travelalbum.domain.entity.Profile;
 import com.travelalbum.domain.entity.UserSession;
+import com.travelalbum.domain.repository.ProfileRepository;
 import com.travelalbum.domain.repository.UserSessionRepository;
 import com.travelalbum.security.JwtService;
+import com.travelalbum.util.ClientPlatform;
 import com.travelalbum.util.HashUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,16 +21,19 @@ public class SessionService {
 
     private final JwtService jwtService;
     private final UserSessionRepository sessionRepository;
+    private final ProfileRepository profileRepository;
     private final ProfileMapper profileMapper;
     private final int refreshTtlDays;
 
     public SessionService(
             JwtService jwtService,
             UserSessionRepository sessionRepository,
+            ProfileRepository profileRepository,
             ProfileMapper profileMapper,
             AppProperties props) {
         this.jwtService = jwtService;
         this.sessionRepository = sessionRepository;
+        this.profileRepository = profileRepository;
         this.profileMapper = profileMapper;
         this.refreshTtlDays = props.jwt().refreshTtlDays();
     }
@@ -56,6 +61,9 @@ public class SessionService {
         session.setPlatform(platform);
         session.setExpiresAt(Instant.now().plus(refreshTtlDays, ChronoUnit.DAYS));
         sessionRepository.save(session);
+
+        user.setClientPlatform(ClientPlatform.normalize(platform));
+        profileRepository.save(user);
 
         String access = jwtService.createAccessToken(user.getId(), user.getRole());
         return new AuthTokenResponse(

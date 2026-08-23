@@ -1,11 +1,22 @@
 package com.travelalbum.config;
 
+import com.travelalbum.achievement.AchievementCatalog;
+import com.travelalbum.domain.entity.AchievementDefinition;
+import com.travelalbum.domain.entity.AdminRoleEntity;
+import com.travelalbum.domain.entity.ClientVersion;
 import com.travelalbum.domain.entity.HelpArticle;
 import com.travelalbum.domain.entity.Profile;
 import com.travelalbum.domain.entity.SubscriptionPlanEntity;
+import com.travelalbum.domain.entity.UserFeedback;
+import com.travelalbum.domain.repository.AchievementDefinitionRepository;
+import com.travelalbum.domain.repository.AdminRoleRepository;
+import com.travelalbum.domain.repository.ClientVersionRepository;
 import com.travelalbum.domain.repository.HelpArticleRepository;
 import com.travelalbum.domain.repository.ProfileRepository;
 import com.travelalbum.domain.repository.SubscriptionPlanRepository;
+import com.travelalbum.domain.repository.UserFeedbackRepository;
+import com.travelalbum.service.AchievementService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -42,6 +53,15 @@ public class LocalDataSeeder {
 
     @Bean
     @Order(3)
+    CommandLineRunner seedAdminRoles(AdminRoleRepository adminRoles) {
+        return args -> {
+            upsertRole(adminRoles, "SUPER_ADMIN", "超级管理员", "拥有全部后台权限", "*", true);
+            upsertRole(adminRoles, "OPERATOR", "运营人员", "日常运营权限", "users,orders,wishlist,help,feedbacks,photos,travels", true);
+        };
+    }
+
+    @Bean
+    @Order(4)
     CommandLineRunner seedAdmin(ProfileRepository profiles, PasswordEncoder passwordEncoder) {
         return args -> {
             String phone = "+8610000000000";
@@ -51,6 +71,7 @@ public class LocalDataSeeder {
             admin.setPhoneVerifiedAt(Instant.now());
             admin.setDisplayName("系统管理员");
             admin.setRole("ADMIN");
+            admin.setAdminRoleCode("SUPER_ADMIN");
             admin.setDisabled(false);
             admin.setGuest(false);
             admin.setRegistrationCompleted(true);
@@ -61,7 +82,7 @@ public class LocalDataSeeder {
     }
 
     @Bean
-    @Order(4)
+    @Order(5)
     CommandLineRunner seedHelp(HelpArticleRepository helpArticles) {
         return args -> {
             if (helpArticles.count() > 0) {
@@ -88,6 +109,79 @@ public class LocalDataSeeder {
         };
     }
 
+    @Bean
+    @Order(6)
+    CommandLineRunner seedAchievements(
+            AchievementDefinitionRepository achievements,
+            AchievementService achievementService) {
+        return args -> {
+            boolean empty = achievements.count() == 0;
+            boolean legacy = achievements.findById(0)
+                    .map(d -> AchievementCatalog.LEGACY_LEVEL0_TITLE.equals(d.getTitle()))
+                    .orElse(false);
+            if (empty || legacy) {
+                achievementService.syncAppCatalog();
+            } else {
+                achievementService.refreshCache();
+            }
+        };
+    }
+
+    @Bean
+    @Order(7)
+    CommandLineRunner seedClientVersions(ClientVersionRepository versions) {
+        return args -> {
+            if (versions.count() > 0) {
+                return;
+            }
+            ClientVersion app = new ClientVersion();
+            app.setPlatform("APP");
+            app.setVersionName("1.0.0");
+            app.setVersionCode(100);
+            app.setMinSupportedCode(100);
+            app.setForceUpdate(false);
+            app.setReleaseNotes("首个正式版本");
+            app.setPublishedAt(Instant.now());
+            app.setActive(true);
+            versions.save(app);
+
+            ClientVersion mp = new ClientVersion();
+            mp.setPlatform("MINIPROGRAM");
+            mp.setVersionName("1.0.0");
+            mp.setVersionCode(100);
+            mp.setMinSupportedCode(100);
+            mp.setForceUpdate(false);
+            mp.setReleaseNotes("小程序首个版本");
+            mp.setPublishedAt(Instant.now());
+            mp.setActive(true);
+            versions.save(mp);
+        };
+    }
+
+    /** 本地自动确认曾误标为 REPLIED，启动时恢复为 OPEN 以便管理端待办可见。 */
+    @Bean
+    @Order(8)
+    CommandLineRunner reopenAutoAckedFeedbacks(
+            UserFeedbackRepository feedbacks,
+            @Value("${app.feedback.auto-reply-enabled:false}") boolean autoReplyEnabled,
+            @Value("${app.feedback.auto-reply-text:}") String autoReplyText) {
+        return args -> {
+            if (!autoReplyEnabled || autoReplyText == null || autoReplyText.isBlank()) {
+                return;
+            }
+            String ack = autoReplyText.trim();
+            java.util.List<UserFeedback> mistagged =
+                    feedbacks.findByStatusIgnoreCaseAndReply("REPLIED", ack);
+            if (mistagged.isEmpty()) {
+                return;
+            }
+            for (UserFeedback f : mistagged) {
+                f.setStatus("OPEN");
+            }
+            feedbacks.saveAll(mistagged);
+        };
+    }
+
     private static void saveFaq(
             HelpArticleRepository repo,
             String section,
@@ -101,5 +195,21 @@ public class LocalDataSeeder {
         article.setSortOrder(sortOrder);
         article.setPublished(true);
         repo.save(article);
+    }
+
+    private static void upsertRole(
+            AdminRoleRepository repo,
+            String code,
+            String name,
+            String description,
+            String permissions,
+            boolean systemRole) {
+        AdminRoleEntity role = repo.findByCode(code).orElseGet(AdminRoleEntity::new);
+        role.setCode(code);
+        role.setName(name);
+        role.setDescription(description);
+        role.setPermissions(permissions);
+        role.setSystemRole(systemRole);
+        repo.save(role);
     }
 }

@@ -113,6 +113,9 @@ public class AuthService {
         otp.setExpiresAt(Instant.now().plus(props.sms().otpTtlSeconds(), ChronoUnit.SECONDS));
         otp.setDeviceId(req.deviceId());
         otp.setCaptchaPassed(true);
+        if (props.sms().devLogPlaintext()) {
+            otp.setDevCode(code);
+        }
         otpRepository.save(otp);
 
         logSms(phoneE164, purpose, true, null, req.deviceId(), true, otp.getId());
@@ -228,6 +231,56 @@ public class AuthService {
         sessionRepository.revokeAllExcept(profile.getId(), null, Instant.now());
 
         return sessionService.issueTokens(profile, false, req.deviceId(), null);
+    }
+
+    @Transactional
+    public AuthTokenResponse changePassword(UUID userId, ChangePasswordRequest req) {
+        Profile profile = profileRepository.findById(userId)
+                .orElseThrow(() -> new ApiException("not_found", "用户不存在", HttpStatus.NOT_FOUND));
+        if (!profile.hasPassword()) {
+            throw new ApiException("no_password", "该账号尚未设置密码", HttpStatus.BAD_REQUEST);
+        }
+        if (!passwordEncoder.matches(req.oldPassword(), profile.getPasswordHash())) {
+            throw new ApiException("password_mismatch", "当前密码不正确", HttpStatus.BAD_REQUEST);
+        }
+        if (req.oldPassword().equals(req.newPassword())) {
+            throw new ApiException("validation_error", "新密码不能与当前密码相同", HttpStatus.BAD_REQUEST);
+        }
+        validatePassword(req.newPassword());
+        profile.setPasswordHash(passwordEncoder.encode(req.newPassword()));
+        profile.setPasswordSetAt(Instant.now());
+        profileRepository.save(profile);
+
+        UserSession current = null;
+        if (req.refreshToken() != null && !req.refreshToken().isBlank()) {
+            current = sessionRepository
+                    .findByRefreshTokenHashAndRevokedAtIsNull(HashUtils.sha256Hex(req.refreshToken()))
+                    .filter(s -> s.getUser().getId().equals(userId))
+                    .orElse(null);
+        }
+        sessionRepository.revokeAllExcept(
+                profile.getId(),
+                current != null ? current.getId() : null,
+                Instant.now());
+
+        if (current != null) {
+            return sessionService.rotateRefresh(current);
+        }
+        return sessionService.issueTokens(profile, false, req.deviceId(), req.platform());
+    }
+
+    @Transactional
+    public UserProfileResponse setPassword(UUID userId, SetPasswordRequest req) {
+        Profile profile = profileRepository.findById(userId)
+                .orElseThrow(() -> new ApiException("not_found", "用户不存在", HttpStatus.NOT_FOUND));
+        if (profile.hasPassword()) {
+            throw new ApiException("validation_error", "已设置过密码，请使用修改密码", HttpStatus.BAD_REQUEST);
+        }
+        validatePassword(req.newPassword());
+        profile.setPasswordHash(passwordEncoder.encode(req.newPassword()));
+        profile.setPasswordSetAt(Instant.now());
+        profileRepository.save(profile);
+        return profileMapper.toResponse(profile);
     }
 
     @Transactional

@@ -1,10 +1,37 @@
-import { App, Avatar, Button, Input, Select, Space, Table, Tag, Typography } from 'antd'
+import { App, Avatar, Button, Form, Input, Modal, Select, Space, Table, Tag, Typography } from 'antd'
 import { UserOutlined } from '@ant-design/icons'
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { adminApi } from '@/api/admin'
 import { getToken } from '@/auth/session'
 import type { AdminUserItem } from '@/types/admin'
 import dayjs from 'dayjs'
+
+function platformLabel(p?: string) {
+  switch (p?.toUpperCase()) {
+    case 'APP':
+      return 'App'
+    case 'MINIPROGRAM':
+      return '小程序'
+    case 'WEB':
+      return 'Web'
+    default:
+      return '未知'
+  }
+}
+
+function platformColor(p?: string) {
+  switch (p?.toUpperCase()) {
+    case 'APP':
+      return 'blue'
+    case 'MINIPROGRAM':
+      return 'green'
+    case 'WEB':
+      return 'purple'
+    default:
+      return 'default'
+  }
+}
 
 function AuthAvatar({ url, name }: { url?: string; name?: string }) {
   const [src, setSrc] = useState<string>()
@@ -43,19 +70,25 @@ function AuthAvatar({ url, name }: { url?: string; name?: string }) {
 
 export default function UsersPage() {
   const { message, modal } = App.useApp()
+  const navigate = useNavigate()
   const [loading, setLoading] = useState(false)
   const [keyword, setKeyword] = useState('')
-  const [role, setRole] = useState<string>()
+  const [platform, setPlatform] = useState<string>()
   const [page, setPage] = useState(1)
   const [total, setTotal] = useState(0)
   const [rows, setRows] = useState<AdminUserItem[]>([])
+  const [pwdOpen, setPwdOpen] = useState(false)
+  const [pwdUser, setPwdUser] = useState<AdminUserItem>()
+  const [pwdSaving, setPwdSaving] = useState(false)
+  const [pwdForm] = Form.useForm()
 
   const load = async (nextPage = page) => {
     setLoading(true)
     try {
       const data = await adminApi.listUsers({
         keyword,
-        role,
+        appOnly: true,
+        platform,
         page: nextPage - 1,
         size: 20,
       })
@@ -79,7 +112,9 @@ export default function UsersPage() {
       <Typography.Title level={4} style={{ margin: 0 }}>
         用户管理
       </Typography.Title>
-      <Typography.Text type="secondary">App 注册用户列表（含昵称、头像、手机号、注册时间、足迹等级等）</Typography.Text>
+      <Typography.Text type="secondary">
+        App 真实注册用户（含平台、头像、手机号、足迹等级等）
+      </Typography.Text>
       <Space wrap>
         <Input.Search
           placeholder="昵称 / 手机号"
@@ -93,15 +128,14 @@ export default function UsersPage() {
         />
         <Select
           allowClear
-          placeholder="角色"
+          placeholder="平台"
           style={{ width: 140 }}
           options={[
-            { value: 'USER', label: 'USER' },
-            { value: 'ADMIN', label: 'ADMIN' },
+            { value: 'APP', label: 'App' },
+            { value: 'MINIPROGRAM', label: '小程序' },
+            { value: 'WEB', label: 'Web' },
           ]}
-          onChange={(v) => {
-            setRole(v)
-          }}
+          onChange={(v) => setPlatform(v)}
         />
         <Button type="primary" onClick={() => void load(1)}>
           查询
@@ -136,6 +170,14 @@ export default function UsersPage() {
             ),
           },
           {
+            title: '平台',
+            dataIndex: 'clientPlatform',
+            width: 100,
+            render: (v?: string) => (
+              <Tag color={platformColor(v)}>{platformLabel(v)}</Tag>
+            ),
+          },
+          {
             title: '等级',
             width: 160,
             render: (_, row) => (
@@ -158,23 +200,11 @@ export default function UsersPage() {
             render: (v?: string) => <Tag>{v || 'free'}</Tag>,
           },
           {
-            title: '角色',
-            dataIndex: 'role',
-            width: 90,
-            render: (v) => <Tag color={v === 'ADMIN' ? 'blue' : 'default'}>{v}</Tag>,
-          },
-          {
             title: '状态',
             dataIndex: 'disabled',
             width: 90,
             render: (v: boolean) =>
               v ? <Tag color="error">已禁用</Tag> : <Tag color="success">正常</Tag>,
-          },
-          {
-            title: '注册完成',
-            dataIndex: 'registrationCompleted',
-            width: 90,
-            render: (v: boolean) => (v ? '是' : '否'),
           },
           {
             title: '注册时间',
@@ -185,9 +215,23 @@ export default function UsersPage() {
           {
             title: '操作',
             fixed: 'right',
-            width: 160,
+            width: 220,
             render: (_, row) => (
               <Space>
+                <Button size="small" type="link" onClick={() => navigate(`/users/${row.id}`)}>
+                  详情
+                </Button>
+                <Button
+                  size="small"
+                  type="link"
+                  onClick={() => {
+                    setPwdUser(row)
+                    pwdForm.resetFields()
+                    setPwdOpen(true)
+                  }}
+                >
+                  改密
+                </Button>
                 <Button
                   size="small"
                   onClick={() => {
@@ -203,27 +247,74 @@ export default function UsersPage() {
                 >
                   {row.disabled ? '启用' : '禁用'}
                 </Button>
-                <Button
-                  size="small"
-                  onClick={() => {
-                    const next = row.role === 'ADMIN' ? 'USER' : 'ADMIN'
-                    modal.confirm({
-                      title: `确认将角色改为 ${next}？`,
-                      onOk: async () => {
-                        await adminApi.updateUser(row.id, { role: next })
-                        message.success('已更新')
-                        await load()
-                      },
-                    })
-                  }}
-                >
-                  切角色
-                </Button>
               </Space>
             ),
           },
         ]}
       />
+
+      <Modal
+        title={pwdUser ? `修改登录密码 · ${pwdUser.displayName || pwdUser.phone}` : '修改登录密码'}
+        open={pwdOpen}
+        confirmLoading={pwdSaving}
+        onCancel={() => setPwdOpen(false)}
+        onOk={async () => {
+          const values = await pwdForm.validateFields()
+          if (!pwdUser) return
+          setPwdSaving(true)
+          try {
+            await adminApi.resetUserPassword(pwdUser.id, values.newPassword)
+            message.success('密码已更新')
+            setPwdOpen(false)
+            await load()
+          } catch (e) {
+            message.error(e instanceof Error ? e.message : '修改失败')
+          } finally {
+            setPwdSaving(false)
+          }
+        }}
+        destroyOnClose
+      >
+        <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
+          登录密码经加密存储，无法查看原文。可在此设置新密码（至少 8 位，含字母和数字）。
+          {pwdUser?.hasPassword
+            ? ` 当前已设置密码${pwdUser.passwordSetAt ? `（${dayjs(pwdUser.passwordSetAt).format('YYYY-MM-DD HH:mm')}）` : ''}。`
+            : ' 当前用户尚未设置密码。'}
+        </Typography.Paragraph>
+        <Form form={pwdForm} layout="vertical">
+          <Form.Item
+            name="newPassword"
+            label="新密码"
+            rules={[
+              { required: true, message: '请输入新密码' },
+              {
+                pattern: /^(?=.*[A-Za-z])(?=.*\d).{8,}$/,
+                message: '至少 8 位，且包含字母和数字',
+              },
+            ]}
+          >
+            <Input.Password placeholder="新登录密码" autoComplete="new-password" />
+          </Form.Item>
+          <Form.Item
+            name="confirmPassword"
+            label="确认密码"
+            dependencies={['newPassword']}
+            rules={[
+              { required: true, message: '请再次输入密码' },
+              ({ getFieldValue }) => ({
+                validator(_, value) {
+                  if (!value || getFieldValue('newPassword') === value) {
+                    return Promise.resolve()
+                  }
+                  return Promise.reject(new Error('两次输入的密码不一致'))
+                },
+              }),
+            ]}
+          >
+            <Input.Password placeholder="再次输入新密码" autoComplete="new-password" />
+          </Form.Item>
+        </Form>
+      </Modal>
     </Space>
   )
 }

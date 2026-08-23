@@ -20,8 +20,13 @@ public class LocalSchemaPatch {
         return args -> {
             addColumnIfMissing(jdbc, "profiles", "role", "VARCHAR(20) DEFAULT 'USER'");
             addColumnIfMissing(jdbc, "profiles", "disabled", "BOOLEAN DEFAULT FALSE");
+            addColumnIfMissing(jdbc, "profiles", "admin_role_code", "VARCHAR(40)");
+            addColumnIfMissing(jdbc, "profiles", "client_platform", "VARCHAR(20)");
+            addColumnIfMissing(jdbc, "achievement_definitions", "icon_key", "VARCHAR(40)");
             addColumnIfMissing(jdbc, "subscription_plans", "ai_postcard_monthly_limit", "INT DEFAULT 0");
             addColumnIfMissing(jdbc, "poster_jobs", "source_photo_id", "UUID");
+            addColumnIfMissing(jdbc, "user_feedbacks", "user_read_at", "TIMESTAMP");
+            addColumnIfMissing(jdbc, "phone_otp_requests", "dev_code", "VARCHAR(10)");
             jdbc.execute("UPDATE profiles SET role = 'USER' WHERE role IS NULL");
             jdbc.execute("UPDATE profiles SET disabled = FALSE WHERE disabled IS NULL");
             jdbc.execute("""

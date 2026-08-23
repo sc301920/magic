@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 
 const links = [
   { href: '#features', label: '功能介绍' },
-  { href: '#voice', label: '语音记录' },
   { href: '#recommend', label: 'AI 推荐' },
+  { href: '#voice', label: '语音打卡' },
   { href: '#about', label: '关于我们' },
 ]
 
@@ -21,7 +21,8 @@ export function SiteHeader() {
     <header className={`site-header ${scrolled ? 'is-scrolled' : ''}`}>
       <div className="container header-inner">
         <a className="brand" href="#top">
-          自游记
+          <img className="brand-logo" src="/app_icon.png" alt="" width={36} height={36} />
+          <span>自游记</span>
         </a>
         <nav className="nav" aria-label="主导航">
           {links.map((l) => (
@@ -30,9 +31,6 @@ export function SiteHeader() {
             </a>
           ))}
         </nav>
-        <a className="btn btn-primary btn-sm" href="#download">
-          立即下载
-        </a>
       </div>
     </header>
   )

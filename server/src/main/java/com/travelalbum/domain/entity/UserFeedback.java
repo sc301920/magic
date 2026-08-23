@@ -44,6 +44,10 @@ public class UserFeedback {
     @Column(name = "replied_at")
     private Instant repliedAt;
 
+    /** 用户最近一次阅读该反馈会话的时间；用于未读客服回复提醒。 */
+    @Column(name = "user_read_at")
+    private Instant userReadAt;
+
     @OneToMany(mappedBy = "feedback", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("createdAt ASC")
     private List<FeedbackMessage> messages = new ArrayList<>();
@@ -67,6 +71,8 @@ public class UserFeedback {
     public void setReply(String reply) { this.reply = reply; }
     public Instant getRepliedAt() { return repliedAt; }
     public void setRepliedAt(Instant repliedAt) { this.repliedAt = repliedAt; }
+    public Instant getUserReadAt() { return userReadAt; }
+    public void setUserReadAt(Instant userReadAt) { this.userReadAt = userReadAt; }
     public List<FeedbackMessage> getMessages() { return messages; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }

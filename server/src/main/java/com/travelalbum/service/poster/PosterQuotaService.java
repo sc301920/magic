@@ -170,6 +170,33 @@ public class PosterQuotaService {
         return new PurchaseCreditsResponse(added, credits.getBalance());
     }
 
+    /** 管理后台：设置当前周期已用次数（0 ~ limit） */
+    @Transactional
+    public PosterQuotaResponse adminSetUsedCount(UUID userId, int usedCount) {
+        if (usedCount < 0) {
+            throw new ApiException("validation_error", "已用次数不能为负", HttpStatus.BAD_REQUEST);
+        }
+        TierContext ctx = resolveTier(userId);
+        if (usedCount > ctx.limit()) {
+            throw new ApiException(
+                    "validation_error",
+                    "已用次数不能超过套餐限额 " + ctx.limit(),
+                    HttpStatus.BAD_REQUEST);
+        }
+        AiPostcardQuotaUsage usage = usageRepository
+                .findByUserIdAndPeriodKey(userId, ctx.periodKey())
+                .orElseGet(() -> {
+                    AiPostcardQuotaUsage u = new AiPostcardQuotaUsage();
+                    u.setUserId(userId);
+                    u.setPeriodKey(ctx.periodKey());
+                    u.setUsedCount(0);
+                    return u;
+                });
+        usage.setUsedCount(usedCount);
+        usageRepository.save(usage);
+        return getQuota(userId);
+    }
+
     private TierContext resolveTier(UUID userId) {
         UserSubscriptionEntity sub = subscriptionRepository.findByUser_Id(userId).orElse(null);
         String tier = "free";

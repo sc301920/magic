@@ -17,6 +17,26 @@ class CityAchievement {
   /// 视觉符号 key，便于后续换图标资源。
   final String iconKey;
   final bool milestone;
+
+  factory CityAchievement.fromJson(Map<String, dynamic> json) {
+    return CityAchievement(
+      level: (json['level'] as num?)?.toInt() ?? 0,
+      minCities: (json['minCities'] as num?)?.toInt() ?? 0,
+      title: json['title'] as String? ?? '',
+      description: json['description'] as String? ?? '',
+      iconKey: json['iconKey'] as String? ?? 'luggage',
+      milestone: json['milestone'] as bool? ?? false,
+    );
+  }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'level': level,
+        'minCities': minCities,
+        'title': title,
+        'description': description,
+        'iconKey': iconKey,
+        'milestone': milestone,
+      };
 }
 
 /// 11 级成长体系（Lv.0～Lv.10）。
@@ -133,53 +153,6 @@ class CityAchievementProgress {
 
   /// 分享卡副文案。
   String get shareDescription => current.description;
-}
-
-CityAchievement getCurrentAchievement(int cityCount) {
-  final int safe = cityCount < 0 ? 0 : cityCount;
-  return kCityAchievements.lastWhere(
-    (CityAchievement a) => safe >= a.minCities,
-    orElse: () => kCityAchievements.first,
-  );
-}
-
-CityAchievement? getNextAchievement(int cityCount) {
-  final int safe = cityCount < 0 ? 0 : cityCount;
-  for (final CityAchievement a in kCityAchievements) {
-    if (a.minCities > safe) {
-      return a;
-    }
-  }
-  return null;
-}
-
-double getAchievementProgress(int cityCount) {
-  final CityAchievement current = getCurrentAchievement(cityCount);
-  final CityAchievement? next = getNextAchievement(cityCount);
-  if (next == null) {
-    return 1.0;
-  }
-  final int totalRange = next.minCities - current.minCities;
-  if (totalRange <= 0) {
-    return 1.0;
-  }
-  final int currentRange = cityCount - current.minCities;
-  return (currentRange / totalRange).clamp(0.0, 1.0);
-}
-
-CityAchievementProgress resolveCityAchievement(int cityCount) {
-  final int safe = cityCount < 0 ? 0 : cityCount;
-  final CityAchievement current = getCurrentAchievement(safe);
-  final CityAchievement? next = getNextAchievement(safe);
-  final int citiesToNext =
-      next == null ? 0 : (next.minCities - safe).clamp(0, next.minCities);
-  return CityAchievementProgress(
-    cityCount: safe,
-    current: current,
-    next: next,
-    progress: getAchievementProgress(safe),
-    citiesToNext: citiesToNext,
-  );
 }
 
 /// 分享卡主色：随等级成长（文档色彩建议）。

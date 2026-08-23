@@ -13,9 +13,9 @@ export default function App() {
       <main>
         <Hero />
         <Footprints />
-        <AiStory />
         <Memories />
         <RecommendCities />
+        <AiStory />
       </main>
       <SiteFooter />
     </div>

@@ -1,30 +1,29 @@
-import { PhoneMockup } from './PhoneMockup'
+import { AppleIcon, AndroidIcon } from './PlatformIcons'
+import { showComingSoon } from '../utils/download'
 
 export function Hero() {
   return (
     <section className="hero" id="top">
-      <div className="hero-atmosphere" aria-hidden />
-      <div className="container hero-grid">
-        <div className="hero-copy">
-          <p className="brand-mark">自游记</p>
-          <p className="eyebrow">城市足迹 × 旅行回忆</p>
-          <h1>把走过的城市，写成自己的旅行地图</h1>
-          <p className="lead">
-            点亮足迹、写下随感、录下语音、收藏精彩瞬间。AI 还能根据你的足迹，推荐下一站目的地。
-          </p>
-          <div className="hero-actions" id="download">
-            <a className="btn btn-primary" href="#download">
-              <span className="icon-download" aria-hidden />
-              下载自游记
-            </a>
-            <a className="btn btn-ghost" href="#features">
-              <span className="icon-play" aria-hidden />
-              了解功能
-            </a>
+      <div className="container">
+        <div className="hero-panel">
+          <div className="hero-copy">
+            <p className="brand-mark">自游记</p>
+            <p className="eyebrow">城市足迹 · 旅行回忆</p>
+            <h1>走过的地方，都是你的故事</h1>
+            <div className="hero-actions" id="download">
+              <button type="button" className="btn btn-primary" onClick={showComingSoon}>
+                <AppleIcon />
+                iOS 下载
+              </button>
+              <button type="button" className="btn btn-ghost" onClick={showComingSoon}>
+                <AndroidIcon />
+                安卓下载
+              </button>
+            </div>
           </div>
-        </div>
-        <div className="hero-visual">
-          <PhoneMockup />
+          <div className="hero-visual">
+            <img className="hero-skyline" src="/hero-skyline-v2.png" alt="中国城市天际线" />
+          </div>
         </div>
       </div>
     </section>

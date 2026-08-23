@@ -22,49 +22,42 @@ class _HomeOnboardingOverlayState extends State<HomeOnboardingOverlay>
   int _step = 0;
   late final AnimationController _pulse;
 
-  /// 文案与锚点对齐当前主页：顶栏搜索、地图点亮、中间添加、总览/AI、底栏、右侧工具。
+  /// 按新用户真实路径带一遍：先点亮，再打卡，再搜索，最后认识总览和底栏。
   static const List<_GuideStep> _steps = <_GuideStep>[
     _GuideStep(
-      title: '欢迎来到自游记',
-      body: '在中国地图上点亮去过的城市，写下随感、留存照片。接下来快速认识主页常用操作。',
-      anchor: _GuideAnchor.center,
-      icon: Icons.travel_explore_rounded,
-    ),
-    _GuideStep(
-      title: '点亮与查看足迹',
-      body: '在地图上点选城市可添加游记；已点亮的城市会以照片标记展示，点标记可查看详情。',
+      title: '先点亮一座去过的城市',
+      body: '在地图上点你去过的地方，就能记下足迹、照片和随感。这是打开自游记后最值得做的第一步。',
+      hint: '动手：点地图上任意一座城市',
       anchor: _GuideAnchor.mapCenter,
       icon: Icons.touch_app_outlined,
     ),
     _GuideStep(
-      title: '顶部搜索定位',
-      body: '在「自游记」下方的搜索框输入城市或县名，可快速聚焦并高亮地图上的对应位置。',
-      anchor: _GuideAnchor.searchHeader,
-      icon: Icons.search_rounded,
-    ),
-    _GuideStep(
-      title: '添加旅行记录',
-      body: '底部中间的「+」可语音或文字描述行程，由小游帮你解析并点亮城市、补全游记。',
+      title: '一次记下整段旅程',
+      body: '一次去了好几座城？点底部中间的「打卡」，用语音或文字说说行程，小游会帮你点亮城市并补上游记。',
+      hint: '适合：周末出游、一次走多个地方',
       anchor: _GuideAnchor.addButton,
       icon: Icons.add_circle_outline,
     ),
     _GuideStep(
-      title: '旅行总览与 AI 推荐',
-      body: '底部卡片汇总城市、照片与出行天数；点「AI 推荐下一站」，根据足迹发现下一段旅程。',
+      title: '找不到就搜',
+      body: '小岛、县城或地图上不好点的位置，用顶部搜索框输入城市或地点，地图会立刻定位过去。',
+      hint: '例如：平潭、涠洲岛、杭州',
+      anchor: _GuideAnchor.searchHeader,
+      icon: Icons.search_rounded,
+    ),
+    _GuideStep(
+      title: '看看你走了多远',
+      body: '底部卡片会汇总已点亮的城市、照片和出行天数。想去下一站，点「AI 推荐下一站」。',
+      hint: '想专心看地图时，可用右侧按钮打开专注模式',
       anchor: _GuideAnchor.overviewCard,
       icon: Icons.auto_awesome,
     ),
     _GuideStep(
-      title: '足迹 · 心愿 · 我的',
-      body: '底栏可切换：足迹看时间线与成就，心愿收藏想去的城市（含 AI 推荐），我的管理账号与订阅。',
+      title: '足迹、心愿、我的',
+      body: '「足迹」回看时间线和成就；「心愿」收藏想去的城市；「我的」里可以登录、再看本指引和设置。',
+      hint: '准备好了就去点亮第一座城市吧',
       anchor: _GuideAnchor.bottomNav,
-      icon: Icons.bookmark_outline,
-    ),
-    _GuideStep(
-      title: '右侧地图工具',
-      body: '可回到全国视图、开启专注模式（隐藏底部总览）、开关旅行路线，或定位到当前位置。',
-      anchor: _GuideAnchor.toolsRail,
-      icon: Icons.layers_outlined,
+      icon: Icons.explore_outlined,
     ),
   ];
 
@@ -316,10 +309,12 @@ class _GuideStep {
     required this.body,
     required this.anchor,
     required this.icon,
+    this.hint,
   });
 
   final String title;
   final String body;
+  final String? hint;
   final _GuideAnchor anchor;
   final IconData icon;
 }
@@ -382,7 +377,7 @@ class _GuideCard extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  '新手指引 ${stepIndex + 1}/$stepCount',
+                  '带你走一遍  ${stepIndex + 1}/$stepCount',
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
@@ -421,6 +416,39 @@ class _GuideCard extends StatelessWidget {
               color: Colors.grey.shade700,
             ),
           ),
+          if (step.hint != null) ...<Widget>[
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8F1D8),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  const Icon(
+                    Icons.tips_and_updates_outlined,
+                    size: 16,
+                    color: AppTheme.accent,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      step.hint!,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        height: 1.4,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF5C4E22),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 16),
           Row(
             children: List<Widget>.generate(stepCount, (int i) {
@@ -459,7 +487,9 @@ class _GuideCard extends StatelessWidget {
                   shape: const StadiumBorder(),
                 ),
                 child: Text(
-                  isLast ? '开始探索' : '下一步',
+                  isLast
+                      ? '去点亮第一座城市'
+                      : (stepIndex == 0 ? '好，带我看看' : '下一步'),
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),

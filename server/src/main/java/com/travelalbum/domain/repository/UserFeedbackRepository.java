@@ -17,6 +17,19 @@ public interface UserFeedbackRepository extends JpaRepository<UserFeedback, UUID
 
     Optional<UserFeedback> findByIdAndUser_Id(UUID id, UUID userId);
 
+    List<UserFeedback> findByStatusIgnoreCaseAndReply(String status, String reply);
+
+    long countByStatusIgnoreCase(String status);
+
+    @Query("""
+            SELECT COUNT(f) FROM UserFeedback f
+            WHERE f.user.id = :userId
+              AND UPPER(f.status) = 'REPLIED'
+              AND f.repliedAt IS NOT NULL
+              AND (f.userReadAt IS NULL OR f.userReadAt < f.repliedAt)
+            """)
+    long countUnreadStaffReplies(@Param("userId") UUID userId);
+
     @Query("""
             SELECT f FROM UserFeedback f
             WHERE (:status IS NULL OR :status = '' OR f.status = :status)

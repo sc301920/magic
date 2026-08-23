@@ -45,7 +45,7 @@ export default function HelpPage() {
     <Space direction="vertical" size={16} style={{ width: '100%' }}>
       <Space style={{ width: '100%', justifyContent: 'space-between' }}>
         <Typography.Title level={4} style={{ margin: 0 }}>
-          帮助列表
+          帮助中心
         </Typography.Title>
         <Button type="primary" onClick={() => openEditor()}>
           新增帮助

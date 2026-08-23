@@ -1,14 +1,24 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../services/auth_service.dart';
 import '../services/feedback_api.dart';
+import '../services/feedback_inbox_service.dart';
 import '../services/help_api.dart';
 import '../utils/auth_gate.dart';
 import '../widgets/app_dialogs.dart';
+import '../widgets/profile_avatar.dart';
 
 /// 帮助与反馈：帮助 FAQ / 我的反馈 双 Tab。
 class HelpFeedbackPage extends StatefulWidget {
-  const HelpFeedbackPage({super.key});
+  const HelpFeedbackPage({
+    super.key,
+    this.initialTabIndex = 0,
+  });
+
+  /// 0 帮助 / 1 我的反馈。
+  final int initialTabIndex;
 
   @override
   State<HelpFeedbackPage> createState() => _HelpFeedbackPageState();
@@ -116,9 +126,18 @@ class _HelpFeedbackPageState extends State<HelpFeedbackPage>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    final int initial =
+        widget.initialTabIndex.clamp(0, 1);
+    _tabController = TabController(
+      length: 2,
+      vsync: this,
+      initialIndex: initial,
+    );
     _tabController.addListener(_onTabChanged);
     _loadHelp();
+    if (initial == 1) {
+      _ensureFeedbackLoaded();
+    }
   }
 
   Future<void> _loadHelp() async {
@@ -326,9 +345,12 @@ class _HelpFeedbackPageState extends State<HelpFeedbackPage>
         builder: (_) => FeedbackDetailPage(feedbackId: item.id, initial: item),
       ),
     );
-    if (mounted) {
-      await _ensureFeedbackLoaded(force: true);
+    if (!mounted) {
+      return;
     }
+    // 详情内才会 markRead；返回后刷新列表项红点与底部角标
+    await _ensureFeedbackLoaded(force: true);
+    await FeedbackInboxService.instance.refresh();
   }
 
   @override
@@ -359,6 +381,7 @@ class _HelpFeedbackPageState extends State<HelpFeedbackPage>
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: AppTheme.border),
+                boxShadow: AppTheme.cardShadow,
               ),
               child: TabBar(
                 controller: _tabController,
@@ -714,77 +737,91 @@ class _FeedbackListTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool replied = item.hasReply;
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        onTap: onTap,
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
         borderRadius: BorderRadius.circular(14),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(14, 14, 10, 14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppTheme.border),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: replied
-                                ? const Color(0xFFE8F5E9)
-                                : AppTheme.primarySoft,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            item.statusLabel,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
+        border: Border.all(color: AppTheme.border),
+        boxShadow: AppTheme.cardShadow,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 10, 14),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Row(
+                        children: <Widget>[
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
                               color: replied
-                                  ? const Color(0xFF2E7D32)
-                                  : AppTheme.primary,
+                                  ? const Color(0xFFE8F5E9)
+                                  : AppTheme.primarySoft,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              item.statusLabel,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: replied
+                                    ? const Color(0xFF2E7D32)
+                                    : AppTheme.primary,
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          _formatDateTime(item.createdAt),
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: AppTheme.muted,
+                          const SizedBox(width: 8),
+                          Text(
+                            _formatDateTime(item.createdAt),
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppTheme.muted,
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      item.content,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        height: 1.4,
-                        color: AppTheme.title,
-                        fontWeight: FontWeight.w600,
+                          if (item.hasUnreadStaffReply) ...<Widget>[
+                            const Spacer(),
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: const BoxDecoration(
+                                color: Color(0xFFFA5151),
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
-                    ),
-                    if (replied) ...<Widget>[
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 8),
                       Text(
-                        '客服：${item.previewReply}',
-                        maxLines: 1,
+                        item.content,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          height: 1.4,
+                          color: AppTheme.title,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (replied) ...<Widget>[
+                        const SizedBox(height: 6),
+                        Text(
+                          '客服：${item.previewReply}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 12,
                           color: AppTheme.subtitle,
@@ -798,6 +835,7 @@ class _FeedbackListTile extends StatelessWidget {
             ],
           ),
         ),
+      ),
       ),
     );
   }
@@ -848,6 +886,13 @@ class _FeedbackDetailPageState extends State<FeedbackDetailPage> {
     try {
       final FeedbackItem fresh =
           await FeedbackApi.instance.getMine(widget.feedbackId);
+      try {
+        await FeedbackApi.instance.markRead(widget.feedbackId);
+        // 只按服务端未读数刷新；有其他未读时红点应保留
+        await FeedbackInboxService.instance.refresh();
+      } catch (_) {
+        // 已读标记失败不影响详情展示
+      }
       if (!mounted) {
         return;
       }
@@ -914,17 +959,32 @@ class _FeedbackDetailPageState extends State<FeedbackDetailPage> {
     final List<FeedbackMessage> timeline =
         item?.timeline ?? const <FeedbackMessage>[];
     final bool canContinue = item?.canContinue ?? false;
+    const Color wxBg = Color(0xFFEDEDED);
 
     return Scaffold(
-      backgroundColor: AppTheme.surfaceMuted,
+      backgroundColor: wxBg,
       appBar: AppBar(
-        backgroundColor: AppTheme.surfaceMuted,
+        backgroundColor: const Color(0xFFF7F7F7),
         surfaceTintColor: Colors.transparent,
-        elevation: 0,
+        elevation: 0.5,
+        shadowColor: const Color(0x22000000),
         foregroundColor: AppTheme.title,
-        title: const Text(
-          '反馈详情',
-          style: TextStyle(fontWeight: FontWeight.w700),
+        title: Column(
+          children: <Widget>[
+            const Text(
+              '反馈详情',
+              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 17),
+            ),
+            if (item != null)
+              Text(
+                item.statusLabel,
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                  color: AppTheme.muted,
+                ),
+              ),
+          ],
         ),
         centerTitle: true,
       ),
@@ -948,60 +1008,46 @@ class _FeedbackDetailPageState extends State<FeedbackDetailPage> {
               : Column(
                   children: <Widget>[
                     Expanded(
-                      child: ListView.separated(
+                      child: ListView.builder(
                         controller: _scrollCtrl,
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                        padding: const EdgeInsets.fromLTRB(10, 12, 10, 12),
                         itemCount: timeline.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 12),
                         itemBuilder: (BuildContext context, int index) {
                           final FeedbackMessage msg = timeline[index];
-                          final bool isFirstUser = msg.isMine &&
-                              timeline
-                                      .take(index + 1)
-                                      .where((FeedbackMessage m) => m.isMine)
-                                      .length ==
-                                  1;
-                          return _DetailBubble(
-                            title: msg.isMine ? '我的反馈' : '客服回复',
-                            time: msg.createdAt,
-                            body: msg.content,
-                            status: isFirstUser ? item!.statusLabel : null,
-                            mine: msg.isMine,
+                          final bool showTime = index == 0 ||
+                              timeline[index]
+                                      .createdAt
+                                      .difference(
+                                        timeline[index - 1].createdAt,
+                                      )
+                                      .inMinutes
+                                      .abs() >=
+                                  5;
+                          return _ChatBubble(
+                            message: msg,
+                            showTime: showTime,
                           );
                         },
                       ),
                     ),
                     if (!item!.hasReply)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                        child: Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: AppTheme.border),
-                          ),
-                          child: const Text(
-                            '客服暂未回复，请耐心等待。你也可以补充说明。',
-                            style: TextStyle(
-                              fontSize: 13,
-                              height: 1.5,
-                              color: AppTheme.subtitle,
-                            ),
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(24, 0, 24, 8),
+                        child: Text(
+                          '客服暂未回复，请耐心等待。你也可以补充说明。',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12,
+                            height: 1.4,
+                            color: AppTheme.muted,
                           ),
                         ),
                       ),
                     SafeArea(
                       top: false,
                       child: Container(
-                        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-                        decoration: const BoxDecoration(
-                          color: Colors.white,
-                          border: Border(
-                            top: BorderSide(color: AppTheme.border),
-                          ),
-                        ),
+                        padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+                        color: const Color(0xFFF7F7F7),
                         child: canContinue
                             ? Row(
                                 crossAxisAlignment: CrossAxisAlignment.end,
@@ -1012,47 +1058,79 @@ class _FeedbackDetailPageState extends State<FeedbackDetailPage> {
                                       minLines: 1,
                                       maxLines: 4,
                                       maxLength: 500,
+                                      style: const TextStyle(fontSize: 16),
                                       decoration: InputDecoration(
                                         hintText: '继续反馈…',
+                                        hintStyle: const TextStyle(
+                                          color: Color(0xFFB2B2B2),
+                                          fontSize: 16,
+                                        ),
                                         counterText: '',
                                         filled: true,
-                                        fillColor: AppTheme.surfaceMuted,
+                                        fillColor: Colors.white,
+                                        isDense: true,
                                         contentPadding:
                                             const EdgeInsets.symmetric(
-                                          horizontal: 14,
-                                          vertical: 12,
+                                          horizontal: 12,
+                                          vertical: 10,
                                         ),
                                         border: OutlineInputBorder(
                                           borderRadius:
-                                              BorderRadius.circular(12),
+                                              BorderRadius.circular(6),
                                           borderSide: BorderSide.none,
                                         ),
                                       ),
+                                      onChanged: (_) => setState(() {}),
                                       onSubmitted: (_) => _sendFollowUp(),
                                     ),
                                   ),
                                   const SizedBox(width: 8),
-                                  FilledButton(
-                                    onPressed: _sending ? null : _sendFollowUp,
-                                    style: AppDialogs.primaryButtonStyle,
-                                    child: _sending
-                                        ? const SizedBox(
-                                            width: 18,
-                                            height: 18,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                              color: Colors.white,
+                                  SizedBox(
+                                    height: 36,
+                                    child: FilledButton(
+                                      onPressed: _sending ||
+                                              _inputCtrl.text.trim().isEmpty
+                                          ? null
+                                          : _sendFollowUp,
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor:
+                                            const Color(0xFF07C160),
+                                        disabledBackgroundColor:
+                                            const Color(0xFFB2E0C4),
+                                        foregroundColor: Colors.white,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 14,
+                                        ),
+                                        minimumSize: const Size(56, 36),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(6),
+                                        ),
+                                      ),
+                                      child: _sending
+                                          ? const SizedBox(
+                                              width: 16,
+                                              height: 16,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                                color: Colors.white,
+                                              ),
+                                            )
+                                          : const Text(
+                                              '发送',
+                                              style: TextStyle(fontSize: 15),
                                             ),
-                                          )
-                                        : const Text('发送'),
+                                    ),
                                   ),
                                 ],
                               )
                             : const Padding(
                                 padding: EdgeInsets.symmetric(vertical: 8),
-                                child: Text(
-                                  '该反馈已关闭，无法继续回复',
-                                  style: TextStyle(color: AppTheme.muted),
+                                child: Center(
+                                  child: Text(
+                                    '该反馈已关闭，无法继续回复',
+                                    style: TextStyle(color: AppTheme.muted),
+                                  ),
                                 ),
                               ),
                       ),
@@ -1063,75 +1141,171 @@ class _FeedbackDetailPageState extends State<FeedbackDetailPage> {
   }
 }
 
-class _DetailBubble extends StatelessWidget {
-  const _DetailBubble({
-    required this.title,
-    required this.body,
-    required this.mine,
-    this.time,
-    this.status,
+/// 左右对话气泡：尽量贴近微信会话样式。
+class _ChatBubble extends StatelessWidget {
+  const _ChatBubble({
+    required this.message,
+    this.showTime = true,
   });
 
-  final String title;
-  final String body;
-  final bool mine;
-  final DateTime? time;
-  final String? status;
+  final FeedbackMessage message;
+  final bool showTime;
+
+  static const Color _wxGreen = Color(0xFF95EC69);
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+    final bool mine = message.isMine;
+    final AuthService auth = AuthService.instance;
+    final Widget avatar = mine
+        ? ProfileAvatar(
+            avatarUrl: auth.user?.avatarUrl,
+            displayName: auth.user?.displayName ?? '我',
+            radius: 20,
+            imageBytes: auth.avatarBytes,
+          )
+        : const _StaffAvatar(radius: 20);
+
+    final Widget bubbleBody = Container(
+      constraints: BoxConstraints(
+        maxWidth: MediaQuery.sizeOf(context).width * 0.62,
+      ),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: mine ? AppTheme.border : AppTheme.primarySoftBorder,
+        color: mine ? _wxGreen : Colors.white,
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        message.content,
+        style: const TextStyle(
+          fontSize: 16,
+          height: 1.4,
+          color: Color(0xFF191919),
         ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                  color: mine ? AppTheme.title : AppTheme.primary,
+    );
+
+    final Widget bubbleWithTail = Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: mine
+          ? <Widget>[
+              bubbleBody,
+              CustomPaint(
+                size: const Size(6, 12),
+                painter: _BubbleTailPainter(color: _wxGreen, pointRight: true),
+              ),
+            ]
+          : <Widget>[
+              CustomPaint(
+                size: const Size(6, 12),
+                painter: _BubbleTailPainter(
+                  color: Colors.white,
+                  pointRight: false,
                 ),
               ),
-              const Spacer(),
-              if (status != null)
-                Text(
-                  status!,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.muted,
-                  ),
-                ),
+              bubbleBody,
             ],
+    );
+
+    final Widget content = Column(
+      crossAxisAlignment:
+          mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+      children: <Widget>[
+        if (!mine)
+          const Padding(
+            padding: EdgeInsets.only(left: 2, bottom: 4),
+            child: Text(
+              '客服',
+              style: TextStyle(fontSize: 12, color: Color(0xFFB2B2B2)),
+            ),
           ),
-          if (time != null) ...<Widget>[
-            const SizedBox(height: 4),
-            Text(
-              _formatDateTime(time!),
-              style: const TextStyle(fontSize: 12, color: AppTheme.muted),
+        bubbleWithTail,
+      ],
+    );
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        children: <Widget>[
+          if (showTime)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                _formatDateTime(message.createdAt),
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: Color(0xFFB2B2B2),
+                ),
+              ),
             ),
-          ],
-          const SizedBox(height: 10),
-          Text(
-            body,
-            style: const TextStyle(
-              fontSize: 15,
-              height: 1.55,
-              color: AppTheme.title,
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment:
+                mine ? MainAxisAlignment.end : MainAxisAlignment.start,
+            children: mine
+                ? <Widget>[
+                    Flexible(child: content),
+                    const SizedBox(width: 8),
+                    avatar,
+                  ]
+                : <Widget>[
+                    avatar,
+                    const SizedBox(width: 8),
+                    Flexible(child: content),
+                  ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _BubbleTailPainter extends CustomPainter {
+  _BubbleTailPainter({required this.color, required this.pointRight});
+
+  final Color color;
+  final bool pointRight;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Paint paint = Paint()..color = color;
+    final Path path = Path();
+    if (pointRight) {
+      path
+        ..moveTo(0, 0)
+        ..lineTo(size.width, size.height * 0.35)
+        ..lineTo(0, size.height * 0.7)
+        ..close();
+    } else {
+      path
+        ..moveTo(size.width, 0)
+        ..lineTo(0, size.height * 0.35)
+        ..lineTo(size.width, size.height * 0.7)
+        ..close();
+    }
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _BubbleTailPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.pointRight != pointRight;
+}
+
+class _StaffAvatar extends StatelessWidget {
+  const _StaffAvatar({this.radius = 20});
+
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: const Color(0xFFE8F5E9),
+      child: Icon(
+        Icons.support_agent_rounded,
+        size: radius + 2,
+        color: const Color(0xFF07C160),
       ),
     );
   }
@@ -1154,27 +1328,33 @@ class _SearchField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TextField(
-      controller: controller,
-      onChanged: onChanged,
-      decoration: InputDecoration(
-        hintText: '搜索常见问题…',
-        hintStyle: const TextStyle(color: AppTheme.muted, fontSize: 14),
-        prefixIcon: const Icon(Icons.search_rounded, color: AppTheme.muted),
-        filled: true,
-        fillColor: Colors.white,
-        contentPadding: const EdgeInsets.symmetric(vertical: 14),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: AppTheme.border),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: AppTheme.border),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: AppTheme.primary, width: 1.2),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: AppTheme.cardShadow,
+      ),
+      child: TextField(
+        controller: controller,
+        onChanged: onChanged,
+        decoration: InputDecoration(
+          hintText: '搜索常见问题…',
+          hintStyle: const TextStyle(color: AppTheme.muted, fontSize: 14),
+          prefixIcon: const Icon(Icons.search_rounded, color: AppTheme.muted),
+          filled: true,
+          fillColor: Colors.white,
+          contentPadding: const EdgeInsets.symmetric(vertical: 14),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: AppTheme.border),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: AppTheme.border),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: AppTheme.primary, width: 1.2),
+          ),
         ),
       ),
     );
@@ -1207,13 +1387,7 @@ class _FaqSectionCard extends StatelessWidget {
                 ],
               )
             : null,
-        boxShadow: const <BoxShadow>[
-          BoxShadow(
-            color: Color(0x08000000),
-            blurRadius: 10,
-            offset: Offset(0, 3),
-          ),
-        ],
+        boxShadow: AppTheme.cardShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

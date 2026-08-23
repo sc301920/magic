@@ -347,6 +347,7 @@ class AuthService extends ChangeNotifier {
           _pendingPhoneE164 ?? toE164(_pendingPhoneLocal ?? '');
       await _applyAuthResponse(res, phoneE164);
       _passwordResetToken = null;
+      await SubscriptionService.instance.refreshFromServer();
     } on ApiException catch (e) {
       throw AuthException(e.message);
     } catch (e) {
@@ -481,7 +482,20 @@ class AuthService extends ChangeNotifier {
     if (!isValidPassword(newPassword)) {
       throw AuthException('密码至少 8 位，且包含字母和数字');
     }
-    throw AuthException('设置密码接口尚未开放，请在注册完成页设置');
+    try {
+      final Map<String, dynamic> res = await withFreshToken(
+        (String? token) => _api.post(
+          '/v1/auth/password/set',
+          accessToken: token,
+          body: <String, dynamic>{'newPassword': newPassword},
+        ),
+      );
+      _user = _userFromJson(res, phoneE164: _user!.phoneE164);
+      notifyListeners();
+      await SubscriptionService.instance.refreshFromServer();
+    } on ApiException catch (e) {
+      throw AuthException(e.message);
+    }
   }
 
   Future<void> changePassword({
@@ -498,7 +512,27 @@ class AuthService extends ChangeNotifier {
     if (!isValidPassword(newPassword)) {
       throw AuthException('密码至少 8 位，且包含字母和数字');
     }
-    throw AuthException('修改密码请使用「忘记密码」流程');
+    if (oldPassword == newPassword) {
+      throw AuthException('新密码不能与当前密码相同');
+    }
+    try {
+      final Map<String, dynamic> res = await withFreshToken(
+        (String? token) => _api.post(
+          '/v1/auth/password/change',
+          accessToken: token,
+          body: <String, dynamic>{
+            'oldPassword': oldPassword,
+            'newPassword': newPassword,
+            if (_refreshToken != null) 'refreshToken': _refreshToken,
+            'platform': _platform,
+          },
+        ),
+      );
+      await _applyAuthResponse(res, _user!.phoneE164);
+      await SubscriptionService.instance.refreshFromServer();
+    } on ApiException catch (e) {
+      throw AuthException(e.message);
+    }
   }
 
   Future<void> logout() async {
@@ -618,6 +652,7 @@ class AuthService extends ChangeNotifier {
     // 未完善资料时业务 API 会 403；此时拉地点会误触发清会话
     if (_user?.registrationCompleted == true) {
       _refreshLocationsQuietly();
+      unawaited(SubscriptionService.instance.refreshFromServer());
     }
   }
 

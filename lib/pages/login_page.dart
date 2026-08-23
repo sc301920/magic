@@ -45,6 +45,20 @@ class _LoginPageState extends State<LoginPage> {
   bool _rememberMe = true;
   bool _agreedToTerms = false;
 
+  static const List<BoxShadow> _cardShadows = <BoxShadow>[
+    BoxShadow(
+      color: Color(0x18000000),
+      blurRadius: 36,
+      offset: Offset(0, 16),
+      spreadRadius: -2,
+    ),
+    BoxShadow(
+      color: Color(0x0F000000),
+      blurRadius: 10,
+      offset: Offset(0, 4),
+    ),
+  ];
+
   bool get _isOtpTab => _tabIndex == 1;
 
   @override
@@ -267,32 +281,11 @@ class _LoginPageState extends State<LoginPage> {
   Widget _buildHero() {
     return Column(
       children: <Widget>[
-        Container(
-          width: 78,
-          height: 78,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: Colors.white,
-            boxShadow: <BoxShadow>[
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.12),
-                blurRadius: 22,
-                spreadRadius: 2,
-              ),
-              BoxShadow(
-                color: Colors.black.withOpacity(0.06),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
-              ),
-            ],
-            border: Border.all(color: AppTheme.primarySoftBorder, width: 3),
-          ),
-          child: const ClipOval(
-            child: Image(
-              image: AssetImage('assets/app_icon.png'),
-              fit: BoxFit.cover,
-            ),
-          ),
+        const Image(
+          image: AssetImage('assets/logo.png'),
+          width: 64,
+          height: 64,
+          filterQuality: FilterQuality.high,
         ),
         const SizedBox(height: 18),
         const Text(
@@ -326,13 +319,7 @@ class _LoginPageState extends State<LoginPage> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(28),
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: AppTheme.primary.withValues(alpha: 0.08),
-            blurRadius: 28,
-            offset: const Offset(0, 12),
-          ),
-        ],
+        boxShadow: _cardShadows,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -685,8 +672,8 @@ class _LoginTabChip extends StatelessWidget {
     return Material(
       color: selected ? Colors.white : Colors.transparent,
       borderRadius: BorderRadius.circular(11),
-      elevation: selected ? 1 : 0,
-      shadowColor: AppTheme.primary.withValues(alpha: 0.2),
+      elevation: selected ? 2 : 0,
+      shadowColor: const Color(0x33000000),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(11),
@@ -723,8 +710,8 @@ class _PrimaryButton extends StatelessWidget {
           backgroundColor: AppTheme.accent,
           foregroundColor: Colors.white,
           disabledBackgroundColor: AppTheme.accent.withValues(alpha: 0.45),
-          elevation: 2,
-          shadowColor: AppTheme.accent.withValues(alpha: 0.35),
+          elevation: 3,
+          shadowColor: const Color(0x3D000000),
           shape: const StadiumBorder(),
         ),
         child: Text(

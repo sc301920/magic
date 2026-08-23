@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import '../data/city_display_aliases.dart';
 import '../models/city_achievement.dart';
 import '../models/travel_city.dart';
+import '../services/achievement_service.dart';
 import '../services/auth_service.dart';
 import '../utils/poster_export.dart';
 import '../widgets/app_dialogs.dart';

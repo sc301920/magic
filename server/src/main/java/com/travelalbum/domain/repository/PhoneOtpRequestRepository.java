@@ -1,10 +1,9 @@
 package com.travelalbum.domain.repository;
 
 import com.travelalbum.domain.entity.PhoneOtpRequest;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
-
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -31,4 +30,14 @@ public interface PhoneOtpRequestRepository extends JpaRepository<PhoneOtpRequest
     @Modifying
     @Query("DELETE FROM PhoneOtpRequest r WHERE r.phoneE164 = :phone")
     void deleteByPhoneE164(@Param("phone") String phoneE164);
+
+    @Query("""
+            SELECT r FROM PhoneOtpRequest r
+            WHERE (:phone IS NULL OR :phone = '' OR r.phoneE164 LIKE CONCAT('%', :phone, '%'))
+              AND (:purpose IS NULL OR :purpose = '' OR LOWER(r.purpose) = LOWER(:purpose))
+            """)
+    Page<PhoneOtpRequest> search(
+            @Param("phone") String phone,
+            @Param("purpose") String purpose,
+            Pageable pageable);
 }

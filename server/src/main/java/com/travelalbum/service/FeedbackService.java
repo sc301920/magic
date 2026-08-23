@@ -57,6 +57,37 @@ public class FeedbackService {
         return toResponse(requireMine(userId, feedbackId));
     }
 
+    @Transactional(readOnly = true)
+    public long unreadStaffReplyCount(UUID userId) {
+        return feedbackRepository.countUnreadStaffReplies(userId);
+    }
+
+    /** 用户打开反馈详情时标记已读。 */
+    @Transactional
+    public FeedbackResponse markRead(UUID userId, UUID feedbackId) {
+        UserFeedback feedback = requireMine(userId, feedbackId);
+        feedback.setUserReadAt(Instant.now());
+        return toResponse(feedback);
+    }
+
+    /** 批量标已读（管理/显式调用）；客户端进入列表不会自动调用。 */
+    @Transactional
+    public long markAllStaffRepliesRead(UUID userId) {
+        List<UserFeedback> list = feedbackRepository.findByUser_IdOrderByCreatedAtDesc(userId);
+        Instant now = Instant.now();
+        long marked = 0;
+        for (UserFeedback f : list) {
+            if (hasUnreadStaffReply(f)) {
+                f.setUserReadAt(now);
+                marked++;
+            }
+        }
+        if (marked > 0) {
+            feedbackRepository.saveAll(list);
+        }
+        return marked;
+    }
+
     @Transactional
     public FeedbackResponse create(UUID userId, CreateFeedbackRequest req) {
         Profile user = profileRepository.findById(userId)
@@ -73,7 +104,8 @@ public class FeedbackService {
         addMessage(feedback, "USER", content);
 
         if (autoReplyEnabled && autoReplyText != null && !autoReplyText.isBlank()) {
-            addStaffReply(feedback, autoReplyText.trim());
+            // 自动确认仅回执，不视为客服已处理，保持 OPEN 供管理端待办
+            addAutoAck(feedback, autoReplyText.trim());
         }
 
         feedbackRepository.save(feedback);
@@ -126,7 +158,18 @@ public class FeedbackService {
         addMessage(feedback, "STAFF", reply);
         feedback.setReply(reply);
         feedback.setRepliedAt(Instant.now());
+        feedback.setUserReadAt(null);
         feedback.setStatus("REPLIED");
+    }
+
+    /** 系统自动确认：写入客服消息，但不把工单标为已处理。 */
+    private void addAutoAck(UserFeedback feedback, String reply) {
+        addMessage(feedback, "STAFF", reply);
+        feedback.setReply(reply);
+        feedback.setRepliedAt(Instant.now());
+        // 自动确认不算客服回复提醒，直接标为已读
+        feedback.setUserReadAt(Instant.now());
+        feedback.setStatus("OPEN");
     }
 
     private void addMessage(UserFeedback feedback, String sender, String content) {
@@ -160,10 +203,24 @@ public class FeedbackService {
                 .orElseThrow(() -> new ApiException("not_found", "反馈不存在", HttpStatus.NOT_FOUND));
     }
 
+    /** 供管理端读取完整会话（含兼容旧数据合成）。 */
+    @Transactional(readOnly = true)
+    public List<FeedbackMessageResponse> listMessages(UUID feedbackId) {
+        UserFeedback feedback = feedbackRepository.findById(feedbackId)
+                .orElseThrow(() -> new ApiException("not_found", "反馈不存在", HttpStatus.NOT_FOUND));
+        return ensureMessages(feedback).stream()
+                .map(m -> new FeedbackMessageResponse(
+                        m.getId() == null ? "" : m.getId().toString(),
+                        m.getSender(),
+                        m.getContent(),
+                        m.getCreatedAt()))
+                .toList();
+    }
+
     private FeedbackResponse toResponse(UserFeedback f) {
         List<FeedbackMessageResponse> messages = ensureMessages(f).stream()
                 .map(m -> new FeedbackMessageResponse(
-                        m.getId().toString(),
+                        m.getId() == null ? "" : m.getId().toString(),
                         m.getSender(),
                         m.getContent(),
                         m.getCreatedAt()))
@@ -176,8 +233,20 @@ public class FeedbackService {
                 f.getRepliedAt(),
                 f.getCreatedAt(),
                 f.getUpdatedAt(),
-                messages
+                messages,
+                hasUnreadStaffReply(f)
         );
+    }
+
+    private static boolean hasUnreadStaffReply(UserFeedback f) {
+        if (f.getRepliedAt() == null) {
+            return false;
+        }
+        if (!"REPLIED".equalsIgnoreCase(f.getStatus())) {
+            return false;
+        }
+        Instant readAt = f.getUserReadAt();
+        return readAt == null || readAt.isBefore(f.getRepliedAt());
     }
 
     /** 兼容旧数据：无消息表记录时，用 content/reply 合成会话。 */

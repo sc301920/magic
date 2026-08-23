@@ -52,6 +52,16 @@ public class AuthController {
         return authService.confirmPasswordReset(body);
     }
 
+    @PostMapping("/password/change")
+    public AuthTokenResponse changePassword(@Valid @RequestBody ChangePasswordRequest body) {
+        return authService.changePassword(CurrentUser.requireUserId(), body);
+    }
+
+    @PostMapping("/password/set")
+    public UserProfileResponse setPassword(@Valid @RequestBody SetPasswordRequest body) {
+        return authService.setPassword(CurrentUser.requireUserId(), body);
+    }
+
     @PostMapping("/oauth/google")
     public AuthTokenResponse googleLogin(@Valid @RequestBody GoogleLoginRequest body) {
         return authService.loginWithGoogle(body);

@@ -169,6 +169,7 @@ class _DeletionHeroCard extends StatelessWidget {
         color: const Color(0xFFFFF5F5),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: const Color(0xFFF3D0D0)),
+        boxShadow: AppTheme.cardShadow,
       ),
       child: const Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -237,6 +238,7 @@ class _DeletionSectionCard extends StatelessWidget {
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: AppTheme.border),
+        boxShadow: AppTheme.cardShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -311,6 +313,7 @@ class _CoolingPeriodCard extends StatelessWidget {
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: AppTheme.border),
+        boxShadow: AppTheme.cardShadow,
       ),
       child: const Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -370,6 +373,7 @@ class _ConfirmCard extends StatelessWidget {
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: AppTheme.border),
+        boxShadow: AppTheme.cardShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
