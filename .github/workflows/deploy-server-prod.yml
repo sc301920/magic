@@ -1,11 +1,11 @@
-# 正式服 server 发布：GitHub 编译测试出 jar，SCP 到阿里云 Windows ECS，再重启服务。
+# 正式服 server 发布：GitHub 编译测试出 jar，用系统 scp/ssh 传到阿里云 Windows ECS，再重启服务。
 #
 # 仓库 Secrets（Settings → Secrets and variables → Actions）：
 #   ECS_HOST              ECS 公网 IP 或域名
 #   ECS_USERNAME          SSH 用户（如 Administrator）
-#   ECS_SSH_PRIVATE_KEY   对应公钥已写入 ECS 的 .ssh/authorized_keys
+#   ECS_SSH_PRIVATE_KEY   对应公钥已写入 ECS 的 .ssh/authorized_keys（保留换行）
 #   ECS_SSH_PORT          可选，默认 22
-#   ECS_DEPLOY_DIR        可选，默认 D:\travel-album
+#   ECS_DEPLOY_DIR        可选，默认 D:/travel-album（请用正斜杠）
 #   ECS_SERVICE_NAME      可选，默认 TravelAlbum
 #   ECS_HEALTH_URL        可选，默认 http://127.0.0.1:8080/v1/subscription/plans
 #
@@ -32,11 +32,27 @@ jobs:
     timeout-minutes: 25
 
     steps:
+      - name: Check required secrets
+        env:
+          HAS_HOST: ${{ secrets.ECS_HOST != '' }}
+          HAS_USER: ${{ secrets.ECS_USERNAME != '' }}
+          HAS_KEY: ${{ secrets.ECS_SSH_PRIVATE_KEY != '' }}
+        run: |
+          missing=""
+          [ "$HAS_HOST" = "true" ] || missing="$missing ECS_HOST"
+          [ "$HAS_USER" = "true" ] || missing="$missing ECS_USERNAME"
+          [ "$HAS_KEY" = "true" ] || missing="$missing ECS_SSH_PRIVATE_KEY"
+          if [ -n "$missing" ]; then
+            echo "缺少仓库 Secrets:$missing"
+            echo "到 Settings → Secrets and variables → Actions 添加后重跑。"
+            exit 1
+          fi
+
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -61,29 +77,42 @@ jobs:
           echo "file=$(basename "$JAR")" >> "$GITHUB_OUTPUT"
           ls -lh "$JAR"
 
-      - name: Upload jar and deploy script
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.ECS_HOST }}
-          username: ${{ secrets.ECS_USERNAME }}
-          key: ${{ secrets.ECS_SSH_PRIVATE_KEY }}
-          port: ${{ secrets.ECS_SSH_PORT || 22 }}
-          source: "server/target/${{ steps.jar.outputs.file }},server/scripts/ecs-deploy.ps1"
-          target: ${{ secrets.ECS_DEPLOY_DIR || 'D:/travel-album' }}
-          strip_components: 2
-          overwrite: true
-
-      - name: Swap jar and restart Windows service
-        uses: appleboy/ssh-action@v1.2.2
+      - name: Upload jar and restart Windows service
         env:
-          ECS_DEPLOY_DIR: ${{ secrets.ECS_DEPLOY_DIR || 'D:\travel-album' }}
+          ECS_HOST: ${{ secrets.ECS_HOST }}
+          ECS_USERNAME: ${{ secrets.ECS_USERNAME }}
+          ECS_SSH_PRIVATE_KEY: ${{ secrets.ECS_SSH_PRIVATE_KEY }}
+          ECS_SSH_PORT: ${{ secrets.ECS_SSH_PORT || '22' }}
+          ECS_DEPLOY_DIR: ${{ secrets.ECS_DEPLOY_DIR || 'D:/travel-album' }}
           ECS_SERVICE_NAME: ${{ secrets.ECS_SERVICE_NAME || 'TravelAlbum' }}
           ECS_HEALTH_URL: ${{ secrets.ECS_HEALTH_URL || 'http://127.0.0.1:8080/v1/subscription/plans' }}
-        with:
-          host: ${{ secrets.ECS_HOST }}
-          username: ${{ secrets.ECS_USERNAME }}
-          key: ${{ secrets.ECS_SSH_PRIVATE_KEY }}
-          port: ${{ secrets.ECS_SSH_PORT || 22 }}
-          envs: ECS_DEPLOY_DIR,ECS_SERVICE_NAME,ECS_HEALTH_URL
-          script: |
-            powershell.exe -NoProfile -ExecutionPolicy Bypass -File "${{ secrets.ECS_DEPLOY_DIR || 'D:/travel-album' }}/ecs-deploy.ps1"
+          JAR_FILE: ${{ steps.jar.outputs.file }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          printf '%s\n' "$ECS_SSH_PRIVATE_KEY" > ~/.ssh/ecs_key
+          chmod 600 ~/.ssh/ecs_key
+          SSH=(ssh -i ~/.ssh/ecs_key -p "$ECS_SSH_PORT" -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=20)
+          SCP=(scp -i ~/.ssh/ecs_key -P "$ECS_SSH_PORT" -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=20)
+          REMOTE="${ECS_USERNAME}@${ECS_HOST}"
+          DIR_WIN="${ECS_DEPLOY_DIR//\\//}"
+
+          echo "==> SSH probe ${REMOTE}:${ECS_SSH_PORT}"
+          if ! "${SSH[@]}" "$REMOTE" "powershell.exe -NoProfile -Command \"Write-Output 'ssh-ok'\""; then
+            echo "SSH 登录失败。请检查："
+            echo "1) ECS 上 Get-Service sshd 是否 Running"
+            echo "2) 阿里云安全组是否放行 TCP ${ECS_SSH_PORT}"
+            echo "3) Secrets 私钥是否完整（含 BEGIN/END，保留换行）"
+            echo "4) 公钥是否在 C:\\Users\\${ECS_USERNAME}\\.ssh\\authorized_keys"
+            exit 1
+          fi
+
+          echo "==> Ensure deploy dir: ${DIR_WIN}"
+          "${SSH[@]}" "$REMOTE" "powershell.exe -NoProfile -Command \"New-Item -ItemType Directory -Force -Path '${DIR_WIN}' | Out-Null\""
+
+          echo "==> Upload jar + script"
+          "${SCP[@]}" "server/target/${JAR_FILE}" "${REMOTE}:${DIR_WIN}/app.jar.new"
+          "${SCP[@]}" "server/scripts/ecs-deploy.ps1" "${REMOTE}:${DIR_WIN}/ecs-deploy.ps1"
+
+          echo "==> Swap jar and restart service"
+          "${SSH[@]}" "$REMOTE" "powershell.exe -NoProfile -ExecutionPolicy Bypass -File '${DIR_WIN}/ecs-deploy.ps1'"

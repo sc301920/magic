@@ -5,6 +5,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$DeployDir = $DeployDir -replace '/', '\'
 
 $newJar = Join-Path $DeployDir 'app.jar.new'
 $jar = Join-Path $DeployDir 'app.jar'
