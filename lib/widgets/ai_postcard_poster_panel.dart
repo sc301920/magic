@@ -673,11 +673,15 @@ class AiPostcardPosterPanelState extends State<AiPostcardPosterPanel> {
             TextButton(
               onPressed: _openExampleGallery,
               style: TextButton.styleFrom(
-                foregroundColor: const Color(0xFF8B7355),
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                backgroundColor: AppTheme.accent,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 minimumSize: Size.zero,
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 visualDensity: VisualDensity.compact,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(999),
+                ),
               ),
               child: const Text(
                 '示例',

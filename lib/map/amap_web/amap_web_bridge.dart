@@ -121,7 +121,7 @@ class AmapWebBridge {
     var style = document.createElement('style');
     style.id = 'pm-ins-theme';
     style.textContent =
-      '.pm .card .btn{background:#E7C15A!important}' +
+      '.pm .card .btn{background:#4FAF76!important}' +
       '.pm .card .head{display:flex;align-items:flex-start;gap:8px}' +
       '.pm .card .name{flex:1;min-width:0}' +
       '.pm .card .close{flex:0 0 auto;width:22px;height:22px;border:0;border-radius:999px;background:#F2F2F2;color:#6C737A;font-size:15px;line-height:22px;padding:0;cursor:pointer}' +

@@ -1319,7 +1319,7 @@ class _FootprintAchievementTitle extends StatelessWidget {
                                   alignment: Alignment.center,
                                   decoration: BoxDecoration(
                                     color: unlocked
-                                        ? AppTheme.primary.withValues(alpha: 0.08)
+                                        ? AppTheme.accent
                                         : const Color(0xFFECEFF3),
                                     borderRadius: BorderRadius.circular(12),
                                   ),
@@ -1329,7 +1329,7 @@ class _FootprintAchievementTitle extends StatelessWidget {
                                       fontSize: 12,
                                       fontWeight: FontWeight.w800,
                                       color: unlocked
-                                          ? AppTheme.primary
+                                          ? Colors.white
                                           : const Color(0xFF9AA3AE),
                                     ),
                                   ),

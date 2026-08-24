@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 abstract final class AppTheme {
   static const Color primary = Color(0xFF111111);
   static const Color navy = Color(0xFF000000);
-  static const Color accent = Color(0xFFE7C15A);
+  static const Color accent = Color(0xFF4FAF76);
   static const Color title = Color(0xFF111111);
   static const Color subtitle = Color(0xFF6C737A);
   static const Color muted = Color(0xFF8A94A0);

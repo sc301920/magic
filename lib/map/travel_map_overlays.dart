@@ -2,6 +2,7 @@ import 'package:amap_map/amap_map.dart';
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../widgets/app_dialogs.dart';
 import 'city_fill.dart';
 import 'china_geo.dart';
 import 'geo_coord.dart';
@@ -10,11 +11,16 @@ import 'geo_coord.dart';
 class TravelRouteStyle {
   TravelRouteStyle._();
 
-  static const Color line = Color(0xB33D7AA8);
-  static const Color glow = Color(0x183D7AA8);
+  static Color get line => AppTheme.accent.withValues(alpha: 0.78);
+  static Color get glow => AppTheme.accent.withValues(alpha: 0.14);
   static const double lineWidth = 2.4;
   static const double glowWidth = 4.6;
-  static const String hexLine = '#3D7AA8';
+  static String get hexLine {
+    final Color color = AppTheme.accent;
+    return '#${color.red.toRadixString(16).padLeft(2, '0')}'
+        '${color.green.toRadixString(16).padLeft(2, '0')}'
+        '${color.blue.toRadixString(16).padLeft(2, '0')}'.toUpperCase();
+  }
   static const double webLineOpacity = 0.78;
   static const double webGlowOpacity = 0.14;
 }

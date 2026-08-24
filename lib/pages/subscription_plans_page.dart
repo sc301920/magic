@@ -346,7 +346,7 @@ class _BillingToggle extends StatelessWidget {
                 boxShadow: yearly
                     ? const <BoxShadow>[
                         BoxShadow(
-                          color: Color(0x33E7C15A),
+                          color: Color(0x334FAF76),
                           blurRadius: 8,
                           offset: Offset(0, 2),
                         ),

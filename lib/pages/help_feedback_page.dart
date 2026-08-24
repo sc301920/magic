@@ -1094,7 +1094,7 @@ class _FeedbackDetailPageState extends State<FeedbackDetailPage> {
                                           : _sendFollowUp,
                                       style: FilledButton.styleFrom(
                                         backgroundColor:
-                                            const Color(0xFF07C160),
+                                            const Color(0xFF4FAF76),
                                         disabledBackgroundColor:
                                             const Color(0xFFB2E0C4),
                                         foregroundColor: Colors.white,
@@ -1305,7 +1305,7 @@ class _StaffAvatar extends StatelessWidget {
       child: Icon(
         Icons.support_agent_rounded,
         size: radius + 2,
-        color: const Color(0xFF07C160),
+        color: const Color(0xFF4FAF76),
       ),
     );
   }

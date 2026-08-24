@@ -49,7 +49,10 @@ class CityInfoPage extends StatefulWidget {
 }
 
 class _CityInfoPageState extends State<CityInfoPage> {
-  static const Color _pageBg = Color(0xFFFFFBF2);
+  static const Color _pageBg = Colors.white;
+  static const Color _introCardBg = Color(0xFFFFF3E0);
+  static const Color _surfaceTint = Color(0xFFF0E6D2);
+  static const Color _cardBorder = Color(0xFFE8E4DC);
 
   late final Future<CityGuide> _guideFuture;
   late bool _inWishlist;
@@ -170,7 +173,10 @@ class _CityInfoPageState extends State<CityInfoPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    _CityIntroCard(intro: guide.intro),
+                    _CityIntroCard(
+                      intro: guide.intro,
+                      backgroundColor: _introCardBg,
+                    ),
                     const SizedBox(height: 22),
                     Text(
                       '景点',
@@ -193,7 +199,11 @@ class _CityInfoPageState extends State<CityInfoPage> {
                         ),
                       )
                     else
-                      _AttractionGrid(attractions: guide.attractions),
+                      _AttractionGrid(
+                        attractions: guide.attractions,
+                        surfaceTint: _surfaceTint,
+                        cardBorder: _cardBorder,
+                      ),
                   ],
                 ),
               ),
@@ -271,9 +281,13 @@ class _CityInfoPageState extends State<CityInfoPage> {
 }
 
 class _CityIntroCard extends StatelessWidget {
-  const _CityIntroCard({required this.intro});
+  const _CityIntroCard({
+    required this.intro,
+    required this.backgroundColor,
+  });
 
   final String intro;
+  final Color backgroundColor;
 
   @override
   Widget build(BuildContext context) {
@@ -281,7 +295,7 @@ class _CityIntroCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF3E0),
+        color: backgroundColor,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
@@ -311,9 +325,15 @@ class _CityIntroCard extends StatelessWidget {
 }
 
 class _AttractionGrid extends StatelessWidget {
-  const _AttractionGrid({required this.attractions});
+  const _AttractionGrid({
+    required this.attractions,
+    required this.surfaceTint,
+    required this.cardBorder,
+  });
 
   final List<CityAttraction> attractions;
+  final Color surfaceTint;
+  final Color cardBorder;
 
   @override
   Widget build(BuildContext context) {
@@ -326,7 +346,11 @@ class _AttractionGrid extends StatelessWidget {
         for (int i = 0; i < attractions.length; i++) {
           final Widget card = SizedBox(
             width: cardW,
-            child: _AttractionCard(attractions[i]),
+            child: _AttractionCard(
+              attractions[i],
+              surfaceTint: surfaceTint,
+              cardBorder: cardBorder,
+            ),
           );
           if (i.isEven) {
             left.add(card);
@@ -440,8 +464,8 @@ class _HeroBanner extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: <Color>[
-            Color(0xFFE8D5A3),
-            Color(0xFFC9A84C),
+            Color(0xFFC8E5D3),
+            Color(0xFF7FB896),
           ],
         ),
       ),
@@ -456,9 +480,15 @@ class _HeroBanner extends StatelessWidget {
 }
 
 class _AttractionCard extends StatelessWidget {
-  const _AttractionCard(this.attraction);
+  const _AttractionCard(
+    this.attraction, {
+    required this.surfaceTint,
+    required this.cardBorder,
+  });
 
   final CityAttraction attraction;
+  final Color surfaceTint;
+  final Color cardBorder;
 
   @override
   Widget build(BuildContext context) {
@@ -476,7 +506,7 @@ class _AttractionCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE8E4DC)),
+        border: Border.all(color: cardBorder),
         boxShadow: const <BoxShadow>[
           BoxShadow(
             color: Color(0x0F000000),
@@ -514,7 +544,7 @@ class _AttractionCard extends StatelessWidget {
                           const Icon(
                             Icons.star_rounded,
                             size: 13,
-                            color: AppTheme.accent,
+                            color: Color(0xFFFFC107),
                           ),
                           const SizedBox(width: 2),
                           Text(
@@ -585,7 +615,7 @@ class _AttractionCard extends StatelessWidget {
   Widget _thumb() {
     if (attraction.photoUrl == null || attraction.photoUrl!.isEmpty) {
       return Container(
-        color: const Color(0xFFF0E6D2),
+        color: surfaceTint,
         alignment: Alignment.center,
         child: const Icon(
           Icons.photo_outlined,
@@ -599,7 +629,7 @@ class _AttractionCard extends StatelessWidget {
       fit: BoxFit.cover,
       errorBuilder: (_, __, ___) {
         return Container(
-          color: const Color(0xFFF0E6D2),
+          color: surfaceTint,
           alignment: Alignment.center,
           child: const Icon(
             Icons.broken_image_outlined,
@@ -617,7 +647,7 @@ class _AttractionCard extends StatelessWidget {
           return child;
         }
         return Container(
-          color: const Color(0xFFF0E6D2),
+          color: surfaceTint,
           alignment: Alignment.center,
           child: const SizedBox(
             width: 18,

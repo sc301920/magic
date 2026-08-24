@@ -303,7 +303,7 @@ class _WishlistSheetState extends State<WishlistSheet> {
               color: _titleColor,
             ),
             decoration: InputDecoration(
-              hintText: '搜索想去的城市',
+              hintText: '筛选清单内已有城市',
               hintStyle: const TextStyle(
                 fontSize: 14,
                 color: Color(0xFF9AA3AB),
@@ -538,27 +538,20 @@ class _HeaderActionChip extends StatelessWidget {
             vertical: 8,
           ),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppTheme.accent,
             borderRadius: BorderRadius.circular(999),
-            boxShadow: const <BoxShadow>[
-              BoxShadow(
-                color: Color(0x14000000),
-                blurRadius: 18,
-                offset: Offset(0, 6),
-              ),
-            ],
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Icon(icon, size: 18, color: AppTheme.accent),
+              Icon(icon, size: 18, color: Colors.white),
               const SizedBox(width: 4),
               Text(
                 label,
                 style: const TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: AppTheme.accent,
+                  color: Colors.white,
                 ),
               ),
             ],
@@ -901,8 +894,8 @@ class _WishlistSwipeCard extends StatelessWidget {
 
   static const Color _titleColor = AppTheme.title;
   static const Color _subtitleColor = Color(0xFF8A939C);
-  static const Color _btnBg = AppTheme.primarySoft;
-  static const Color _btnFg = AppTheme.accent;
+  static const Color _btnBg = AppTheme.accent;
+  static const Color _btnFg = Colors.white;
 
   @override
   Widget build(BuildContext context) {

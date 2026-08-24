@@ -125,7 +125,7 @@ abstract final class AmapWebHtml {
       height: 36px;
       border: 0;
       border-radius: 10px;
-      background: #E7C15A;
+      background: #4FAF76;
       color: #fff;
       font-size: 13px;
       font-weight: 700;

@@ -440,9 +440,6 @@ class _HomeMapPageState extends State<HomeMapPage>
                           },
                           onRemoveCity: _removeFromWishlist,
                           onAddCity: _addWishlistCityByName,
-                          onAiRecommend: () {
-                            unawaited(_openAiCityRecommend());
-                          },
                         ),
                       )
                     : const SizedBox.shrink(),

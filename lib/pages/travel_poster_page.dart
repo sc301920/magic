@@ -586,6 +586,13 @@ class _TemplateSwitcher extends StatelessWidget {
         children: <Widget>[
           Expanded(
             child: _TemplateChip(
+              label: '明信片',
+              selected: value == PosterTemplate.postcard,
+              onTap: () => onChanged(PosterTemplate.postcard),
+            ),
+          ),
+          Expanded(
+            child: _TemplateChip(
               label: '杂志风',
               selected: value == PosterTemplate.magazine,
               onTap: () => onChanged(PosterTemplate.magazine),
@@ -596,13 +603,6 @@ class _TemplateSwitcher extends StatelessWidget {
               label: '记忆板',
               selected: value == PosterTemplate.corkboard,
               onTap: () => onChanged(PosterTemplate.corkboard),
-            ),
-          ),
-          Expanded(
-            child: _TemplateChip(
-              label: '明信片',
-              selected: value == PosterTemplate.postcard,
-              onTap: () => onChanged(PosterTemplate.postcard),
             ),
           ),
         ],

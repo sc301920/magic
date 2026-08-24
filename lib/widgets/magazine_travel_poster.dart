@@ -11,7 +11,7 @@ import 'app_dialogs.dart';
 import 'membership_badge.dart';
 import 'profile_avatar.dart';
 
-/// 杂志风旅行分享海报（按照片数切换布局，默认推荐 5 张：主图 + 四宫格）。
+/// 杂志风旅行分享海报（单张主图 + 行程信息）。
 class MagazineTravelPoster extends StatelessWidget {
   const MagazineTravelPoster({
     super.key,
@@ -52,7 +52,6 @@ class MagazineTravelPoster extends StatelessWidget {
   static const Color _navy = AppTheme.primary;
   static const Color _ink = AppTheme.title;
   static const Color _muted = Color(0xFF6B7280);
-  static const Color _quoteBg = AppTheme.primarySoft;
   static const Color _quoteMark = Color(0xFFBDBDBD);
   static const Color _divider = Color(0xFFE6E9EE);
   static const Color _placeholder = Color(0xFF9E9E9E);
@@ -80,11 +79,7 @@ class MagazineTravelPoster extends StatelessWidget {
     }
     cover ??= sorted.first;
 
-    final List<LocationPhoto> rest = sorted
-        .where((LocationPhoto p) => p.id != cover!.id)
-        .take(5)
-        .toList();
-    return <LocationPhoto>[cover, ...rest];
+    return <LocationPhoto>[cover];
   }
 
   @override
@@ -94,8 +89,6 @@ class MagazineTravelPoster extends StatelessWidget {
       coverPhotoId: coverPhotoId,
     );
     final String displayCity = normalizeCityDisplayName(cityName);
-    final DateTime seasonDate = visitDate ?? DateTime.now();
-    final String seasonCn = _seasonCn(seasonDate);
     final String companionsLabel =
         companions.isEmpty ? '独行' : companions.join('、');
     final String quote = thought.trim().isEmpty
@@ -130,7 +123,7 @@ class MagazineTravelPoster extends StatelessWidget {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        '$displayCity · $seasonCn',
+                        displayCity,
                         style: const TextStyle(
                           fontSize: 22,
                           fontWeight: FontWeight.w800,
@@ -233,20 +226,6 @@ class MagazineTravelPoster extends StatelessWidget {
     );
   }
 
-  static String _seasonCn(DateTime d) {
-    final int m = d.month;
-    if (m >= 3 && m <= 5) {
-      return '春日漫游';
-    }
-    if (m >= 6 && m <= 8) {
-      return '夏日漫游';
-    }
-    if (m >= 9 && m <= 11) {
-      return '秋日漫游';
-    }
-    return '冬日漫游';
-  }
-
   static String _formatCoord(LatLng c) {
     final String ns = c.latitude >= 0 ? 'N' : 'S';
     final String ew = c.longitude >= 0 ? 'E' : 'W';
@@ -291,13 +270,8 @@ class _QuoteBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-      decoration: BoxDecoration(
-        color: MagazineTravelPoster._quoteBg,
-        borderRadius: BorderRadius.circular(14),
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(0, 0, 0, 0),
       child: Stack(
         children: <Widget>[
           const Positioned(
