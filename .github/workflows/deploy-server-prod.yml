@@ -1,0 +1,89 @@
+# 正式服 server 发布：GitHub 编译测试出 jar，SCP 到阿里云 Windows ECS，再重启服务。
+#
+# 仓库 Secrets（Settings → Secrets and variables → Actions）：
+#   ECS_HOST              ECS 公网 IP 或域名
+#   ECS_USERNAME          SSH 用户（如 Administrator）
+#   ECS_SSH_PRIVATE_KEY   对应公钥已写入 ECS 的 .ssh/authorized_keys
+#   ECS_SSH_PORT          可选，默认 22
+#   ECS_DEPLOY_DIR        可选，默认 D:\travel-album
+#   ECS_SERVICE_NAME      可选，默认 TravelAlbum
+#   ECS_HEALTH_URL        可选，默认 http://127.0.0.1:8080/v1/subscription/plans
+#
+# ECS 需已安装 OpenSSH Server、JDK 17、NSSM 服务（工作目录=ECS_DEPLOY_DIR，启动 java -jar app.jar）。
+
+name: Deploy server (prod)
+
+on:
+  workflow_dispatch:
+    inputs:
+      skip_tests:
+        description: Skip unit tests (emergency only)
+        type: boolean
+        default: false
+
+concurrency:
+  group: deploy-server-prod
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    name: Maven build → SCP → ECS restart
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: server/pom.xml
+
+      - name: Test and package
+        working-directory: server
+        run: |
+          if [ "${{ inputs.skip_tests }}" = "true" ]; then
+            mvn -B -DskipTests package
+          else
+            mvn -B test package
+          fi
+
+      - name: Locate jar
+        id: jar
+        working-directory: server
+        run: |
+          JAR=$(ls -1 target/travel-album-api-*.jar | grep -v original | grep -v sources | head -n 1)
+          test -n "$JAR"
+          echo "file=$(basename "$JAR")" >> "$GITHUB_OUTPUT"
+          ls -lh "$JAR"
+
+      - name: Upload jar and deploy script
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.ECS_HOST }}
+          username: ${{ secrets.ECS_USERNAME }}
+          key: ${{ secrets.ECS_SSH_PRIVATE_KEY }}
+          port: ${{ secrets.ECS_SSH_PORT || 22 }}
+          source: "server/target/${{ steps.jar.outputs.file }},server/scripts/ecs-deploy.ps1"
+          target: ${{ secrets.ECS_DEPLOY_DIR || 'D:/travel-album' }}
+          strip_components: 2
+          overwrite: true
+
+      - name: Swap jar and restart Windows service
+        uses: appleboy/ssh-action@v1.2.2
+        env:
+          ECS_DEPLOY_DIR: ${{ secrets.ECS_DEPLOY_DIR || 'D:\travel-album' }}
+          ECS_SERVICE_NAME: ${{ secrets.ECS_SERVICE_NAME || 'TravelAlbum' }}
+          ECS_HEALTH_URL: ${{ secrets.ECS_HEALTH_URL || 'http://127.0.0.1:8080/v1/subscription/plans' }}
+        with:
+          host: ${{ secrets.ECS_HOST }}
+          username: ${{ secrets.ECS_USERNAME }}
+          key: ${{ secrets.ECS_SSH_PRIVATE_KEY }}
+          port: ${{ secrets.ECS_SSH_PORT || 22 }}
+          envs: ECS_DEPLOY_DIR,ECS_SERVICE_NAME,ECS_HEALTH_URL
+          script: |
+            powershell.exe -NoProfile -ExecutionPolicy Bypass -File "${{ secrets.ECS_DEPLOY_DIR || 'D:/travel-album' }}/ecs-deploy.ps1"
