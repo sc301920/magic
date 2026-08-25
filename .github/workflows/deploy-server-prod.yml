@@ -78,6 +78,7 @@ jobs:
           ls -lh "$JAR"
 
       - name: Upload jar and restart Windows service
+        timeout-minutes: 15
         env:
           ECS_HOST: ${{ secrets.ECS_HOST }}
           ECS_USERNAME: ${{ secrets.ECS_USERNAME }}
@@ -92,10 +93,19 @@ jobs:
           mkdir -p ~/.ssh
           printf '%s\n' "$ECS_SSH_PRIVATE_KEY" > ~/.ssh/ecs_key
           chmod 600 ~/.ssh/ecs_key
-          SSH=(ssh -i ~/.ssh/ecs_key -p "$ECS_SSH_PORT" -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=20)
-          SCP=(scp -i ~/.ssh/ecs_key -P "$ECS_SSH_PORT" -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=20)
+          SSH_OPTS=(-i ~/.ssh/ecs_key -p "$ECS_SSH_PORT" -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=12)
+          SSH=(ssh "${SSH_OPTS[@]}")
+          # Windows OpenSSH 对默认 SFTP 后端 scp 不稳定；-O 用传统 scp 协议更稳
+          SCP=(scp -O -P "$ECS_SSH_PORT" -i ~/.ssh/ecs_key -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15)
           REMOTE="${ECS_USERNAME}@${ECS_HOST}"
           DIR_WIN="${ECS_DEPLOY_DIR//\\//}"
+          # OpenSSH 远端路径：C:/travel-album -> /c/travel-album
+          DIR_SCP="$DIR_WIN"
+          if [[ "$DIR_SCP" =~ ^([A-Za-z]):/(.*)$ ]]; then
+            drive="${BASH_REMATCH[1],,}"
+            rest="${BASH_REMATCH[2]}"
+            DIR_SCP="/${drive}/${rest}"
+          fi
 
           echo "==> SSH probe ${REMOTE}:${ECS_SSH_PORT}"
           if ! "${SSH[@]}" "$REMOTE" "powershell.exe -NoProfile -Command \"Write-Output 'ssh-ok'\""; then
@@ -110,9 +120,15 @@ jobs:
           echo "==> Ensure deploy dir: ${DIR_WIN}"
           "${SSH[@]}" "$REMOTE" "powershell.exe -NoProfile -Command \"New-Item -ItemType Directory -Force -Path '${DIR_WIN}' | Out-Null\""
 
-          echo "==> Upload jar + script"
-          "${SCP[@]}" "server/target/${JAR_FILE}" "${REMOTE}:${DIR_WIN}/app.jar.new"
-          "${SCP[@]}" "server/scripts/ecs-deploy.ps1" "${REMOTE}:${DIR_WIN}/ecs-deploy.ps1"
+          ls -lh "server/target/${JAR_FILE}"
+          echo "==> Upload script -> ${DIR_SCP}/ecs-deploy.ps1"
+          "${SCP[@]}" "server/scripts/ecs-deploy.ps1" "${REMOTE}:${DIR_SCP}/ecs-deploy.ps1"
+
+          echo "==> Upload jar -> ${DIR_SCP}/app.jar.new"
+          "${SCP[@]}" "server/target/${JAR_FILE}" "${REMOTE}:${DIR_SCP}/app.jar.new"
+
+          echo "==> Verify remote files"
+          "${SSH[@]}" "$REMOTE" "powershell.exe -NoProfile -Command \"Get-Item '${DIR_WIN}/app.jar.new','${DIR_WIN}/ecs-deploy.ps1' | Select-Object FullName,Length,LastWriteTime | Format-List\""
 
           echo "==> Swap jar and restart service"
           "${SSH[@]}" "$REMOTE" "powershell.exe -NoProfile -ExecutionPolicy Bypass -File '${DIR_WIN}/ecs-deploy.ps1'"
