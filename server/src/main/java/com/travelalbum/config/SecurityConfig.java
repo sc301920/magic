@@ -53,6 +53,7 @@ public class SecurityConfig {
                         ).permitAll()
                         .requestMatchers(
                                 "/v1/auth/sms/**",
+                                "/v1/auth/captcha/**",
                                 "/v1/auth/password/login",
                                 "/v1/auth/password/reset/**",
                                 "/v1/auth/oauth/**",

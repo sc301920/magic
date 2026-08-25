@@ -24,6 +24,14 @@ public final class AuthDtos {
             int dailyRemaining
     ) {}
 
+    /** 客户端初始化阿里云验证码用（无密钥）。provider=demo|aliyun */
+    public record CaptchaClientConfigResponse(
+            String provider,
+            String prefix,
+            String sceneId,
+            String region
+    ) {}
+
     public record VerifySmsOtpRequest(
             @NotBlank String phone,
             String countryCode,

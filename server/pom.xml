@@ -23,6 +23,8 @@
     <springdoc.version>2.5.0</springdoc.version>
     <aliyun-oss.version>3.17.4</aliyun-oss.version>
     <aliyun-green.version>2.20.0</aliyun-green.version>
+    <aliyun-captcha.version>1.1.3</aliyun-captcha.version>
+    <aliyun-dypnsapi.version>1.2.3</aliyun-dypnsapi.version>
   </properties>
 
   <dependencies>
@@ -87,6 +89,16 @@
       <groupId>com.aliyun</groupId>
       <artifactId>green20220302</artifactId>
       <version>${aliyun-green.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.aliyun</groupId>
+      <artifactId>captcha20230305</artifactId>
+      <version>${aliyun-captcha.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.aliyun</groupId>
+      <artifactId>dypnsapi20170525</artifactId>
+      <version>${aliyun-dypnsapi.version}</version>
     </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>

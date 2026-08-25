@@ -27,6 +27,13 @@ public class AuthController {
         return authService.sendOtp(body);
     }
 
+    @GetMapping("/captcha/config")
+    public CaptchaClientConfigResponse captchaConfig() {
+        var cfg = authService.captchaClientConfig();
+        return new CaptchaClientConfigResponse(
+                cfg.provider(), cfg.prefix(), cfg.sceneId(), cfg.region());
+    }
+
     @PostMapping("/sms/verify")
     public AuthTokenResponse verifySms(@Valid @RequestBody VerifySmsOtpRequest body) {
         return authService.verifyOtp(body);

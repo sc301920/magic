@@ -4,9 +4,11 @@ spring:
 
 app:
   sms:
+    provider: noop
     dev-log-plaintext: true
     daily-limit: 10
   captcha:
+    provider: demo
     # 仅开发环境允许 Flutter 演示滑块 token
     dev-bypass-prefix: dev-captcha-
   moderation:

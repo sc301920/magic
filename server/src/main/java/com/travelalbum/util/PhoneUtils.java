@@ -34,6 +34,15 @@ public final class PhoneUtils {
         return "+" + cc + digits;
     }
 
+    /** 阿里云短信等网关用的国内 11 位号码（不含国家码）。 */
+    public static String toCnMobileDigits(String phone) {
+        String digits = phone == null ? "" : phone.replaceAll("\\D", "");
+        if (digits.startsWith("86") && digits.length() > 11) {
+            digits = digits.substring(digits.length() - 11);
+        }
+        return digits;
+    }
+
     public static String maskPhone(String phoneE164) {
         if (phoneE164 == null || phoneE164.length() < 8) {
             return phoneE164;

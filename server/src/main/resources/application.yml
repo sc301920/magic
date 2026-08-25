@@ -44,9 +44,27 @@ app:
     daily-limit: ${SMS_OTP_DAILY_LIMIT:10}
     # 生产默认关闭明文验证码日志；local/dev profile 再打开
     dev-log-plaintext: ${SMS_DEV_LOG_PLAINTEXT:false}
+    # noop | pnvs（号码认证·短信认证，个人可用系统赠送签名/模板）
+    provider: ${SMS_PROVIDER:noop}
+    sign-name: ${SMS_SIGN_NAME:}
+    template-code: ${SMS_TEMPLATE_CODE:100001}
+    template-code-reset: ${SMS_TEMPLATE_CODE_RESET:100003}
+    template-code-bind: ${SMS_TEMPLATE_CODE_BIND:100004}
+    scheme-name: ${SMS_SCHEME_NAME:}
+    access-key-id: ${SMS_ACCESS_KEY_ID:${ALIYUN_ACCESS_KEY_ID:}}
+    access-key-secret: ${SMS_ACCESS_KEY_SECRET:${ALIYUN_ACCESS_KEY_SECRET:}}
+    endpoint: ${SMS_ENDPOINT:dypnsapi.aliyuncs.com}
   captcha:
+    # demo | aliyun（阿里云验证码 2.0）
+    provider: ${CAPTCHA_PROVIDER:demo}
     # 生产默认关闭开发旁路；local/dev profile 配置为 dev-captcha-
     dev-bypass-prefix: ${CAPTCHA_DEV_PREFIX:}
+    prefix: ${CAPTCHA_PREFIX:}
+    scene-id: ${CAPTCHA_SCENE_ID:}
+    region: ${CAPTCHA_REGION:cn}
+    endpoint: ${CAPTCHA_ENDPOINT:}
+    access-key-id: ${CAPTCHA_ACCESS_KEY_ID:${ALIYUN_ACCESS_KEY_ID:}}
+    access-key-secret: ${CAPTCHA_ACCESS_KEY_SECRET:${ALIYUN_ACCESS_KEY_SECRET:}}
   google:
     client-id: ${GOOGLE_CLIENT_ID:}
   upload:

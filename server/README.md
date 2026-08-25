@@ -114,8 +114,8 @@ mvn spring-boot:run "-Dspring-boot.run.profiles=dev"
 
 ## 开发模式说明
 
-- **人机验证**：`captchaToken` 以 `dev-captcha-` 开头即可通过（见 `application.yml` 中 `app.captcha.dev-bypass-prefix`）。
-- **短信**：开发环境验证码会打印到日志：`[DEV SMS] +86138... code=123456`。
+- **人机验证**：本地 `captchaToken` 以 `dev-captcha-` 开头即可通过；生产设置 `CAPTCHA_PROVIDER=aliyun` 并配置 `CAPTCHA_PREFIX` / `CAPTCHA_SCENE_ID`（见 `config/captcha-sms.example.env`）。客户端拉取 `GET /v1/auth/captcha/config` 后用 WebView 打开阿里云验证码 2.0。
+- **短信**：`SMS_PROVIDER=noop` 时本地生成码并写日志；生产用 `pnvs`（号码认证·短信认证：`SendSmsVerifyCode` + `CheckSmsVerifyCode`，个人可用系统赠送签名/模板，**不要**用传统短信服务 Dysmsapi）。
 - **演示账号**：seed 中 `13800138000` / 密码 `Travel123`（需先执行 `seed_dev.sql`）。
 
 ## 导出 OpenAPI
@@ -152,7 +152,6 @@ apps/api/
 ## 后续扩展
 
 - 地图/旅行本/地点 CRUD（`002_core.sql` 已有表结构）
-- 阿里云短信 + 人机验证生产对接
 - Google ID Token 正式校验
 - 微信/Apple 支付回调与 `subscription_payments` 对账
 

@@ -15,6 +15,7 @@ import com.travelalbum.domain.repository.ProfileRepository;
 import com.travelalbum.domain.repository.SmsSendLogRepository;
 import com.travelalbum.domain.repository.UserSessionRepository;
 import com.travelalbum.security.JwtService;
+import com.travelalbum.service.sms.SmsSender;
 import com.travelalbum.util.HashUtils;
 import com.travelalbum.util.PhoneUtils;
 import org.slf4j.Logger;
@@ -49,6 +50,7 @@ public class AuthService {
     private final PasswordResetTokenRepository resetTokenRepository;
     private final SmsSendLogRepository smsLogRepository;
     private final CaptchaVerifier captchaVerifier;
+    private final SmsSender smsSender;
     private final SessionService sessionService;
     private final ProfileMapper profileMapper;
     private final PasswordEncoder passwordEncoder;
@@ -66,6 +68,7 @@ public class AuthService {
             PasswordResetTokenRepository resetTokenRepository,
             SmsSendLogRepository smsLogRepository,
             CaptchaVerifier captchaVerifier,
+            SmsSender smsSender,
             SessionService sessionService,
             ProfileMapper profileMapper,
             PasswordEncoder passwordEncoder,
@@ -80,6 +83,7 @@ public class AuthService {
         this.resetTokenRepository = resetTokenRepository;
         this.smsLogRepository = smsLogRepository;
         this.captchaVerifier = captchaVerifier;
+        this.smsSender = smsSender;
         this.sessionService = sessionService;
         this.profileMapper = profileMapper;
         this.passwordEncoder = passwordEncoder;
@@ -99,28 +103,44 @@ public class AuthService {
 
         String purpose = req.purpose() != null ? req.purpose() : "login";
         String phoneE164 = PhoneUtils.toE164(req.phone(), req.countryCode());
+        String phoneCn = PhoneUtils.toCnMobileDigits(req.phone());
 
         checkRateLimit(phoneE164);
 
-        String code = String.format("%06d", random.nextInt(1_000_000));
-        String salt = HashUtils.randomToken();
-        String codeHash = HashUtils.otpHash(phoneE164, code, salt);
+        boolean remote = smsSender.mode() == SmsSender.Mode.REMOTE_VERIFY;
+        String code = null;
+        String codeHash;
+        if (remote) {
+            codeHash = "pnvs:" + purpose;
+        } else {
+            code = String.format("%06d", random.nextInt(1_000_000));
+            String salt = HashUtils.randomToken();
+            codeHash = HashUtils.otpHash(phoneE164, code, salt) + ":" + salt;
+        }
 
         PhoneOtpRequest otp = new PhoneOtpRequest();
         otp.setPhoneE164(phoneE164);
-        otp.setCodeHash(codeHash + ":" + salt);
+        otp.setCodeHash(codeHash);
         otp.setPurpose(purpose);
         otp.setExpiresAt(Instant.now().plus(props.sms().otpTtlSeconds(), ChronoUnit.SECONDS));
         otp.setDeviceId(req.deviceId());
         otp.setCaptchaPassed(true);
-        if (props.sms().devLogPlaintext()) {
+        if (!remote && props.sms().devLogPlaintext()) {
             otp.setDevCode(code);
         }
         otpRepository.save(otp);
 
-        logSms(phoneE164, purpose, true, null, req.deviceId(), true, otp.getId());
+        try {
+            smsSender.sendOtp(phoneCn, purpose, code, props.sms().otpTtlSeconds());
+            logSms(phoneE164, purpose, true, null, req.deviceId(), true, otp.getId());
+        } catch (ApiException e) {
+            otp.setConsumedAt(Instant.now());
+            otpRepository.save(otp);
+            logSms(phoneE164, purpose, false, e.getCode(), req.deviceId(), true, otp.getId());
+            throw e;
+        }
 
-        if (props.sms().devLogPlaintext()) {
+        if (!remote && props.sms().devLogPlaintext()) {
             log.info("[DEV SMS] {} purpose={} code={}", phoneE164, purpose, code);
         }
 
@@ -132,6 +152,10 @@ public class AuthService {
                 props.sms().cooldownSeconds(),
                 dailyRemaining
         );
+    }
+
+    public CaptchaVerifier.CaptchaClientConfig captchaClientConfig() {
+        return captchaVerifier.clientConfig();
     }
 
     @Transactional
@@ -410,7 +434,14 @@ public class AuthService {
             throw new ApiException("otp_invalid", "验证码错误次数过多", HttpStatus.UNAUTHORIZED);
         }
 
-        if (!verifyOtpCode(otp.getCodeHash(), phoneE164, code)) {
+        boolean ok;
+        if (otp.getCodeHash() != null && otp.getCodeHash().startsWith("pnvs:")) {
+            String phoneCn = PhoneUtils.toCnMobileDigits(phoneE164);
+            ok = smsSender.verifyOtp(phoneCn, code);
+        } else {
+            ok = verifyOtpCode(otp.getCodeHash(), phoneE164, code);
+        }
+        if (!ok) {
             otp.incrementAttempts();
             otpRepository.save(otp);
             throw new ApiException("otp_invalid", "验证码错误", HttpStatus.UNAUTHORIZED);
