@@ -38,17 +38,7 @@ flutter run -d windows
 
 `config/amap.local.properties` 已加入 `.gitignore`，请勿提交。CI / 发布仍可用 `--dart-define=AMAP_WEB_KEY=...` 覆盖本地配置。
 
-移动端（iOS / Android）打包时工程目录里的 properties **不会**进包，请在 CI 注入：
-
-```bash
-flutter build ipa --release \
-  --dart-define=AMAP_WEB_KEY=$AMAP_WEB_KEY \
-  --dart-define=AMAP_WEB_SECURITY_CODE=$AMAP_WEB_SECURITY_CODE
-
-# 或使用本地文件（勿提交）：
-# cp config/amap.defines.json.example config/amap.defines.json
-flutter build apk --release --dart-define-from-file=config/amap.defines.json
-```
+移动端 WebView 使用已提交的 `assets/amap.local.properties`，**直接打包即可，无需额外环境变量**。
 
 左下角角标显示 **「高德地图（WebView）」** 表示已走高德 JS API 通道。系统需安装 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。
 
