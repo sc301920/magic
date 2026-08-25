@@ -17,11 +17,18 @@ abstract final class AmapWebHtml {
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <!-- iOS WKWebView：禁止整页 pinch，否则会与地图缩放抢手势，出现「放大缩小闪缩」 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover" />
   <style>
     html, body, #container {
       margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
       background: #e8eef3;
+      touch-action: none;
+      overscroll-behavior: none;
+      -webkit-text-size-adjust: 100%;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
     }
     .pm {
       display: flex;
@@ -165,8 +172,22 @@ abstract final class AmapWebHtml {
   <div id="container"></div>
   <script>
     (function () {
+      // 阻断 Safari/WKWebView 页面级双指缩放，只留给高德地图处理。
+      try {
+        document.addEventListener('gesturestart', function (e) { e.preventDefault(); }, { passive: false });
+        document.addEventListener('gesturechange', function (e) { e.preventDefault(); }, { passive: false });
+        document.addEventListener('gestureend', function (e) { e.preventDefault(); }, { passive: false });
+      } catch (e) {}
+
+      var MAP_STYLE = 'amap://styles/whitesmoke';
       var bridge = {
         map: null,
+        applyMapStyle: function () {
+          if (!this.map) return;
+          try {
+            this.map.setMapStyle(MAP_STYLE);
+          } catch (e) {}
+        },
         geocoder: null,
         overlays: { polygons: [], markers: [], polylines: [] },
         lastPhotoMarkers: [],
@@ -491,26 +512,28 @@ abstract final class AmapWebHtml {
             isHotspot: true,
             dragEnable: true,
             zoomEnable: true,
+            doubleClickZoom: false,
+            scrollWheel: false,
             rotateEnable: false,
             pitchEnable: false,
             jogEnable: false,
             animateEnable: false,
             showOversea: false,
-            // 与 Windows/真机统一：浅灰白烟（失败时 complete 后再强制 setMapStyle）
-            mapStyle: 'amap://styles/whitesmoke',
-            limitBounds: chinaBounds,
+            resizeEnable: false,
+            // 浅灰白烟底图；iOS 上须在 complete 后再强制一遍，否则常仍是默认彩图
+            mapStyle: MAP_STYLE,
+            // 仅用 setLimitBounds；构造时塞 limitBounds 在 iOS 捏合时易回弹「闪缩」
           });
           this.map.setLimitBounds(chinaBounds);
-          try {
-            this.map.setMapStyle('amap://styles/whitesmoke');
-          } catch (e) {}
+          this.applyMapStyle();
           this.bindMapEvents();
           this.geocoder = new AMap.Geocoder({ radius: 5000 });
           var self = this;
           this.map.on('complete', function () {
-            try {
-              self.map.setMapStyle('amap://styles/whitesmoke');
-            } catch (e) {}
+            self.applyMapStyle();
+            // 样式资源偶发晚到：再补两次，避免真机仍停在默认样式
+            setTimeout(function () { self.applyMapStyle(); }, 400);
+            setTimeout(function () { self.applyMapStyle(); }, 1200);
             if (self.ready) {
               return;
             }
@@ -519,6 +542,7 @@ abstract final class AmapWebHtml {
           });
           // 兜底：部分环境 complete 延迟异常时仍放行
           setTimeout(function () {
+            self.applyMapStyle();
             if (self.ready) {
               return;
             }

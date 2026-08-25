@@ -29,7 +29,7 @@ jobs:
   build-and-deploy:
     name: Maven build → SCP → ECS restart
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 60
 
     steps:
       - name: Check required secrets
@@ -78,7 +78,7 @@ jobs:
           ls -lh "$JAR"
 
       - name: Upload jar and restart Windows service
-        timeout-minutes: 15
+        timeout-minutes: 45
         env:
           ECS_HOST: ${{ secrets.ECS_HOST }}
           ECS_USERNAME: ${{ secrets.ECS_USERNAME }}
@@ -93,12 +93,30 @@ jobs:
           mkdir -p ~/.ssh
           printf '%s\n' "$ECS_SSH_PRIVATE_KEY" > ~/.ssh/ecs_key
           chmod 600 ~/.ssh/ecs_key
-          # 与成功的 #6 一致：默认 SFTP 后端 scp（不要加 -O，旧协议传大文件会卡住）
-          # 路径用 C:/travel-album/...，不要用 /c/...，也不要先传到用户主目录
-          SSH=(ssh -i ~/.ssh/ecs_key -p "$ECS_SSH_PORT" -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=20)
-          SCP=(scp -i ~/.ssh/ecs_key -P "$ECS_SSH_PORT" -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=20)
+          # 默认 SFTP scp（不要 -O）。跨境大文件用分片+重试，避免整包卡死 15 分钟无输出。
+          SSH_COMMON=(-i ~/.ssh/ecs_key -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=30 -o ServerAliveInterval=20 -o ServerAliveCountMax=30)
+          SSH=(ssh -p "$ECS_SSH_PORT" "${SSH_COMMON[@]}")
+          SCP=(scp -P "$ECS_SSH_PORT" "${SSH_COMMON[@]}")
           REMOTE="${ECS_USERNAME}@${ECS_HOST}"
           DIR_WIN="${ECS_DEPLOY_DIR//\\//}"
+          DIR_PS="${DIR_WIN//\//\\}"
+
+          scp_retry() {
+            local src="$1" dest="$2" label="$3"
+            local attempt=1
+            while [ "$attempt" -le 4 ]; do
+              echo "    $(date -u +%H:%M:%S) upload ${label} try ${attempt}/4"
+              if "${SCP[@]}" "$src" "$dest"; then
+                echo "    $(date -u +%H:%M:%S) ok ${label}"
+                return 0
+              fi
+              echo "    scp failed ${label}, sleep $((attempt * 10))s"
+              sleep $((attempt * 10))
+              attempt=$((attempt + 1))
+            done
+            echo "ERROR: scp gave up on ${label}"
+            return 1
+          }
 
           echo "==> SSH probe ${REMOTE}:${ECS_SSH_PORT}"
           if ! "${SSH[@]}" "$REMOTE" "powershell.exe -NoProfile -Command \"Write-Output 'ssh-ok'\""; then
@@ -113,10 +131,39 @@ jobs:
           echo "==> Ensure deploy dir: ${DIR_WIN}"
           "${SSH[@]}" "$REMOTE" "powershell.exe -NoProfile -Command \"New-Item -ItemType Directory -Force -Path '${DIR_WIN}' | Out-Null\""
 
-          ls -lh "server/target/${JAR_FILE}"
-          echo "==> Upload jar + script → ${DIR_WIN}/"
-          "${SCP[@]}" "server/target/${JAR_FILE}" "${REMOTE}:${DIR_WIN}/app.jar.new"
-          "${SCP[@]}" "server/scripts/ecs-deploy.ps1" "${REMOTE}:${DIR_WIN}/ecs-deploy.ps1"
+          # 先停服务，避免上传/替换时文件占用导致 scp 挂起（与 Flyway 无关）
+          echo "==> Stop service before upload: ${ECS_SERVICE_NAME}"
+          "${SSH[@]}" "$REMOTE" "powershell.exe -NoProfile -Command \"\$s=Get-Service -Name '${ECS_SERVICE_NAME}' -ErrorAction SilentlyContinue; if (\$s -and \$s.Status -ne 'Stopped') { Stop-Service -Name '${ECS_SERVICE_NAME}' -Force; \$s.WaitForStatus('Stopped','00:00:60') }; Write-Output 'service-stopped'\""
 
-          echo "==> Swap jar and restart service"
-          "${SSH[@]}" "$REMOTE" "powershell.exe -NoProfile -ExecutionPolicy Bypass -File '${DIR_WIN}/ecs-deploy.ps1'"
+          LOCAL_JAR="server/target/${JAR_FILE}"
+          LOCAL_SIZE=$(stat -c%s "$LOCAL_JAR")
+          ls -lh "$LOCAL_JAR"
+
+          echo "==> Upload deploy script"
+          scp_retry "server/scripts/ecs-deploy.ps1" "${REMOTE}:ecs-deploy.ps1" "ecs-deploy.ps1"
+          "${SSH[@]}" "$REMOTE" "powershell.exe -NoProfile -Command \"Move-Item -Force -Path (Join-Path \$env:USERPROFILE 'ecs-deploy.ps1') -Destination '${DIR_PS}\\ecs-deploy.ps1'\""
+
+          echo "==> Chunked upload jar (${LOCAL_SIZE} bytes)"
+          WORK=$(mktemp -d)
+          split -b 4M -d -a 3 "$LOCAL_JAR" "$WORK/part."
+          PARTS=("$WORK"/part.*)
+          echo "    parts: ${#PARTS[@]}"
+          "${SSH[@]}" "$REMOTE" "powershell.exe -NoProfile -Command \"Get-ChildItem -Path \$env:USERPROFILE -Filter 'part.*' -ErrorAction SilentlyContinue | Remove-Item -Force; Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path \$env:USERPROFILE 'app.jar.new')\""
+
+          i=0
+          for part in "${PARTS[@]}"; do
+            i=$((i + 1))
+            base=$(basename "$part")
+            scp_retry "$part" "${REMOTE}:${base}" "part ${i}/${#PARTS[@]} (${base})"
+          done
+
+          echo "==> Assemble on ECS → ${DIR_PS}\\app.jar.new"
+          "${SSH[@]}" "$REMOTE" "powershell.exe -NoProfile -Command \"\$ErrorActionPreference='Stop'; \$h=\$env:USERPROFILE; \$parts=@(Get-ChildItem -Path \$h -Filter 'part.*' | Sort-Object Name); if (\$parts.Count -eq 0) { throw 'No part.* in home' }; \$outPath=Join-Path \$h 'app.jar.new'; \$fs=[IO.File]::Create(\$outPath); try { foreach (\$p in \$parts) { Write-Output ('merge ' + \$p.Name + ' ' + \$p.Length); \$b=[IO.File]::ReadAllBytes(\$p.FullName); \$fs.Write(\$b,0,\$b.Length) } } finally { \$fs.Dispose() }; \$len=(Get-Item \$outPath).Length; if (\$len -ne ${LOCAL_SIZE}) { throw ('Size mismatch remote=' + \$len + ' local=${LOCAL_SIZE}') }; Move-Item -Force \$outPath '${DIR_PS}\\app.jar.new'; \$parts | Remove-Item -Force; Write-Output ('Assembled OK ' + \$len)\""
+
+          rm -rf "$WORK"
+
+          echo "==> Verify remote files"
+          "${SSH[@]}" "$REMOTE" "powershell.exe -NoProfile -Command \"Get-Item '${DIR_PS}\\app.jar.new','${DIR_PS}\\ecs-deploy.ps1' | Select-Object FullName,Length,LastWriteTime | Format-List\""
+
+          echo "==> Swap jar and start service (Flyway only runs here if migrations pending)"
+          "${SSH[@]}" "$REMOTE" "powershell.exe -NoProfile -ExecutionPolicy Bypass -File '${DIR_PS}\\ecs-deploy.ps1'"

@@ -115,6 +115,10 @@ class _HomeMapPageState extends State<HomeMapPage>
   bool _profileTabBuilt = false;
   /// 专注模式：隐藏底部旅行总览 + AI 推荐，只留导航栏。默认开启。
   bool _focusMode = true;
+  /// 顶部品牌栏正文高度（不含状态栏），首帧估算；布局后按实测覆盖。
+  static const double _mapTopBarBodyHeight = 110;
+  double? _measuredMapHeaderHeight;
+  final GlobalKey _mapHeaderKey = GlobalKey();
   /// 防止 hotspot + 逆地理连开两次城市详情。
   bool _cityInfoSheetBusy = false;
   List<String> _cityNameOptions = <String>[];
@@ -418,7 +422,7 @@ class _HomeMapPageState extends State<HomeMapPage>
     final bool onMapTab = _homeTabIndex == 0;
 
     return Scaffold(
-      backgroundColor: onMapTab ? Colors.transparent : AppTheme.surfaceMuted,
+      backgroundColor: onMapTab ? Colors.white : AppTheme.surfaceMuted,
       body: Stack(
         children: <Widget>[
           Positioned.fill(
@@ -493,9 +497,22 @@ class _HomeMapPageState extends State<HomeMapPage>
     required bool isGuestPreview,
     required List<TravelCity> displayVisitedCities,
   }) {
+    final double mapTop = _measuredMapHeaderHeight ??
+        (MediaQuery.paddingOf(context).top + _mapTopBarBodyHeight);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _syncMapHeaderHeight();
+    });
     return Stack(
       children: <Widget>[
-        Positioned.fill(
+        // 顶栏后方白底，避免地图下移后透出黑/蓝色缝。
+        const Positioned.fill(
+          child: ColoredBox(color: Colors.white),
+        ),
+        Positioned(
+          top: mapTop,
+          left: 0,
+          right: 0,
+          bottom: 0,
           child: TravelMapView(
             camera: _mapCamera,
             routeSegments: _animatedRouteSegments,
@@ -534,22 +551,34 @@ class _HomeMapPageState extends State<HomeMapPage>
           top: 0,
           left: 0,
           right: 0,
-          child: _HomeBrandHeader(
-            resolveLocalOptions: _resolveLocalSearchOptions,
-            fetchPoiSuggestions: _fetchPoiSearchSuggestions,
-            onSearchPick: _onMapSearchPick,
+          child: KeyedSubtree(
+            key: _mapHeaderKey,
+            child: _HomeBrandHeader(
+              resolveLocalOptions: _resolveLocalSearchOptions,
+              fetchPoiSuggestions: _fetchPoiSearchSuggestions,
+              onSearchPick: _onMapSearchPick,
+            ),
           ),
         ),
-        if (isGuestPreview)
+        if (isGuestPreview) ...<Widget>[
+          // 顶栏与登录条之间的间距用白底盖住，避免露出地图浅蓝。
+          Positioned(
+            top: mapTop,
+            left: 0,
+            right: 0,
+            height: 6,
+            child: const ColoredBox(color: Colors.white),
+          ),
           Positioned(
             left: 16,
             right: 16,
-            top: MediaQuery.paddingOf(context).top + 118,
+            top: mapTop + 6,
             child: _GuestSyncBanner(
               syncing: _syncing,
               onSync: _openLogin,
             ),
           ),
+        ],
         Positioned(
           right: 16,
           top: 0,
@@ -567,6 +596,25 @@ class _HomeMapPageState extends State<HomeMapPage>
         ),
       ],
     );
+  }
+
+  void _syncMapHeaderHeight() {
+    final BuildContext? headerContext = _mapHeaderKey.currentContext;
+    if (headerContext == null) {
+      return;
+    }
+    final double? height = headerContext.size?.height;
+    if (height == null || height <= 0) {
+      return;
+    }
+    if (_measuredMapHeaderHeight != null &&
+        (_measuredMapHeaderHeight! - height).abs() < 0.5) {
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
+    setState(() => _measuredMapHeaderHeight = height);
   }
 
   Future<void> _selectHomeTab(int index) async {
@@ -1370,6 +1418,12 @@ class _HomeMapPageState extends State<HomeMapPage>
   }
 
   Future<void> _openAiCityRecommend() async {
+    if (!await AuthGate.requireLogin(context)) {
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (_) => AiCityRecommendPage(
