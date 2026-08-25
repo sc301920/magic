@@ -1,5 +1,6 @@
-# Codemagic iOS：请在 Web UI 里用下面脚本替换原来的 flutter build ipa --debug
-# （或启用本 yaml 工作流）。
+# Codemagic iOS（务必用本 yaml，或把 scripts 原样贴进 Web UI）
+#
+# 禁止：flutter build ipa --debug（TestFlight 从桌面图标打开会 SIGSEGV）
 
 workflows:
   ios-release:
@@ -24,10 +25,14 @@ workflows:
           test -f Podfile.lock
           test -f Pods/Manifest.lock
           cd ..
-      - name: Build IPA (release)
+      - name: Build IPA (RELEASE only)
         script: |
           set -e
-          # 必须用 --release；--debug 不能上 TestFlight，且更容易触发插件注册问题
+          # 硬性检查：禁止误用 debug
+          if echo "${CM_BUILD_INPUT:-}" | grep -qi -- '--debug'; then
+            echo "ERROR: Do not build --debug for TestFlight"
+            exit 1
+          fi
           flutter build ipa --release \
             --export-options-plist=/Users/builder/export_options.plist
     artifacts:
