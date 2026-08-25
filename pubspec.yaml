@@ -86,8 +86,6 @@ flutter:
     - assets/logo.png
     - assets/map_loading_china.png
     - assets/poster_examples/
-    - assets/amap.local.properties
-
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images
 

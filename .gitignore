@@ -18,3 +18,4 @@ server/workers/poster-editorial/.env
 
 config/amap.local.properties
 assets/amap.local.properties
+config/amap.defines.json

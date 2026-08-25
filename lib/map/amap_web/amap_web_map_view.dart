@@ -17,7 +17,7 @@ import 'amap_web_html.dart';
 import 'amap_web_scene.dart';
 import '../map_tap_event.dart';
 
-/// 高德 JS API 地图（Windows WebView2 / iOS WKWebView）。
+/// 高德 JS API 地图（Windows WebView2 / iOS·Android WKWebView·Chrome WebView）。
 class AmapWebMapView extends StatefulWidget {
   const AmapWebMapView({
     super.key,
@@ -164,6 +164,8 @@ class _AmapWebMapViewState extends State<AmapWebMapView> {
 
     await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
     await controller.setBackgroundColor(const Color(0xFFA3C7E0));
+    // 禁 WebView 自身缩放，交给高德地图手势。
+    await controller.enableZoom(false);
     await controller.addJavaScriptChannel(
       'AmapDartChannel',
       onMessageReceived: (JavaScriptMessage message) {
