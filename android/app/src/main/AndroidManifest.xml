@@ -12,6 +12,7 @@
         android:label="自游记"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
+        android:usesCleartextTraffic="true"
         android:allowNativeHeapPointerTagging="false">
         <activity
             android:name=".MainActivity"

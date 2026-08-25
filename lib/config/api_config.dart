@@ -1,11 +1,11 @@
-/// API 基址（`flutter run --dart-define=API_URL=http://localhost:8080`）。
+/// API 基址（`flutter run --dart-define=API_URL=http://localhost:8080` 可覆盖）。
 class ApiConfig {
   ApiConfig._();
 
-  /// Windows 桌面端用 127.0.0.1 比 localhost 更稳（避免 IPv6 解析问题）。
+  /// 正式服默认地址；本地调试可用 `--dart-define=API_URL=http://127.0.0.1:8080`。
   static const String baseUrl = String.fromEnvironment(
     'API_URL',
-    defaultValue: 'http://127.0.0.1:8080',
+    defaultValue: 'http://119.91.155.38',
   );
 
   static Uri uri(String path) {
