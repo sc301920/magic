@@ -28,8 +28,6 @@ require File.expand_path(File.join('packages', 'flutter_tools', 'bin', 'podhelpe
 flutter_ios_podfile_setup
 
 target 'Runner' do
-  # 已移除原生高德；不要用 static frameworks，否则部分 Swift 插件
-  #（如曾经的 gal）会在 GeneratedPluginRegistrant 注册时 SIGSEGV。
   use_frameworks!
   use_modular_headers!
 
@@ -44,7 +42,6 @@ post_install do |installer|
     flutter_additional_ios_build_settings(target)
     target.build_configurations.each do |config|
       config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'
-      config.build_settings['EXCLUDED_ARCHS[sdk=iphonesimulator*]'] = 'i386'
     end
   end
 end
