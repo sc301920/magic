@@ -211,7 +211,14 @@ class _HomeMapPageState extends State<HomeMapPage>
     _initOnboarding();
     _loadViewedRecommended();
     HomeOnboardingPrefs.replayTicket.addListener(_onOnboardingReplay);
-    unawaited(_loadChinaGeoJson());
+    // 延后解析 china.geojson，避免与首屏 WebView 抢内存导致真机闪退。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Future<void>.delayed(const Duration(milliseconds: 800), () {
+        if (mounted) {
+          unawaited(_loadChinaGeoJson());
+        }
+      });
+    });
   }
 
   void _onOnboardingReplay() {

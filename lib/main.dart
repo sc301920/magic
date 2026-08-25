@@ -17,8 +17,14 @@ import 'widgets/app_dialogs.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await AmapConfig.loadLocal();
-  await PushService.instance.initialize();
+  try {
+    await AmapConfig.loadLocal();
+  } catch (_) {
+    // Key 加载失败不阻断启动；地图页会提示配置。
+  }
+  try {
+    await PushService.instance.initialize();
+  } catch (_) {}
   runApp(const TravelMapApp());
   unawaited(_bootstrapSession());
 }
@@ -99,15 +105,13 @@ class TravelMapApp extends StatelessWidget {
         dialogTheme: AppDialogs.dialogTheme(),
         bottomSheetTheme: AppDialogs.bottomSheetTheme(),
       ),
-      home: const _AppLaunchGate(child: HomeMapPage()),
+      home: const _AppLaunchGate(),
     );
   }
 }
 
 class _AppLaunchGate extends StatefulWidget {
-  const _AppLaunchGate({required this.child});
-
-  final Widget child;
+  const _AppLaunchGate();
 
   @override
   State<_AppLaunchGate> createState() => _AppLaunchGateState();
@@ -157,6 +161,7 @@ class _AppLaunchGateState extends State<_AppLaunchGate> {
         },
       );
     }
-    return widget.child;
+    // 隐私 / 欢迎完成后再创建首页，避免启动瞬间解析大资源或初始化 WebView。
+    return const HomeMapPage();
   }
 }
