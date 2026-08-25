@@ -9,6 +9,9 @@ spring:
     hibernate:
       ddl-auto: update
     database-platform: org.hibernate.dialect.H2Dialect
+  # H2 跑不了 PG 扩展/触发器；本地继续用 Hibernate update
+  flyway:
+    enabled: false
   h2:
     console:
       enabled: true

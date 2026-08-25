@@ -1,40 +1,28 @@
 -- =============================================================================
--- Supabase / 云 PostgreSQL 初始化（不含 dev 演示数据）
+-- 云 PostgreSQL 手工初始化（可选；推荐改用 Flyway 随应用启动）
 -- 用法：
---   Supabase SQL Editor 粘贴执行，或
---   psql "$DATABASE_URL" -f apply_cloud.sql
+--   cd server/db && psql "$DATABASE_URL" -f apply_cloud.sql
 -- =============================================================================
 
-\echo '>>> [1/9] extensions'
-\ir schema/001_extensions.sql
+\echo '>>> Flyway 等价脚本（手工）'
+\ir migration/V1__extensions.sql
+\ir migration/V2__core.sql
+\ir migration/V3__subscription.sql
+\ir migration/V4__feature_flags.sql
+\ir migration/V5__triggers_views.sql
+\ir migration/V6__auth_phone.sql
+\ir migration/V7__auth_password_oauth.sql
+\ir migration/V8__sms_otp_security.sql
+\ir migration/V9__content_moderation.sql
+\ir migration/V10__account_deletion.sql
+\ir migration/V11__ai_postcard_poster.sql
+\ir migration/V12__user_feedbacks.sql
+\ir migration/V13__admin_and_help.sql
+\ir migration/V14__feedback_messages.sql
+\ir migration/V15__jpa_parity_tables.sql
+\ir migration/R__reference_data.sql
 
-\echo '>>> [2/9] core tables'
-\ir schema/002_core.sql
-
-\echo '>>> [3/9] subscription'
-\ir schema/003_subscription.sql
-
-\echo '>>> [4/9] feature flags'
-\ir schema/004_feature_flags.sql
-
-\echo '>>> [5/9] triggers & views'
-\ir schema/005_triggers_views.sql
-
-\echo '>>> [6/9] phone auth + password/oauth'
-\ir schema/006_auth_phone.sql
-\ir schema/007_auth_password_oauth.sql
-
-\echo '>>> [7/9] sms otp security'
-\ir schema/008_sms_otp_security.sql
-
-\echo '>>> [8/9] content moderation + account deletion'
-\ir schema/009_content_moderation.sql
-\ir schema/010_account_deletion.sql
-
-\echo '>>> [9/9] reference data'
-\ir data/reference_data.sql
-
-\echo '>>> [9/9] supabase RLS + auth trigger'
+\echo '>>> supabase RLS + auth trigger（仅 Supabase）'
 \ir cloud/supabase_rls.sql
 
-\echo '>>> cloud database ready'
+\echo '>>> cloud database ready（注意：手工执行不会写入 flyway_schema_history）'

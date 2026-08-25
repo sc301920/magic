@@ -3934,26 +3934,26 @@ class _GuestSyncBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+      padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(16),
         boxShadow: const <BoxShadow>[
           BoxShadow(
             color: Color(0x1A000000),
-            blurRadius: 16,
-            offset: Offset(0, 4),
+            blurRadius: 12,
+            offset: Offset(0, 3),
           ),
         ],
       ),
       child: Row(
         children: <Widget>[
           Container(
-            width: 44,
-            height: 44,
+            width: 34,
+            height: 34,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: AppTheme.accent.withValues(alpha: 0.18),
+              color: AppTheme.accent.withOpacity(0.16),
             ),
             alignment: Alignment.center,
             child: Stack(
@@ -3961,22 +3961,22 @@ class _GuestSyncBanner extends StatelessWidget {
               children: <Widget>[
                 Icon(
                   Icons.map_outlined,
-                  size: 22,
-                  color: AppTheme.accent.withValues(alpha: 0.85),
+                  size: 18,
+                  color: AppTheme.accent.withOpacity(0.85),
                 ),
                 const Positioned(
-                  right: 8,
-                  top: 8,
+                  right: 6,
+                  top: 6,
                   child: Icon(
                     Icons.location_on_rounded,
-                    size: 14,
+                    size: 11,
                     color: AppTheme.title,
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
           const Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -3985,17 +3985,17 @@ class _GuestSyncBanner extends StatelessWidget {
                 Text(
                   '· 当前为演示地图 ·',
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: 10,
                     fontWeight: FontWeight.w500,
                     color: AppTheme.muted,
                     height: 1.2,
                   ),
                 ),
-                SizedBox(height: 3),
+                SizedBox(height: 2),
                 Text(
                   '登录后保存并同步你的旅行记录',
                   style: TextStyle(
-                    fontSize: 13,
+                    fontSize: 12,
                     fontWeight: FontWeight.w700,
                     color: AppTheme.title,
                     height: 1.25,
@@ -4004,22 +4004,24 @@ class _GuestSyncBanner extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
           FilledButton(
             onPressed: syncing ? null : onSync,
             style: FilledButton.styleFrom(
               backgroundColor: AppTheme.accent,
               foregroundColor: Colors.white,
-              disabledBackgroundColor: AppTheme.accent.withValues(alpha: 0.45),
+              disabledBackgroundColor: AppTheme.accent.withOpacity(0.45),
               disabledForegroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-              minimumSize: const Size(0, 44),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              minimumSize: const Size(0, 30),
+              visualDensity: VisualDensity.compact,
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               shape: const StadiumBorder(),
               elevation: 0,
               textStyle: const TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                height: 1.1,
               ),
             ),
             child: Text(syncing ? '请稍候…' : '登录'),

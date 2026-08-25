@@ -144,6 +144,11 @@ apps/api/
     └── service/           # 业务逻辑
 ```
 
+## 数据库迁移（Flyway）
+
+生产 / PostgreSQL：启动时自动执行 `server/db/migration/V*.sql`（见 `db/README.md`）。  
+本地 H2（`local` profile）关闭 Flyway，仍用 `ddl-auto: update`。
+
 ## 后续扩展
 
 - 地图/旅行本/地点 CRUD（`002_core.sql` 已有表结构）

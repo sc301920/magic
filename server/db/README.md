@@ -1,131 +1,78 @@
 # 旅行相册 · 数据库脚本
 
-PostgreSQL 14+（与 Supabase 云库兼容）。Spring Boot `apps/api` 通过 JDBC 直连，Flutter 客户端经 REST API 访问，不直连库。
+PostgreSQL 14+。**生产 / 云库结构变更由 Flyway 管理**（随 Spring Boot 启动自动迁移）。
 
-## 目录结构
+## 目录
 
 ```text
-apps/api/db/
-├── apply_local.sql      # 本地：schema + 主数据 + 演示 seed
-├── apply_cloud.sql      # 云端：schema + 主数据 + Supabase RLS
-├── schema/
-│   ├── 001_extensions.sql
-│   ├── 002_core.sql           # 用户、旅行本、地点、照片、同步
-│   ├── 003_subscription.sql   # 三档订阅 + 支付 + 权益视图
-│   ├── 004_feature_flags.sql
-│   ├── 005_triggers_views.sql
-│   ├── 007_auth_password_oauth.sql
-│   └── 008_sms_otp_security.sql # 频率限制、发送日志、人机验证审计
-├── data/
-│   ├── reference_data.sql     # 套餐 + Feature Flags（生产也要跑）
-│   └── seed_dev.sql           # 演示用户/城市（仅 local）
-└── cloud/
-    └── supabase_rls.sql       # Row Level Security + auth 触发器
+server/db/
+├── migration/           # ★ Flyway 正式迁移（打进 jar）
+│   ├── V1__….sql … V15__….sql
+│   └── R__reference_data.sql   # 可重复：套餐 / Feature Flags UPSERT
+├── schema/              # 历史脚本（仅参考；新改动请写 migration/）
+├── data/                # reference_data / seed_dev（seed 仅本地）
+├── cloud/               # Supabase RLS（可选）
+├── apply_local.sql      # 可选：psql 手工灌本地 PG（不含 Flyway 历史表）
+└── apply_cloud.sql      # 可选：空库手工初始化（推荐改用 Flyway）
 ```
 
-## 表与 App 功能映射
+## Flyway（推荐）
 
-| 表 | 对应功能 |
-|----|---------|
-| `profiles` | 登录用户 / 个人页（`phone_e164` 为主标识） |
-| `phone_otp_requests` | 短信 OTP（仅存 hash，5 分钟过期） |
-| `sms_send_logs` | 每次发码审计（手机号、时间、成败、人机验证） |
-| `user_sessions` | Refresh Token 会话 |
-| `password_reset_tokens` | 找回密码中间凭证 |
-| `oauth_identities` | Google 等第三方绑定 |
-| `travel_albums` | 旅行本（PRD Trip） |
-| `locations` | 已访城市 + 愿望清单（`status` 区分） |
-| `location_photos` | 宝丽来照片（Storage 路径） |
-| `location_companions` | 城市详情 · 同行人 |
-| `travel_posters` | 旅行海报生成记录 |
-| `user_subscriptions` | 三档订阅状态 |
-| `subscription_plans` | Free / Pro / Explorer 权益 |
-| `feature_flags` | 功能开关（ADR-004） |
-| `user_devices` / `sync_logs` | 云同步 |
-| `user_entitlements` (view) | API `GET /v1/me/subscription` |
-| `user_travel_stats` (view) | 个人页统计 |
+依赖已在 `server/pom.xml`；配置见 `application.yml`：
 
-## 手机号 + 验证码登录
+| Profile | Flyway | Hibernate ddl-auto |
+|---------|--------|--------------------|
+| 默认 / prod（PostgreSQL） | **开启** | `validate` |
+| `local`（H2） | 关闭 | `update` |
 
-**推荐流程（Spring Boot）：**
+### 空库（新 RDS）
 
-1. **验证码 Tab**：`POST /v1/auth/sms/send` → `POST /v1/auth/sms/verify` → 新用户 `POST /v1/auth/register/complete`（昵称 + 可选密码）
-2. **密码 Tab**：`POST /v1/auth/password/login`（无密码返回 401 + 提示切验证码）
-3. **忘记密码**：发码 `purpose=reset_password` → `POST /v1/auth/password/reset/verify` → `POST /v1/auth/password/reset/confirm`（吊销除当前设备外 `user_sessions`）
-4. **Google**：`POST /v1/auth/oauth/google` → 写入 `oauth_identities`
-5. 客户端后续请求带 `Authorization: Bearer <accessToken>`
+1. 配好 `SPRING_DATASOURCE_*`
+2. 启动 API：`mvn spring-boot:run`（或部署 jar）
+3. Flyway 自动执行 `V1`…`V15` + `R__reference_data`
 
-**约束：**
+### 已有库（以前手跑过 schema）
 
-- 手机号存 E.164（如 `+8613800138000`），API 入参为 `13800138000` + `countryCode=+86`
-- **60s 冷却**：同一号码距上次成功发码 < 60s 拒绝（`cooldown_active`）
-- **单日 5 次**：自然日（Asia/Shanghai）成功发码 ≥ 5 次拒绝（`daily_limit_exceeded`）
-- **5 分钟过期**：`phone_otp_requests.expires_at = created_at + 300s`；验码时过期返回 `otp_expired`
-- **人机验证**：`POST /v1/auth/sms/send` 必传 `captchaToken`（阿里云验证码 2.0）
-- **审计日志**：每次发码写入 `sms_send_logs`（成功/失败均记录）
-- 发码前可调用 SQL 函数 `can_send_sms_otp(phone)` 或查视图 `phone_otp_rate_limit`
+首次带 Flyway 启动即可：`baseline-on-migrate=true` + `baseline-version=0`，会建立 `flyway_schema_history` 并再跑一遍版本脚本（均为 `IF NOT EXISTS` / UPSERT，可重复）。
 
-**Supabase 可选路径：** Dashboard 开启 Phone Auth，客户端 `signInWithOtp({ phone })`；`handle_auth_user_created` 触发器会把 `auth.users.phone` 同步到 `profiles`。
+若你希望**跳过**历史版本、只跑新脚本，可临时设：
 
-## 本地 PostgreSQL
+```text
+SPRING_FLYWAY_BASELINE_VERSION=15
+```
+
+（表示「库已等价于 V15」，之后只应用 `V16+`。）
+
+### 以后改表怎么做
+
+1. 在 `server/db/migration/` **新增**文件，例如 `V16__add_xxx.sql`  
+   - 不要改已发布的 `V1`…`Vn`（会 checksum 失败）
+2. 用 `ADD COLUMN IF NOT EXISTS` / `CREATE TABLE IF NOT EXISTS` 等幂等写法
+3. 提交并部署：启动时自动 migrate，**无需**再手跑 `apply_*.sql`
+4. 发版顺序：**先部署能跑通迁移的 jar**（或先确认迁移成功），再依赖新列的业务代码
+
+主数据变更：改 `R__reference_data.sql`（或新增 `R__xxx.sql`），Flyway 按校验和变化会重新执行。
+
+本地演示数据仍用 `data/seed_dev.sql`（**不要**放进 Flyway）。
+
+## 本地 PostgreSQL（可选手工）
 
 ```bash
-# 1. 创建数据库
 createdb travel_album
-
-# 2. 执行（必须在 db 目录下，以便 \ir 相对路径生效）
-cd apps/api/db
+cd server/db
 psql -h localhost -U postgres -d travel_album -f apply_local.sql
 ```
 
-Docker 示例：
+更推荐：不跑 apply，直接用 Flyway 启动 Spring（同一套 `migration/`）。
 
-```bash
-docker run -d --name travel-album-pg \
-  -e POSTGRES_PASSWORD=postgres \
-  -e POSTGRES_DB=travel_album \
-  -p 5432:5432 postgres:16
+## Supabase
 
-cd apps/api/db
-psql "postgresql://postgres:postgres@localhost:5432/travel_album" -f apply_local.sql
-```
+若仍用 Dashboard SQL Editor：可按 `apply_cloud.sql` 合并执行，或改用指向 Supabase 的 JDBC + Flyway。  
+`cloud/supabase_rls.sql` 依赖 `auth.users`，仅 Supabase 需要。
 
-Spring Boot `application.yml` 示例：
+## 迁移约定（摘要）
 
-```yaml
-spring:
-  datasource:
-    url: jdbc:postgresql://localhost:5432/travel_album
-    username: postgres
-    password: postgres
-```
-
-## Supabase 云数据库
-
-1. 在 Supabase Dashboard → SQL Editor 中，将 `apply_cloud.sql` 及各 `\ir` 引用的文件内容**按顺序合并执行**；或克隆仓库后在本地用 `psql "$DATABASE_URL" -f apply_cloud.sql`（工作目录为 `apps/api/db`）。
-2. 在 Storage 中创建 bucket：`photos`、`posters`。
-3. 将 `DATABASE_URL` 填入 CI / `application-prod.yml`。
-
-> **注意**：`cloud/supabase_rls.sql` 依赖 `auth.users`，仅适用于 Supabase；本地纯 PostgreSQL 请用 `apply_local.sql`（跳过 RLS）。
-
-## 常用查询
-
-```sql
--- 当前用户权益
-SELECT * FROM user_entitlements WHERE user_id = '...';
-
--- 个人页统计
-SELECT * FROM user_travel_stats WHERE user_id = '...';
-
--- 地图已访 + 愿望清单
-SELECT name, latitude, longitude, status
-FROM locations
-WHERE user_id = '...' AND deleted_at IS NULL
-ORDER BY sort_order;
-```
-
-## 迁移约定
-
-- 新增表/字段：在 `schema/` 追加 `00N_*.sql`，并更新 `apply_*.sql` 的 `\ir` 列表。
-- 主数据变更：修改 `data/reference_data.sql`（保持 UPSERT 可重复执行）。
-- 生产环境**不要**执行 `data/seed_dev.sql`。
+- **唯一真相**：`db/migration/V*.sql`
+- `schema/` 不再追加新文件；旧文档可保留对照
+- 生产禁止 `ddl-auto: update`
+- 生产不要执行 `seed_dev.sql`
