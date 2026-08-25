@@ -1,12 +1,9 @@
 import 'dart:async';
 
-import 'package:amap_map/amap_map.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart' as fm;
 import 'package:latlong2/latlong.dart';
-import 'package:x_amap_base/x_amap_base.dart' as xamap;
 
-import '../config/amap_config.dart';
 import '../config/map_config.dart';
 import '../models/travel_city.dart';
 import '../widgets/visited_city_photo_markers_layer.dart';
@@ -15,7 +12,6 @@ import 'amap_web/amap_web_map_view.dart';
 import 'amap_web/amap_web_scene.dart';
 import 'city_fill.dart';
 import 'china_geo.dart';
-import 'geo_coord.dart';
 import 'home_map_camera.dart';
 import 'map_platform.dart';
 import 'map_tap_event.dart';
@@ -64,7 +60,6 @@ class TravelMapView extends StatefulWidget {
 class _TravelMapViewState extends State<TravelMapView> {
   final fm.MapController _flutterMapController = fm.MapController();
   final AmapWebBridge _amapWebBridge = AmapWebBridge();
-  bool _amapInitialized = false;
   DateTime _lastWebRoutePush = DateTime.fromMillisecondsSinceEpoch(0);
   String? _lastPhotoMarkersSignature;
   int _photoMarkersEpoch = 0;
@@ -195,18 +190,6 @@ class _TravelMapViewState extends State<TravelMapView> {
     return lines;
   }
 
-  void _initAmapIfNeeded(BuildContext context) {
-    if (_amapInitialized || !useNativeAmap) {
-      return;
-    }
-    AMapInitializer.init(
-      context,
-      apiKey: AmapConfig.hasDartSideKeys ? AmapConfig.apiKeys : null,
-    );
-    AMapInitializer.updatePrivacyAgree(AmapConfig.privacyStatement);
-    _amapInitialized = true;
-  }
-
   List<List<LatLng>> _animatedRouteSegments() {
     if (widget.routeAnimation == null) {
       return widget.routeSegments;
@@ -215,14 +198,6 @@ class _TravelMapViewState extends State<TravelMapView> {
       widget.routeSegments,
       widget.routeAnimation!.value,
     );
-  }
-
-  TravelMapOverlayBundle _routeOverlay() {
-    return TravelMapRouteOverlayBuilder(
-      routeSegments: _animatedRouteSegments(),
-      showRoute: widget.showRoute,
-      litPolygons: widget.litPolygons,
-    ).build();
   }
 
   AmapWebScene _webSceneBuilder() {
@@ -235,21 +210,8 @@ class _TravelMapViewState extends State<TravelMapView> {
     ).build();
   }
 
-  void _onAmapCreated(AMapController controller) {
-    widget.camera.attachAmap(controller);
-  }
-
   void _onFlutterMapReady() {
     widget.camera.attachFlutter(_flutterMapController);
-  }
-
-  void _handleAmapCameraMove(CameraPosition position) {
-    final LatLng center = GeoCoord.fromAmap(position.target);
-    widget.camera.updateCamera(center, position.zoom);
-    if ((widget.camera.zoom - position.zoom).abs() >= 0.001) {
-      widget.onZoomChanged(position.zoom);
-    }
-    widget.onCameraChanged?.call();
   }
 
   void _handleFlutterPositionChanged(fm.MapCamera camera, bool hasGesture) {
@@ -286,33 +248,6 @@ class _TravelMapViewState extends State<TravelMapView> {
     if (city != null) {
       widget.onViewTravelogue?.call(city);
     }
-  }
-
-  Widget _buildNativeMap(TravelMapOverlayBundle overlays) {
-    return AMapWidget(
-      initialCameraPosition: CameraPosition(
-        target: GeoCoord.toAmap(widget.camera.center),
-        zoom: widget.camera.zoom,
-      ),
-      minMaxZoomPreference: MinMaxZoomPreference(
-        HomeMapCameraController.minZoom,
-        HomeMapCameraController.maxZoom,
-      ),
-      limitBounds: xamap.LatLngBounds(
-        southwest: const xamap.LatLng(3.5, 73.0),
-        northeast: const xamap.LatLng(53.8, 135.5),
-      ),
-      polylines: overlays.polylines,
-      polygons: overlays.polygons,
-      onMapCreated: _onAmapCreated,
-      onCameraMoveEnd: _handleAmapCameraMove,
-      onTap: (xamap.LatLng point) =>
-          widget.onMapTap(MapTapEvent.fromPoint(GeoCoord.fromAmap(point))),
-      zoomGesturesEnabled: true,
-      scrollGesturesEnabled: true,
-      rotateGesturesEnabled: false,
-      tiltGesturesEnabled: false,
-    );
   }
 
   Widget _buildAmapWebMap(AmapWebScene scene) {
@@ -452,33 +387,11 @@ class _TravelMapViewState extends State<TravelMapView> {
 
   @override
   Widget build(BuildContext context) {
-    if (useNativeAmap) {
-      _initAmapIfNeeded(context);
-    }
-
     return ColoredBox(
       color: const Color(0xFFFFFFFF),
-      child: useNativeAmap
-          ? Stack(
-              children: <Widget>[
-                Positioned.fill(child: _buildNativeMap(_routeOverlay())),
-                Positioned.fill(
-                  child: VisitedCityPhotoMarkersLayer(
-                    cities: widget.visitedCities,
-                    camera: widget.camera,
-                    selectedCity: widget.selectedVisitedCity,
-                    onCityTap: (TravelCity city) =>
-                        widget.onVisitedMarkerTap?.call(city),
-                    onViewTravelogue: (TravelCity city) =>
-                        widget.onViewTravelogue?.call(city),
-                    onDismissSelected: widget.onDismissSelectedVisited,
-                  ),
-                ),
-              ],
-            )
-          : useAmapWebView
-              ? _buildAmapWebMap(_webSceneBuilder())
-              : _buildFlutterMapFallback(),
+      child: useAmapWebView
+          ? _buildAmapWebMap(_webSceneBuilder())
+          : _buildFlutterMapFallback(),
     );
   }
 }

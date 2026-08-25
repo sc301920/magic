@@ -1,8 +1,6 @@
-import 'package:x_amap_base/x_amap_base.dart';
-
 import 'amap_local_config.dart';
 
-/// 高德地图 Key 配置（移动端 SDK Key 与 Web JS API Key 需分别申请）。
+/// 高德地图 Key 配置（Web JS API / Web 服务）。
 abstract final class AmapConfig {
   static const String _envAndroidKey = String.fromEnvironment(
     'AMAP_ANDROID_KEY',
@@ -41,7 +39,7 @@ abstract final class AmapConfig {
   static String get iosKey =>
       _envIosKey.isNotEmpty ? _envIosKey : _localIosKey;
 
-  /// Web 端（JS API 2.0）Key，用于 Windows WebView 等非原生平台。
+  /// Web 端（JS API 2.0）Key，用于 WebView。
   static String get webKey =>
       _envWebKey.isNotEmpty ? _envWebKey : _localWebKey;
 
@@ -61,25 +59,8 @@ abstract final class AmapConfig {
     return webKey;
   }
 
-  static AMapApiKey get apiKeys => AMapApiKey(
-        androidKey: androidKey,
-        iosKey: iosKey,
-      );
-
-  static const AMapPrivacyStatement privacyStatement = AMapPrivacyStatement(
-    hasContains: true,
-    hasShow: true,
-    hasAgree: true,
-  );
-
-  static bool get isConfigured =>
-      androidKey.isNotEmpty || iosKey.isNotEmpty;
-
   static bool get hasWebKeys =>
       webKey.isNotEmpty && webSecurityCode.isNotEmpty;
-
-  /// Dart 侧未传 Key 时，仍可在 AndroidManifest / Info.plist 中配置原生 Key。
-  static bool get hasDartSideKeys => isConfigured;
 
   /// 启动时加载 `config/amap.local.properties`（`--dart-define` 优先）。
   static Future<void> loadLocal() async {

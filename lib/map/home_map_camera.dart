@@ -1,11 +1,9 @@
-import 'package:amap_map/amap_map.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import 'amap_web/amap_web_bridge.dart';
-import 'geo_coord.dart';
 
-/// 统一 flutter_map / 高德原生 / WebView 高德的相机控制。
+/// 统一 flutter_map / WebView 高德的相机控制。
 class HomeMapCameraController {
   /// 全国视图中心：西安（中国几何大致中心，便于看全国足迹）。
   static const LatLng initialCenter = LatLng(34.3416, 108.9398);
@@ -20,7 +18,6 @@ class HomeMapCameraController {
   static const double placeFocusZoom = 10.0;
 
   MapController? _flutterMap;
-  AMapController? _amap;
   AmapWebBridge? _webBridge;
   LatLng _center = initialCenter;
   double _zoom = initialZoom;
@@ -30,10 +27,6 @@ class HomeMapCameraController {
 
   void attachFlutter(MapController controller) {
     _flutterMap = controller;
-  }
-
-  void attachAmap(AMapController controller) {
-    _amap = controller;
   }
 
   void attachWeb(AmapWebBridge bridge) {
@@ -49,12 +42,6 @@ class HomeMapCameraController {
     final double targetZoom = zoom.clamp(minZoom, maxZoom);
     _center = center;
     _zoom = targetZoom;
-    if (_amap != null) {
-      await _amap!.moveCamera(
-        CameraUpdate.newLatLngZoom(GeoCoord.toAmap(center), targetZoom),
-      );
-      return;
-    }
     if (_webBridge != null) {
       await _webBridge!.setCamera(center, targetZoom);
       return;

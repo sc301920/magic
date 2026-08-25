@@ -28,9 +28,6 @@ bool _isAndroidEmulator() {
   return false;
 }
 
-/// 各端均不再使用高德原生 SDK（统一 WebView / 开发底图）。
-bool get useNativeAmap => false;
-
 /// Windows / iOS / Android 通过 WebView 嵌入高德 JS API 2.0。
 bool get useAmapWebView {
   if (kIsWeb) {

@@ -1,3 +1,0 @@
-// 在此填入高德 iOS SDK Key（与 Web 服务 Key 不同）。
-// 也可在 local.properties 中设置 AMAP_IOS_KEY=xxx 后由 Xcode 构建脚本注入。
-AMAP_IOS_KEY=31decb0057ab18a7c21be52f4f5a3e78

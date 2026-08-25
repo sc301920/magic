@@ -90,9 +90,5 @@
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>用于将您的语音转换为文字，帮助您快速添加城市和旅行记录。</string>
 
-	<!-- 高德地图 -->
-	<key>amap_key</key>
-	<string>$(AMAP_IOS_KEY)</string>
-
 </dict>
 </plist>

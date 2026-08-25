@@ -11,7 +11,7 @@ class MapBackendBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool native = useNativeAmap;
+    final bool web = useAmapWebView;
     return Positioned(
       left: left,
       bottom: bottom,
@@ -19,12 +19,12 @@ class MapBackendBadge extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
           decoration: BoxDecoration(
-            color: native
+            color: web
                 ? const Color(0xD9E8F4FF)
                 : Colors.white.withOpacity(0.88),
             borderRadius: BorderRadius.circular(4),
             border: Border.all(
-              color: native
+              color: web
                   ? const Color(0xFF1E88E5)
                   : const Color(0xFFB0BEC5),
             ),
@@ -34,7 +34,7 @@ class MapBackendBadge extends StatelessWidget {
             style: TextStyle(
               fontSize: 9,
               fontWeight: FontWeight.w600,
-              color: native
+              color: web
                   ? const Color(0xFF1565C0)
                   : const Color(0xFF546E7A),
               height: 1.2,
