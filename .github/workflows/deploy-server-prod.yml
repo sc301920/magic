@@ -5,7 +5,7 @@
 #   ECS_USERNAME          SSH 用户（如 Administrator）
 #   ECS_SSH_PRIVATE_KEY   对应公钥已写入 ECS 的 .ssh/authorized_keys（保留换行）
 #   ECS_SSH_PORT          可选，默认 22
-#   ECS_DEPLOY_DIR        可选，默认 D:/travel-album（请用正斜杠）
+#   ECS_DEPLOY_DIR        可选，默认 C:/travel-album（请用正斜杠）
 #   ECS_SERVICE_NAME      可选，默认 TravelAlbum
 #   ECS_HEALTH_URL        可选，默认 http://127.0.0.1:8080/v1/subscription/plans
 #
@@ -83,7 +83,7 @@ jobs:
           ECS_USERNAME: ${{ secrets.ECS_USERNAME }}
           ECS_SSH_PRIVATE_KEY: ${{ secrets.ECS_SSH_PRIVATE_KEY }}
           ECS_SSH_PORT: ${{ secrets.ECS_SSH_PORT || '22' }}
-          ECS_DEPLOY_DIR: ${{ secrets.ECS_DEPLOY_DIR || 'D:/travel-album' }}
+          ECS_DEPLOY_DIR: ${{ secrets.ECS_DEPLOY_DIR || 'C:/travel-album' }}
           ECS_SERVICE_NAME: ${{ secrets.ECS_SERVICE_NAME || 'TravelAlbum' }}
           ECS_HEALTH_URL: ${{ secrets.ECS_HEALTH_URL || 'http://127.0.0.1:8080/v1/subscription/plans' }}
           JAR_FILE: ${{ steps.jar.outputs.file }}

@@ -1,5 +1,5 @@
 param(
-  [string]$DeployDir = $(if ($env:ECS_DEPLOY_DIR) { $env:ECS_DEPLOY_DIR } else { 'D:\travel-album' }),
+  [string]$DeployDir = $(if ($env:ECS_DEPLOY_DIR) { $env:ECS_DEPLOY_DIR } else { 'C:\travel-album' }),
   [string]$ServiceName = $(if ($env:ECS_SERVICE_NAME) { $env:ECS_SERVICE_NAME } else { 'TravelAlbum' }),
   [string]$HealthUrl = $(if ($env:ECS_HEALTH_URL) { $env:ECS_HEALTH_URL } else { 'http://127.0.0.1:8080/v1/subscription/plans' })
 )
