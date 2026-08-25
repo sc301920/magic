@@ -6,10 +6,11 @@ import com.travelalbum.api.dto.LocationDtos.TravelStatsResponse;
 import com.travelalbum.security.CurrentUser;
 import com.travelalbum.service.AccountDeletionService;
 import com.travelalbum.service.AuthService;
+import com.travelalbum.service.AvatarStorageService;
 import com.travelalbum.service.TravelStatsService;
 import jakarta.validation.Valid;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
-import org.springframework.core.io.UrlResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -25,8 +26,6 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.UUID;
 
 @RestController
@@ -62,18 +61,16 @@ public class MeController {
     }
 
     @GetMapping("/files/avatars/me")
-    public ResponseEntity<Resource> getMyAvatar() throws Exception {
+    public ResponseEntity<Resource> getMyAvatar() {
         UUID userId = CurrentUser.requireUserId();
-        Path file = authService.resolveAvatarFile(userId);
-        Resource resource = new UrlResource(file.toUri());
-        String probe = Files.probeContentType(file);
-        MediaType mediaType = probe != null
-                ? MediaType.parseMediaType(probe)
-                : MediaType.IMAGE_JPEG;
-        return ResponseEntity.ok()
-                .contentType(mediaType)
-                .header(HttpHeaders.CACHE_CONTROL, "private, max-age=60")
-                .body(resource);
+        AvatarStorageService.AvatarContent avatar = authService.openAvatar(userId);
+        ResponseEntity.BodyBuilder builder = ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(avatar.contentType()))
+                .header(HttpHeaders.CACHE_CONTROL, "private, max-age=60");
+        if (avatar.contentLength() >= 0) {
+            builder.contentLength(avatar.contentLength());
+        }
+        return builder.body(new InputStreamResource(avatar.stream()));
     }
 
     @GetMapping("/me/stats")

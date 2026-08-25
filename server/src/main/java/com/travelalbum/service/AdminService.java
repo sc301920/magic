@@ -267,13 +267,13 @@ public class AdminService {
     }
 
     @Transactional(readOnly = true)
-    public Path resolveUserAvatar(UUID userId) {
+    public AvatarStorageService.AvatarContent openUserAvatar(UUID userId) {
         Profile profile = profileRepository.findById(userId)
                 .orElseThrow(() -> new ApiException("not_found", "用户不存在", HttpStatus.NOT_FOUND));
         if (profile.getAvatarUrl() == null || profile.getAvatarUrl().isBlank()) {
             throw new ApiException("not_found", "头像不存在", HttpStatus.NOT_FOUND);
         }
-        return avatarStorageService.resolveUserAvatar(userId);
+        return avatarStorageService.openUserAvatar(userId);
     }
 
     @Transactional(readOnly = true)

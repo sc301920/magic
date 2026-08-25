@@ -5,7 +5,6 @@ import com.travelalbum.domain.entity.LocationPhoto;
 import com.travelalbum.service.AdminService;
 import com.travelalbum.service.PhotoStorageService;
 import jakarta.validation.Valid;
-import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
@@ -22,8 +21,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.io.InputStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
 
@@ -92,15 +89,15 @@ public class AdminController {
     }
 
     @GetMapping("/users/{id}/avatar")
-    public ResponseEntity<Resource> userAvatar(@PathVariable UUID id) throws Exception {
-        Path file = adminService.resolveUserAvatar(id);
-        Resource resource = new FileSystemResource(file);
-        String contentType = Files.probeContentType(file);
-        return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType(
-                        contentType != null ? contentType : MediaType.IMAGE_JPEG_VALUE))
-                .header(HttpHeaders.CACHE_CONTROL, "private, max-age=300")
-                .body(resource);
+    public ResponseEntity<Resource> userAvatar(@PathVariable UUID id) {
+        var avatar = adminService.openUserAvatar(id);
+        ResponseEntity.BodyBuilder builder = ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(avatar.contentType()))
+                .header(HttpHeaders.CACHE_CONTROL, "private, max-age=300");
+        if (avatar.contentLength() >= 0) {
+            builder.contentLength(avatar.contentLength());
+        }
+        return builder.body(new InputStreamResource(avatar.stream()));
     }
 
     @GetMapping("/orders")

@@ -367,13 +367,18 @@ public class AuthService {
         return profileMapper.toResponse(profile);
     }
 
-    public java.nio.file.Path resolveAvatarFile(UUID userId) {
+    public AvatarStorageService.AvatarContent openAvatar(UUID userId) {
         Profile profile = profileRepository.findById(userId)
                 .orElseThrow(() -> new ApiException("not_found", "用户不存在", HttpStatus.NOT_FOUND));
         String url = profile.getAvatarUrl();
         if (url == null || url.isBlank() || url.startsWith("preset:")) {
             throw new ApiException("not_found", "头像不存在", HttpStatus.NOT_FOUND);
         }
+        return avatarStorageService.openUserAvatar(userId);
+    }
+
+    /** @deprecated 使用 {@link #openAvatar} */
+    public java.nio.file.Path resolveAvatarFile(UUID userId) {
         return avatarStorageService.resolveUserAvatar(userId);
     }
 

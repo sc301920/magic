@@ -78,6 +78,8 @@ app:
       access-key-id: ${OSS_ACCESS_KEY_ID:${ALIYUN_ACCESS_KEY_ID:}}
       access-key-secret: ${OSS_ACCESS_KEY_SECRET:${ALIYUN_ACCESS_KEY_SECRET:}}
       dir-prefix: ${OSS_PHOTOS_PREFIX:private/photos/}
+      avatar-prefix: ${OSS_AVATARS_PREFIX:private/avatars/}
+      poster-prefix: ${OSS_POSTERS_PREFIX:private/posters/}
   moderation:
     # noop（本地敏感词过滤）| aliyun（图片审核增强版 + 文本审核）
     provider: ${MODERATION_PROVIDER:noop}

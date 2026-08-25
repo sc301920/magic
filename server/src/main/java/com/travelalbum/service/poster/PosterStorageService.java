@@ -1,6 +1,7 @@
 package com.travelalbum.service.poster;
 
 import com.travelalbum.api.exception.ApiException;
+import com.travelalbum.service.OssObjectStore;
 import com.travelalbum.service.OssPhotoStorageService;
 import com.travelalbum.service.PhotoStorageService;
 import org.springframework.beans.factory.ObjectProvider;
@@ -28,6 +29,7 @@ public class PosterStorageService {
 
     private final PhotoStorageService photoStorageService;
     private final ObjectProvider<OssPhotoStorageService> ossProvider;
+    private final ObjectProvider<OssObjectStore> ossStoreProvider;
     private final Path localRoot;
     private final String provider;
     private final String ossBucket;
@@ -36,12 +38,14 @@ public class PosterStorageService {
     public PosterStorageService(
             PhotoStorageService photoStorageService,
             ObjectProvider<OssPhotoStorageService> ossProvider,
+            ObjectProvider<OssObjectStore> ossStoreProvider,
             @Value("${app.upload.provider:local}") String provider,
             @Value("${app.upload.photos-dir:uploads/photos}") String photosDir,
             @Value("${app.upload.oss.bucket:}") String ossBucket,
             @Value("${app.upload.oss.poster-prefix:private/posters/}") String ossPrefix) {
         this.photoStorageService = photoStorageService;
         this.ossProvider = ossProvider;
+        this.ossStoreProvider = ossStoreProvider;
         this.provider = provider == null ? "local" : provider;
         this.localRoot = Path.of(photosDir).toAbsolutePath().normalize();
         this.ossBucket = ossBucket;
@@ -85,13 +89,12 @@ public class PosterStorageService {
     public void storeResultBytes(String objectKey, byte[] bytes, String contentType) {
         try {
             if (isOss()) {
-                OssPhotoStorageService oss = ossProvider.getIfAvailable();
+                OssObjectStore oss = ossStoreProvider.getIfAvailable();
                 if (oss == null) {
                     throw new ApiException("storage_error", "OSS 未启用", HttpStatus.INTERNAL_SERVER_ERROR);
                 }
-                // 复用 OSS client：通过临时文件写入本地再 put 较绕，直接写本地再走 open 不适用
-                // 这里用 Local 风格路径写入 OSS putObject 需要扩展；简化：写到本地 posters 镜像目录
-                // 生产 Worker 会直传 OSS；嵌入式 worker 走本地。
+                oss.putBytes(objectKey, bytes, contentType != null ? contentType : "image/jpeg");
+                return;
             }
             Path target = resolveLocal(objectKey);
             Files.createDirectories(target.getParent());
@@ -145,7 +148,14 @@ public class PosterStorageService {
     private void writeBytes(String objectKey, MultipartFile file) {
         try {
             if (isOss()) {
-                // App 直传 OSS 时不会走这里；本地联调仍落盘
+                OssObjectStore oss = ossStoreProvider.getIfAvailable();
+                if (oss == null) {
+                    throw new ApiException("storage_error", "OSS 未启用", HttpStatus.INTERNAL_SERVER_ERROR);
+                }
+                try (InputStream in = file.getInputStream()) {
+                    oss.put(objectKey, in, file.getSize(), file.getContentType());
+                }
+                return;
             }
             Path target = resolveLocal(objectKey);
             Files.createDirectories(target.getParent());
