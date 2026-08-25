@@ -1,10 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Platform;
+import 'dart:io' show Directory, File, Platform;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_windows/webview_windows.dart' as win;
 
@@ -55,6 +56,7 @@ class _AmapWebMapViewState extends State<AmapWebMapView> {
   WebViewController? _mobileController;
   StreamSubscription<dynamic>? _webMessageSub;
   StreamSubscription<win.LoadingState>? _loadingSub;
+  Timer? _readyTimeout;
   bool _initialized = false;
   bool _mapReady = false;
   String? _errorMessage;
@@ -88,8 +90,26 @@ class _AmapWebMapViewState extends State<AmapWebMapView> {
     }));
   }
 
+  void _armReadyTimeout() {
+    _readyTimeout?.cancel();
+    _readyTimeout = Timer(const Duration(seconds: 15), () {
+      if (!mounted || _mapReady || _errorMessage != null) {
+        return;
+      }
+      setState(() {
+        _errorMessage =
+            '地图加载超时。\n'
+            '请确认：\n'
+            '1) 手机能访问 webapi.amap.com\n'
+            '2) 高德控制台 Web 端 Key + 安全密钥正确\n'
+            '3) Key 设置「不校验 Referer」或允许空 Referer（App 内 WebView）';
+      });
+    });
+  }
+
   @override
   void dispose() {
+    _readyTimeout?.cancel();
     _webMessageSub?.cancel();
     _loadingSub?.cancel();
     widget.bridge.detach();
@@ -106,8 +126,7 @@ class _AmapWebMapViewState extends State<AmapWebMapView> {
         setState(() {
           _errorMessage =
               '未找到 Web 端 Key\n'
-              '请复制 config/amap.local.properties.example\n'
-              '为 config/amap.local.properties 并填入 Key';
+              '请确认 assets/amap.local.properties 已打进安装包';
         });
       }
       return;
@@ -131,6 +150,7 @@ class _AmapWebMapViewState extends State<AmapWebMapView> {
       }
       if (mounted) {
         setState(() => _initialized = true);
+        _armReadyTimeout();
       }
     } catch (error) {
       if (mounted) {
@@ -164,7 +184,6 @@ class _AmapWebMapViewState extends State<AmapWebMapView> {
 
     await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
     await controller.setBackgroundColor(const Color(0xFFA3C7E0));
-    // 禁 WebView 自身缩放，交给高德地图手势。
     await controller.enableZoom(false);
     await controller.addJavaScriptChannel(
       'AmapDartChannel',
@@ -178,9 +197,25 @@ class _AmapWebMapViewState extends State<AmapWebMapView> {
           if (!mounted || _mapReady) {
             return;
           }
-          setState(() {
-            _errorMessage = '地图资源加载失败: ${error.description}';
-          });
+          final String url = error.url ?? '';
+          if (url.contains('webapi.amap.com/loader') ||
+              url.contains('webapi.amap.com/maps') ||
+              error.errorType == WebResourceErrorType.hostLookup ||
+              error.errorType == WebResourceErrorType.connect) {
+            setState(() {
+              _errorMessage =
+                  '地图资源加载失败: ${error.description}\n$url';
+            });
+          }
+        },
+        onPageFinished: (String url) {
+          unawaited(
+            controller.runJavaScript(
+              'try{if(typeof AMapLoader==="undefined"){'
+              'window.__amapLoadError&&window.__amapLoadError('
+              '"页面已打开但 AMapLoader 不存在");}}catch(e){}',
+            ),
+          );
         },
       ),
     );
@@ -188,11 +223,19 @@ class _AmapWebMapViewState extends State<AmapWebMapView> {
     widget.bridge.attach(_MobileAmapWebHost(controller));
     widget.camera.attachWeb(widget.bridge);
 
-    // baseUrl 影响高德脚本 Referer / 相对资源解析
-    await controller.loadHtmlString(
-      html,
-      baseUrl: 'https://webapi.amap.com/',
-    );
+    // baseUrl 决定 Referer；需在高德控制台放行 webapi.amap.com，或勾选不校验 Referer。
+    // iOS 上再用临时文件作为兜底（部分机型 loadHtmlString 脚本不执行）。
+    try {
+      await controller.loadHtmlString(
+        html,
+        baseUrl: 'https://webapi.amap.com/',
+      );
+    } catch (_) {
+      final Directory temp = await getTemporaryDirectory();
+      final File file = File('${temp.path}/amap_web_map.html');
+      await file.writeAsString(html, flush: true);
+      await controller.loadFile(file.path);
+    }
   }
 
   void _onWebMessage(dynamic message) {
@@ -215,6 +258,7 @@ class _AmapWebMapViewState extends State<AmapWebMapView> {
 
     switch (payload['type']) {
       case 'ready':
+        _readyTimeout?.cancel();
         widget.bridge.markReady();
         _pushSceneIfNeeded(force: true);
         if (mounted && !_mapReady) {
@@ -275,6 +319,7 @@ class _AmapWebMapViewState extends State<AmapWebMapView> {
           ),
         );
       case 'error':
+        _readyTimeout?.cancel();
         if (mounted) {
           setState(() {
             _errorMessage = payload!['message']?.toString() ?? '地图加载失败';
@@ -344,12 +389,17 @@ class _AmapWebMapViewState extends State<AmapWebMapView> {
                 style: const TextStyle(fontSize: 13, height: 1.4),
               ),
               if (isError) ...<Widget>[
-                const SizedBox(height: 8),
-                const Text(
-                  '注意：Key 应写在 amap.local.properties，\n'
-                  '不是 .example 文件',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 11, color: Colors.black54),
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: () {
+                    setState(() {
+                      _errorMessage = null;
+                      _initialized = false;
+                      _mapReady = false;
+                    });
+                    unawaited(_initWebView());
+                  },
+                  child: const Text('重试'),
                 ),
               ],
             ],

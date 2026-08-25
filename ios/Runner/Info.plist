@@ -112,5 +112,12 @@
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>用于将您的语音转换为文字，帮助您快速添加城市和旅行记录。</string>
 
+	<!-- 高德 JS API / 瓦片 HTTPS；允许 WebView 加载第三方地图资源 -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoadsInWebContent</key>
+		<true/>
+	</dict>
+
 </dict>
 </plist>

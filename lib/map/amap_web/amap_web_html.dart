@@ -135,7 +135,31 @@ abstract final class AmapWebHtml {
   <script>
     window._AMapSecurityConfig = { securityJsCode: "$escapedSecurity" };
   </script>
-  <script src="https://webapi.amap.com/loader.js"></script>
+  <script>
+    window.__amapLoadError = function (msg) {
+      try {
+        var el = document.getElementById('container');
+        if (el) {
+          el.innerHTML = '<div style="padding:24px;font:14px/1.5 -apple-system,sans-serif;color:#333;background:#fff3e0">'
+            + String(msg || '地图脚本加载失败') + '</div>';
+        }
+      } catch (e) {}
+      try {
+        if (window.__amapBridge && window.__amapBridge.postToDart) {
+          window.__amapBridge.postToDart({ type: 'error', message: String(msg || '地图脚本加载失败') });
+        } else if (window.AmapDartChannel && window.AmapDartChannel.postMessage) {
+          window.AmapDartChannel.postMessage(JSON.stringify({
+            type: 'error',
+            message: String(msg || '地图脚本加载失败')
+          }));
+        }
+      } catch (e) {}
+    };
+  </script>
+  <script
+    src="https://webapi.amap.com/loader.js"
+    onerror="window.__amapLoadError('无法下载高德 loader.js，请检查网络或 ATS')">
+  </script>
 </head>
 <body>
   <div id="container"></div>
@@ -152,13 +176,33 @@ abstract final class AmapWebHtml {
 
         postToDart: function (payload) {
           var raw = JSON.stringify(payload);
-          if (window.chrome && window.chrome.webview) {
-            window.chrome.webview.postMessage(raw);
-            return;
-          }
-          if (window.AmapDartChannel && window.AmapDartChannel.postMessage) {
-            window.AmapDartChannel.postMessage(raw);
-          }
+          try {
+            if (window.chrome && window.chrome.webview) {
+              window.chrome.webview.postMessage(raw);
+              return;
+            }
+          } catch (e) {}
+          try {
+            if (window.AmapDartChannel && window.AmapDartChannel.postMessage) {
+              window.AmapDartChannel.postMessage(raw);
+              return;
+            }
+          } catch (e) {}
+          // iOS 偶发 channel 尚未注入：短暂重试
+          var tries = 0;
+          var timer = setInterval(function () {
+            tries += 1;
+            try {
+              if (window.AmapDartChannel && window.AmapDartChannel.postMessage) {
+                clearInterval(timer);
+                window.AmapDartChannel.postMessage(raw);
+              } else if (tries >= 40) {
+                clearInterval(timer);
+              }
+            } catch (e) {
+              clearInterval(timer);
+            }
+          }, 100);
         },
 
         clearOverlays: function () {
@@ -474,7 +518,7 @@ abstract final class AmapWebHtml {
             }
             self.ready = true;
             self.postToDart({ type: 'ready' });
-          }, 8000);
+          }, 3500);
         },
       };
 
@@ -486,15 +530,28 @@ abstract final class AmapWebHtml {
         });
       }
 
-      AMapLoader.load({
-        key: "$escapedKey",
-        version: "2.0",
-        plugins: ["AMap.Geocoder"],
-      }).then(function (AMap) {
-        bridge.initMap(AMap);
-      }).catch(function (error) {
-        bridge.postToDart({ type: 'error', message: String(error) });
-      });
+      try {
+        if (typeof AMapLoader === 'undefined') {
+          window.__amapLoadError(
+            'AMapLoader 未定义：loader.js 未加载成功（网络 / Key / Referer）'
+          );
+          return;
+        }
+        AMapLoader.load({
+          key: "$escapedKey",
+          version: "2.0",
+          plugins: ["AMap.Geocoder"],
+        }).then(function (AMap) {
+          bridge.initMap(AMap);
+        }).catch(function (error) {
+          window.__amapLoadError(
+            '高德 JS 加载失败: ' + String(error)
+            + '。请检查 Web Key + 安全密钥，App WebView 建议不校验 Referer'
+          );
+        });
+      } catch (error) {
+        window.__amapLoadError('高德初始化异常: ' + String(error));
+      }
     })();
   </script>
 </body>
