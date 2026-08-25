@@ -17,7 +17,7 @@ public class Profile {
     @Id
     private UUID id;
 
-    @Column(name = "email")
+    @Column(name = "email", columnDefinition = "citext")
     private String email;
 
     @Column(name = "display_name")

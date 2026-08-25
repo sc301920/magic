@@ -42,7 +42,9 @@ ALTER TABLE phone_otp_requests
 COMMENT ON COLUMN phone_otp_requests.expires_at IS '验证码过期时间；默认创建后 5 分钟（SMS_OTP_TTL_SECONDS=300）';
 
 -- 频率限制视图（发码前 API 查询）
-CREATE OR REPLACE VIEW phone_otp_rate_limit AS
+-- PG 不允许 OR REPLACE 改变列名/顺序（V6 第三列为 sends_last_hour，此处插入 sends_today）
+DROP VIEW IF EXISTS phone_otp_rate_limit;
+CREATE VIEW phone_otp_rate_limit AS
 SELECT
   r.phone_e164,
   MAX(r.created_at) AS last_sent_at,
