@@ -21,7 +21,7 @@ abstract final class AmapWebHtml {
   <style>
     html, body, #container {
       margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
-      background: #a3c7e0;
+      background: #e8eef3;
     }
     .pm {
       display: flex;
@@ -393,8 +393,9 @@ abstract final class AmapWebHtml {
             if (!lnglat) {
               return;
             }
+            // 盖住随后的 map click + 异步逆地理，避免同一点连开两次详情。
             self.suppressMapClick = true;
-            setTimeout(function () { self.suppressMapClick = false; }, 120);
+            setTimeout(function () { self.suppressMapClick = false; }, 600);
             self.postToDart({
               type: 'hotspotTap',
               name: result.name || '',
@@ -417,10 +418,17 @@ abstract final class AmapWebHtml {
               zoom: zoom,
             };
             if (!self.geocoder) {
+              if (self.suppressMapClick) {
+                return;
+              }
               self.postToDart(payload);
               return;
             }
             self.geocoder.getAddress([lng, lat], function (status, result) {
+              // 热点已处理时，丢弃迟到的逆地理回调。
+              if (self.suppressMapClick) {
+                return;
+              }
               if (status === 'complete' && result.regeocode) {
                 var component = result.regeocode.addressComponent || {};
                 var city = component.city;
@@ -438,17 +446,8 @@ abstract final class AmapWebHtml {
               self.postToDart(payload);
             });
           });
+          // zoom 也会触发 moveend，勿再绑 zoomend，否则 camera 事件翻倍。
           this.map.on('moveend', function () {
-            if (self.suppressEvents) return;
-            var center = self.map.getCenter();
-            self.postToDart({
-              type: 'camera',
-              lng: center.getLng(),
-              lat: center.getLat(),
-              zoom: self.map.getZoom(),
-            });
-          });
-          this.map.on('zoomend', function () {
             if (self.suppressEvents) return;
             var center = self.map.getCenter();
             self.postToDart({
@@ -497,14 +496,21 @@ abstract final class AmapWebHtml {
             jogEnable: false,
             animateEnable: false,
             showOversea: false,
+            // 与 Windows/真机统一：浅灰白烟（失败时 complete 后再强制 setMapStyle）
             mapStyle: 'amap://styles/whitesmoke',
             limitBounds: chinaBounds,
           });
           this.map.setLimitBounds(chinaBounds);
+          try {
+            this.map.setMapStyle('amap://styles/whitesmoke');
+          } catch (e) {}
           this.bindMapEvents();
           this.geocoder = new AMap.Geocoder({ radius: 5000 });
           var self = this;
           this.map.on('complete', function () {
+            try {
+              self.map.setMapStyle('amap://styles/whitesmoke');
+            } catch (e) {}
             if (self.ready) {
               return;
             }

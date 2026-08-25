@@ -115,6 +115,8 @@ class _HomeMapPageState extends State<HomeMapPage>
   bool _profileTabBuilt = false;
   /// 专注模式：隐藏底部旅行总览 + AI 推荐，只留导航栏。默认开启。
   bool _focusMode = true;
+  /// 防止 hotspot + 逆地理连开两次城市详情。
+  bool _cityInfoSheetBusy = false;
   List<String> _cityNameOptions = <String>[];
   final AuthService _auth = AuthService.instance;
   final LocationService _locations = LocationService.instance;
@@ -514,8 +516,9 @@ class _HomeMapPageState extends State<HomeMapPage>
               }
             },
             onMapTap: _handleMapTap,
+            // WebView：切勿 setState，否则整树重建导致缩放闪白/像「重新加载」。
             onZoomChanged: (double zoom) {
-              setState(() => _currentZoom = zoom);
+              _currentZoom = zoom;
             },
             // 仅原生高德叠层需要；WebView 用原生 Marker，不再每帧 setState。
             onCameraChanged: useAmapWebView
@@ -2101,56 +2104,61 @@ class _HomeMapPageState extends State<HomeMapPage>
     TravelCity city, {
     bool delayToNextFrame = false,
   }) async {
-    if (!mounted) {
+    if (!mounted || _cityInfoSheetBusy) {
       return;
     }
-    if (delayToNextFrame) {
-      await WidgetsBinding.instance.endOfFrame;
-      if (!mounted) {
-        return;
+    _cityInfoSheetBusy = true;
+    try {
+      if (delayToNextFrame) {
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted) {
+          return;
+        }
       }
-    }
-    final TravelCity? visitedRecord = _findVisitedCity(city);
-    final bool isVisited = visitedRecord != null;
-    final TravelCity displayCity = visitedRecord ?? city;
-    await CityInfoPage.open(
-      context,
-      city: displayCity,
-      isVisited: isVisited,
-      inWishlist: _wishlistCityNames.contains(city.name),
-      onPrimary: () async {
-        if (isVisited && visitedRecord != null) {
-          await _openCityDetail(visitedRecord);
-          return;
-        }
-        if (!await AuthGate.requireLogin(this.context)) {
-          return;
-        }
-        await _openCityDetailToCreateMemory(city);
-      },
-      onWishlist: () async {
-        final bool wasInList = _wishlistCityNames.contains(city.name);
-        if (!await AuthGate.requireLogin(this.context)) {
-          return false;
-        }
-        try {
-          await _locations.toggleWishlist(city);
-          if (!mounted) {
+      final TravelCity? visitedRecord = _findVisitedCity(city);
+      final bool isVisited = visitedRecord != null;
+      final TravelCity displayCity = visitedRecord ?? city;
+      await CityInfoPage.open(
+        context,
+        city: displayCity,
+        isVisited: isVisited,
+        inWishlist: _wishlistCityNames.contains(city.name),
+        onPrimary: () async {
+          if (isVisited && visitedRecord != null) {
+            await _openCityDetail(visitedRecord);
+            return;
+          }
+          if (!await AuthGate.requireLogin(this.context)) {
+            return;
+          }
+          await _openCityDetailToCreateMemory(city);
+        },
+        onWishlist: () async {
+          final bool wasInList = _wishlistCityNames.contains(city.name);
+          if (!await AuthGate.requireLogin(this.context)) {
             return false;
           }
-          AppDialogs.tip(
-            this.context,
-            wasInList ? '已移出想去' : '已加入想去',
-          );
-          return true;
-        } on LocationException catch (e) {
-          if (mounted) {
-            AppDialogs.tip(this.context, e.message);
+          try {
+            await _locations.toggleWishlist(city);
+            if (!mounted) {
+              return false;
+            }
+            AppDialogs.tip(
+              this.context,
+              wasInList ? '已移出想去' : '已加入想去',
+            );
+            return true;
+          } on LocationException catch (e) {
+            if (mounted) {
+              AppDialogs.tip(this.context, e.message);
+            }
+            return false;
           }
-          return false;
-        }
-      },
-    );
+        },
+      );
+    } finally {
+      _cityInfoSheetBusy = false;
+    }
   }
 
   String? _provincePrefixFromAdcode(String? adcode) {

@@ -76,7 +76,7 @@ class _AmapWebMapViewState extends State<AmapWebMapView> {
     _pushSceneIfNeeded(force: false);
   }
 
-  void _pushSceneIfNeeded({required bool force}) {
+  void _pushSceneIfNeeded({required bool force, bool notifyReady = false}) {
     if (!widget.bridge.isReady) {
       return;
     }
@@ -86,7 +86,10 @@ class _AmapWebMapViewState extends State<AmapWebMapView> {
     }
     _lastSceneSignature = signature;
     unawaited(widget.bridge.updateScene(widget.scene.payload).then((_) {
-      widget.onMapReady?.call();
+      // 仅首次 ready 通知父层推路线/照片；场景更新不要反复 onMapReady（会闪）。
+      if (notifyReady) {
+        widget.onMapReady?.call();
+      }
     }));
   }
 
@@ -183,7 +186,8 @@ class _AmapWebMapViewState extends State<AmapWebMapView> {
     _mobileController = controller;
 
     await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
-    await controller.setBackgroundColor(const Color(0xFFA3C7E0));
+    // 与 whitesmoke 底图接近，减少瓦片加载时的色差闪烁
+    await controller.setBackgroundColor(const Color(0xFFE8EEF3));
     await controller.enableZoom(false);
     await controller.addJavaScriptChannel(
       'AmapDartChannel',
@@ -260,11 +264,11 @@ class _AmapWebMapViewState extends State<AmapWebMapView> {
       case 'ready':
         _readyTimeout?.cancel();
         widget.bridge.markReady();
-        _pushSceneIfNeeded(force: true);
+        _pushSceneIfNeeded(force: true, notifyReady: true);
         if (mounted && !_mapReady) {
           setState(() => _mapReady = true);
         }
-        widget.onMapReady?.call();
+        return;
       case 'camera':
         final double? lng = _asDouble(payload['lng']);
         final double? lat = _asDouble(payload['lat']);
@@ -277,18 +281,22 @@ class _AmapWebMapViewState extends State<AmapWebMapView> {
           widget.onZoomChanged(zoom);
         }
         widget.onCameraChanged?.call();
+        return;
       case 'markerTap':
         final String? markerId = payload['id']?.toString();
         if (markerId != null && markerId.isNotEmpty) {
           widget.onMarkerTap?.call(markerId);
         }
+        return;
       case 'viewTravelogue':
         final String? markerId = payload['id']?.toString();
         if (markerId != null && markerId.isNotEmpty) {
           widget.onViewTravelogue?.call(markerId);
         }
+        return;
       case 'closeMarker':
         widget.onDismissSelected?.call();
+        return;
       case 'hotspotTap':
         final double? lng = _asDouble(payload['lng']);
         final double? lat = _asDouble(payload['lat']);
@@ -303,6 +311,7 @@ class _AmapWebMapViewState extends State<AmapWebMapView> {
             zoom: _asDouble(payload['zoom']),
           ),
         );
+        return;
       case 'mapTap':
         final double? lng = _asDouble(payload['lng']);
         final double? lat = _asDouble(payload['lat']);
@@ -318,6 +327,7 @@ class _AmapWebMapViewState extends State<AmapWebMapView> {
             province: payload['province']?.toString(),
           ),
         );
+        return;
       case 'error':
         _readyTimeout?.cancel();
         if (mounted) {
@@ -325,6 +335,7 @@ class _AmapWebMapViewState extends State<AmapWebMapView> {
             _errorMessage = payload!['message']?.toString() ?? '地图加载失败';
           });
         }
+        return;
     }
   }
 
