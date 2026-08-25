@@ -93,13 +93,12 @@ jobs:
           mkdir -p ~/.ssh
           printf '%s\n' "$ECS_SSH_PRIVATE_KEY" > ~/.ssh/ecs_key
           chmod 600 ~/.ssh/ecs_key
-          SSH_OPTS=(-i ~/.ssh/ecs_key -p "$ECS_SSH_PORT" -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=12)
-          SSH=(ssh "${SSH_OPTS[@]}")
-          # Windows OpenSSH：先传到用户主目录（相对路径），再 Move-Item 到部署目录
-          SCP=(scp -O -P "$ECS_SSH_PORT" -i ~/.ssh/ecs_key -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15)
+          # 与成功的 #6 一致：默认 SFTP 后端 scp（不要加 -O，旧协议传大文件会卡住）
+          # 路径用 C:/travel-album/...，不要用 /c/...，也不要先传到用户主目录
+          SSH=(ssh -i ~/.ssh/ecs_key -p "$ECS_SSH_PORT" -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=20)
+          SCP=(scp -i ~/.ssh/ecs_key -P "$ECS_SSH_PORT" -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=20)
           REMOTE="${ECS_USERNAME}@${ECS_HOST}"
           DIR_WIN="${ECS_DEPLOY_DIR//\\//}"
-          DIR_PS="${DIR_WIN//\//\\}"
 
           echo "==> SSH probe ${REMOTE}:${ECS_SSH_PORT}"
           if ! "${SSH[@]}" "$REMOTE" "powershell.exe -NoProfile -Command \"Write-Output 'ssh-ok'\""; then
@@ -115,16 +114,9 @@ jobs:
           "${SSH[@]}" "$REMOTE" "powershell.exe -NoProfile -Command \"New-Item -ItemType Directory -Force -Path '${DIR_WIN}' | Out-Null\""
 
           ls -lh "server/target/${JAR_FILE}"
-          echo "==> Upload script to home, then move to ${DIR_PS}"
-          "${SCP[@]}" "server/scripts/ecs-deploy.ps1" "${REMOTE}:ecs-deploy.ps1"
-          "${SSH[@]}" "$REMOTE" "powershell.exe -NoProfile -Command \"Move-Item -Force -Path (Join-Path \$env:USERPROFILE 'ecs-deploy.ps1') -Destination '${DIR_PS}\\ecs-deploy.ps1'\""
-
-          echo "==> Upload jar to home, then move to ${DIR_PS}"
-          "${SCP[@]}" "server/target/${JAR_FILE}" "${REMOTE}:app.jar.new"
-          "${SSH[@]}" "$REMOTE" "powershell.exe -NoProfile -Command \"Move-Item -Force -Path (Join-Path \$env:USERPROFILE 'app.jar.new') -Destination '${DIR_PS}\\app.jar.new'\""
-
-          echo "==> Verify remote files"
-          "${SSH[@]}" "$REMOTE" "powershell.exe -NoProfile -Command \"Get-Item '${DIR_PS}\\app.jar.new','${DIR_PS}\\ecs-deploy.ps1' | Select-Object FullName,Length,LastWriteTime | Format-List\""
+          echo "==> Upload jar + script → ${DIR_WIN}/"
+          "${SCP[@]}" "server/target/${JAR_FILE}" "${REMOTE}:${DIR_WIN}/app.jar.new"
+          "${SCP[@]}" "server/scripts/ecs-deploy.ps1" "${REMOTE}:${DIR_WIN}/ecs-deploy.ps1"
 
           echo "==> Swap jar and restart service"
-          "${SSH[@]}" "$REMOTE" "powershell.exe -NoProfile -ExecutionPolicy Bypass -File '${DIR_PS}\\ecs-deploy.ps1'"
+          "${SSH[@]}" "$REMOTE" "powershell.exe -NoProfile -ExecutionPolicy Bypass -File '${DIR_WIN}/ecs-deploy.ps1'"

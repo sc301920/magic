@@ -1596,12 +1596,8 @@ class _HomeMapPageState extends State<HomeMapPage>
 
   Future<void> _openCityFromMapTap(TravelCity city) async {
     final TravelCity? visited = _findVisitedCity(city);
-    if (visited != null) {
-      await _onVisitedPhotoTap(visited);
-      return;
-    }
-    setState(() => _selectedVisitedCity = null);
-    await _showCityBottomSheet(city, delayToNextFrame: true);
+    // 已点亮 / 未点亮都先在地图上弹出主图 + 名称卡片，样式一致。
+    await _onVisitedPhotoTap(visited ?? city);
   }
 
   Future<void> _onVisitedPhotoTap(TravelCity city) async {
@@ -2092,12 +2088,7 @@ class _HomeMapPageState extends State<HomeMapPage>
     _toggleSelectedCity(region);
     final TravelCity draft = _toTravelCity(region);
     final TravelCity? visited = _findVisitedCity(draft);
-    if (visited != null) {
-      unawaited(_onVisitedPhotoTap(visited));
-      return;
-    }
-    setState(() => _selectedVisitedCity = null);
-    _showCityBottomSheet(draft, delayToNextFrame: true);
+    unawaited(_onVisitedPhotoTap(visited ?? draft));
   }
 
   Future<void> _showCityBottomSheet(
