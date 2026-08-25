@@ -1,19 +1,23 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:webview_windows/webview_windows.dart';
+import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_windows/webview_windows.dart' as win;
 
 import '../../config/amap_config.dart';
 import '../../widgets/map_loading_transition.dart';
 import '../home_map_camera.dart';
 import 'amap_web_bridge.dart';
+import 'amap_web_host.dart';
 import 'amap_web_html.dart';
 import 'amap_web_scene.dart';
 import '../map_tap_event.dart';
 
-/// Windows 端高德 JS API 地图（WebView2）。
+/// 高德 JS API 地图（Windows WebView2 / iOS WKWebView）。
 class AmapWebMapView extends StatefulWidget {
   const AmapWebMapView({
     super.key,
@@ -47,13 +51,16 @@ class AmapWebMapView extends StatefulWidget {
 }
 
 class _AmapWebMapViewState extends State<AmapWebMapView> {
-  final WebviewController _controller = WebviewController();
+  win.WebviewController? _winController;
+  WebViewController? _mobileController;
   StreamSubscription<dynamic>? _webMessageSub;
-  StreamSubscription<LoadingState>? _loadingSub;
+  StreamSubscription<win.LoadingState>? _loadingSub;
   bool _initialized = false;
   bool _mapReady = false;
   String? _errorMessage;
   String? _lastSceneSignature;
+
+  bool get _useWindowsWebView => !kIsWeb && Platform.isWindows;
 
   @override
   void initState() {
@@ -77,7 +84,6 @@ class _AmapWebMapViewState extends State<AmapWebMapView> {
     }
     _lastSceneSignature = signature;
     unawaited(widget.bridge.updateScene(widget.scene.payload).then((_) {
-      // 场景重建会清掉折线，通知外层补路线动画帧
       widget.onMapReady?.call();
     }));
   }
@@ -87,7 +93,10 @@ class _AmapWebMapViewState extends State<AmapWebMapView> {
     _webMessageSub?.cancel();
     _loadingSub?.cancel();
     widget.bridge.detach();
-    unawaited(_controller.dispose());
+    final win.WebviewController? winController = _winController;
+    if (winController != null) {
+      unawaited(winController.dispose());
+    }
     super.dispose();
   }
 
@@ -104,30 +113,22 @@ class _AmapWebMapViewState extends State<AmapWebMapView> {
       return;
     }
 
+    final String html = AmapWebHtml.build(
+      webKey: AmapConfig.webKey,
+      securityCode: AmapConfig.webSecurityCode,
+      centerLat: widget.camera.center.latitude,
+      centerLng: widget.camera.center.longitude,
+      zoom: widget.camera.zoom,
+      minZoom: HomeMapCameraController.minZoom,
+      maxZoom: HomeMapCameraController.maxZoom,
+    );
+
     try {
-      await _controller.initialize();
-      widget.bridge.attach(_controller);
-      widget.camera.attachWeb(widget.bridge);
-
-      _webMessageSub = _controller.webMessage.listen(_onWebMessage);
-      _loadingSub = _controller.loadingState.listen((LoadingState state) {
-        if (state == LoadingState.navigationCompleted && mounted) {
-          setState(() {});
-        }
-      });
-
-      await _controller.loadStringContent(
-        AmapWebHtml.build(
-          webKey: AmapConfig.webKey,
-          securityCode: AmapConfig.webSecurityCode,
-          centerLat: widget.camera.center.latitude,
-          centerLng: widget.camera.center.longitude,
-          zoom: widget.camera.zoom,
-          minZoom: HomeMapCameraController.minZoom,
-          maxZoom: HomeMapCameraController.maxZoom,
-        ),
-      );
-
+      if (_useWindowsWebView) {
+        await _initWindows(html);
+      } else {
+        await _initMobile(html);
+      }
       if (mounted) {
         setState(() => _initialized = true);
       }
@@ -138,6 +139,58 @@ class _AmapWebMapViewState extends State<AmapWebMapView> {
         });
       }
     }
+  }
+
+  Future<void> _initWindows(String html) async {
+    final win.WebviewController controller = win.WebviewController();
+    _winController = controller;
+    await controller.initialize();
+    widget.bridge.attach(_WindowsAmapWebHost(controller));
+    widget.camera.attachWeb(widget.bridge);
+
+    _webMessageSub = controller.webMessage.listen(_onWebMessage);
+    _loadingSub = controller.loadingState.listen((win.LoadingState state) {
+      if (state == win.LoadingState.navigationCompleted && mounted) {
+        setState(() {});
+      }
+    });
+
+    await controller.loadStringContent(html);
+  }
+
+  Future<void> _initMobile(String html) async {
+    final WebViewController controller = WebViewController();
+    _mobileController = controller;
+
+    await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
+    await controller.setBackgroundColor(const Color(0xFFA3C7E0));
+    await controller.addJavaScriptChannel(
+      'AmapDartChannel',
+      onMessageReceived: (JavaScriptMessage message) {
+        _onWebMessage(message.message);
+      },
+    );
+    await controller.setNavigationDelegate(
+      NavigationDelegate(
+        onWebResourceError: (WebResourceError error) {
+          if (!mounted || _mapReady) {
+            return;
+          }
+          setState(() {
+            _errorMessage = '地图资源加载失败: ${error.description}';
+          });
+        },
+      ),
+    );
+
+    widget.bridge.attach(_MobileAmapWebHost(controller));
+    widget.camera.attachWeb(widget.bridge);
+
+    // baseUrl 影响高德脚本 Referer / 相对资源解析
+    await controller.loadHtmlString(
+      html,
+      baseUrl: 'https://webapi.amap.com/',
+    );
   }
 
   void _onWebMessage(dynamic message) {
@@ -177,7 +230,6 @@ class _AmapWebMapViewState extends State<AmapWebMapView> {
         if ((widget.currentZoom - zoom).abs() >= 0.001) {
           widget.onZoomChanged(zoom);
         }
-        // 平移也需要通知外层刷新标记投影
         widget.onCameraChanged?.call();
       case 'markerTap':
         final String? markerId = payload['id']?.toString();
@@ -244,10 +296,18 @@ class _AmapWebMapViewState extends State<AmapWebMapView> {
     if (!_initialized) {
       return const MapLoadingTransition();
     }
+
+    final Widget webView;
+    if (_useWindowsWebView) {
+      webView = win.Webview(_winController!);
+    } else {
+      webView = WebViewWidget(controller: _mobileController!);
+    }
+
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
-        Webview(_controller),
+        webView,
         IgnorePointer(
           ignoring: _mapReady,
           child: AnimatedOpacity(
@@ -296,4 +356,31 @@ class _AmapWebMapViewState extends State<AmapWebMapView> {
       ),
     );
   }
+}
+
+class _WindowsAmapWebHost implements AmapWebHost {
+  _WindowsAmapWebHost(this._controller);
+
+  final win.WebviewController _controller;
+
+  @override
+  Future<void> runScript(String script) => _controller.executeScript(script);
+
+  @override
+  Future<void> postMessage(String json) => _controller.postWebMessage(json);
+}
+
+class _MobileAmapWebHost implements AmapWebHost {
+  _MobileAmapWebHost(this._controller);
+
+  final WebViewController _controller;
+
+  @override
+  Future<void> runScript(String script) => _controller.runJavaScript(script);
+
+  @override
+  Future<void> postMessage(String json) => _controller.runJavaScript(
+        'try{window.__amapBridge&&window.__amapBridge.handleMessage($json);}'
+        'catch(e){}',
+      );
 }

@@ -151,8 +151,13 @@ abstract final class AmapWebHtml {
         ready: false,
 
         postToDart: function (payload) {
+          var raw = JSON.stringify(payload);
           if (window.chrome && window.chrome.webview) {
-            window.chrome.webview.postMessage(JSON.stringify(payload));
+            window.chrome.webview.postMessage(raw);
+            return;
+          }
+          if (window.AmapDartChannel && window.AmapDartChannel.postMessage) {
+            window.AmapDartChannel.postMessage(raw);
           }
         },
 

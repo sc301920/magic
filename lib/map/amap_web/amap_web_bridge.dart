@@ -2,11 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:latlong2/latlong.dart';
-import 'package:webview_windows/webview_windows.dart';
+
+import 'amap_web_host.dart';
 
 /// Dart ↔ 高德 JS API WebView 通信桥。
 class AmapWebBridge {
-  WebviewController? _controller;
+  AmapWebHost? _host;
   bool _mapReady = false;
   LatLng? _pendingCenter;
   double? _pendingZoom;
@@ -16,12 +17,12 @@ class AmapWebBridge {
 
   bool get isReady => _mapReady;
 
-  void attach(WebviewController controller) {
-    _controller = controller;
+  void attach(AmapWebHost host) {
+    _host = host;
   }
 
   void detach() {
-    _controller = null;
+    _host = null;
     _mapReady = false;
     _pendingCenter = null;
     _pendingZoom = null;
@@ -36,7 +37,7 @@ class AmapWebBridge {
   }
 
   Future<void> setCamera(LatLng center, double zoom) async {
-    if (!_mapReady || _controller == null) {
+    if (!_mapReady || _host == null) {
       _pendingCenter = center;
       _pendingZoom = zoom;
       return;
@@ -44,7 +45,7 @@ class AmapWebBridge {
     final double lng = center.longitude;
     final double lat = center.latitude;
     try {
-      await _controller!.executeScript(
+      await _host!.runScript(
         'try{window.__amapBridge&&window.__amapBridge.setCamera('
         '$lng,$lat,$zoom);}catch(e){}',
       );
@@ -59,7 +60,7 @@ class AmapWebBridge {
   }
 
   Future<void> updateScene(Map<String, dynamic> payload) async {
-    if (!_mapReady || _controller == null) {
+    if (!_mapReady || _host == null) {
       _pendingScene = payload;
       return;
     }
@@ -67,52 +68,43 @@ class AmapWebBridge {
       'type': 'updateScene',
       'payload': payload,
     });
-    // 不在此处回补折线：场景 payload 可能已含路线；
-    // 空的 _lastPolylines 回补会把刚画上的线清掉。由 TravelMapView.onMapReady 再推动画帧。
   }
 
-  /// 仅更新路线折线（动画帧用，避免整场景重建）。
-  ///
-  /// 使用 executeScript 直调 JS，比 postWebMessage 更可靠。
   Future<void> updatePolylines(List<Map<String, dynamic>> lines) async {
     _lastPolylines = lines;
-    if (!_mapReady || _controller == null) {
+    if (!_mapReady || _host == null) {
       return;
     }
     await _applyPolylinesScript(lines);
   }
 
   Future<void> _applyPolylinesScript(List<Map<String, dynamic>> lines) async {
-    final WebviewController? controller = _controller;
-    if (controller == null) {
+    final AmapWebHost? host = _host;
+    if (host == null) {
       return;
     }
     final String json = jsonEncode(lines);
     try {
-      await controller.executeScript(
+      await host.runScript(
         'try{window.__amapBridge&&window.__amapBridge.updatePolylines($json);}catch(e){}',
       );
-    } catch (_) {
-      // WebView 尚未可执行脚本时忽略，待下次推送
-    }
+    } catch (_) {}
   }
 
-  /// 更新已点亮城市照片标记（原生 Marker，跟随地图不漂移）。
   Future<void> updatePhotoMarkers(List<Map<String, dynamic>> items) async {
     _lastPhotoMarkers = items;
-    if (!_mapReady || _controller == null) {
+    if (!_mapReady || _host == null) {
       return;
     }
     await _applyPhotoMarkersScript(items);
   }
 
   Future<void> _applyPhotoMarkersScript(List<Map<String, dynamic>> items) async {
-    final WebviewController? controller = _controller;
-    if (controller == null) {
+    final AmapWebHost? host = _host;
+    if (host == null) {
       return;
     }
     final String json = jsonEncode(items);
-    // 热重载后 WebView 可能仍是旧脚本：同步「下方卡片 + 水平居中锚点」。
     const String patch = r'''
 (function(){
   var b = window.__amapBridge;
@@ -175,7 +167,6 @@ class AmapWebBridge {
       var selected = !!item.selected;
       var size = selected ? 76 : 52;
       var content = b.buildPhotoMarkerHtml(item);
-      // 选中时内容宽 200：锚点必须按 200 居中，否则卡片会偏到照片右侧。
       var offsetX = selected ? -100 : -(size / 2);
       var marker = new AMap.Marker({
         position: item.position,
@@ -213,14 +204,12 @@ class AmapWebBridge {
 })();
 ''';
     try {
-      await controller.executeScript(
+      await host.runScript(
         'try{$patch'
         'window.__amapBridge&&window.__amapBridge.updatePhotoMarkers($json);'
         '}catch(e){}',
       );
-    } catch (_) {
-      // WebView 尚未可执行脚本时忽略
-    }
+    } catch (_) {}
   }
 
   Future<void> _flushPending() async {
@@ -247,10 +236,17 @@ class AmapWebBridge {
   }
 
   Future<void> _postMessage(Map<String, dynamic> message) async {
-    final WebviewController? controller = _controller;
-    if (controller == null) {
+    final AmapWebHost? host = _host;
+    if (host == null) {
       return;
     }
-    await controller.postWebMessage(jsonEncode(message));
+    final String json = jsonEncode(message);
+    try {
+      await host.postMessage(json);
+    } catch (_) {
+      await host.runScript(
+        'try{window.__amapBridge&&window.__amapBridge.handleMessage($json);}catch(e){}',
+      );
+    }
   }
 }

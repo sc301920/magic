@@ -1,5 +1,5 @@
 name: globe_app
-description: "自游记 - 足迹地图与旅行日记"
+description: "??? - ?????????"
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -54,6 +54,7 @@ dependencies:
   qr_flutter: ^4.1.0
   speech_to_text: ^7.4.0
   image: ^4.9.2
+  webview_flutter: ^4.14.1
 
 dev_dependencies:
   flutter_test:
@@ -85,6 +86,7 @@ flutter:
     - assets/logo.png
     - assets/map_loading_china.png
     - assets/poster_examples/
+    - assets/amap.local.properties
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

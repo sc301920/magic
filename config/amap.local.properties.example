@@ -1,6 +1,6 @@
 # 复制本文件为 amap.local.properties 并填入 Key（amap.local.properties 勿提交 Git）
 #
-# Web 端（JS API 2.0）— Windows WebView 使用，在高德控制台单独申请
+# Web 端（JS API 2.0）— Windows / iOS WebView 使用，在高德控制台单独申请
 AMAP_WEB_KEY=
 AMAP_WEB_SECURITY_CODE=
 

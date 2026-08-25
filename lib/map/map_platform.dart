@@ -34,13 +34,13 @@ bool _androidSupportsNativeAmap() {
   return _androidNativeAmapSupported!;
 }
 
-/// Android / iOS 真机使用高德原生 SDK。
+/// 仅 Android 真机使用高德原生 SDK；iOS 统一走 WebView。
 bool get useNativeAmap {
   if (kIsWeb) {
     return false;
   }
   if (Platform.isIOS) {
-    return true;
+    return false;
   }
   if (Platform.isAndroid) {
     return _androidSupportsNativeAmap();
@@ -48,12 +48,12 @@ bool get useNativeAmap {
   return false;
 }
 
-/// Windows 等平台通过 WebView 嵌入高德 JS API 2.0。
+/// Windows / iOS（及 Android 模拟器可扩展）通过 WebView 嵌入高德 JS API 2.0。
 bool get useAmapWebView {
   if (useNativeAmap || kIsWeb) {
     return false;
   }
-  return Platform.isWindows;
+  return Platform.isWindows || Platform.isIOS;
 }
 
 bool get isAndroidEmulator =>

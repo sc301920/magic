@@ -1,12 +1,14 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
+import 'package:flutter/services.dart' show rootBundle;
 
-/// 从 `config/amap.local.properties` 加载高德 Key（本地开发用，勿提交 Git）。
+/// 从 `config/amap.local.properties` 或打包进 App 的 assets 加载高德 Key。
 abstract final class AmapLocalConfig {
   static const String _fileName = 'amap.local.properties';
   static const String _exampleFileName = 'amap.local.properties.example';
   static const String _configDir = 'config';
+  static const String _assetPath = 'assets/amap.local.properties';
 
   static Future<Map<String, String>> load() async {
     if (kIsWeb) {
@@ -30,6 +32,16 @@ abstract final class AmapLocalConfig {
         return values;
       }
     }
+
+    // iOS / Android 真机读不到工程目录，回退到 assets。
+    try {
+      final String asset = await rootBundle.loadString(_assetPath);
+      final Map<String, String> values = _parseProperties(asset);
+      if (values.isNotEmpty) {
+        return values;
+      }
+    } catch (_) {}
+
     return const <String, String>{};
   }
 
